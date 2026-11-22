@@ -115,8 +115,8 @@ function Combat.Ram(data,finish)
 		local stats = mob:FindFirstChild('EnemyStats')
 		local hp = stats and stats:FindFirstChild('Health')
 		local flying = stats and stats:FindFirstChild('Flying')
-		if hp and hp.Value > 0 and not (flying and flying.Value)
-			and Targeting.CanDetect(data.Model,stats,false) then selected = mob end
+		-- Physical collisions do not require lead or hidden detection.
+		if hp and hp.Value > 0 and not (flying and flying.Value) then selected = mob end
 	end)
 	if not selected then return end
 	local stats = selected.EnemyStats
