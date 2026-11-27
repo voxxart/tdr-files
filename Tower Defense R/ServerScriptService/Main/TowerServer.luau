@@ -3547,141 +3547,112 @@ local function ensureDizzy(towerModel, config)
 	return fx, head
 end
 
-local function startOrRefreshStun(towerModel, config, stunnedValueObj)
-	if not (towerModel and towerModel.Parent and config and config.Parent) then return end
-	if not (stunnedValueObj and stunnedValueObj.Parent == config) then return end
-
-	-- ========================================================
-	-- TREE STUN SHIELD — AUTHORITATIVE PRE-STUN BLOCK
-	--
-	-- IMPORTANT: this happens BEFORE StunnedUntil is written and BEFORE
-	-- dizzy FX are created. The old Tree ChildAdded listener could race
-	-- this global stun listener, which is why a shielded tower could still
-	-- visibly / mechanically become stunned for a moment.
-	-- ========================================================
-	if hasActiveTowerStunShield(towerModel) then
-		consumeTowerStunShields(towerModel, "Stun")
-
-		-- Do NOT destroy the incoming Stunned object synchronously from inside
-		-- Config.ChildAdded. Roblox is still completing the Parent assignment at
-		-- that moment; trying to set Parent = nil re-entrantly can produce:
-		--
-		-- "Something unexpectedly tried to set the parent of Stunned to NULL..."
-		--
-		-- Defer the removal until the current ChildAdded dispatch has finished.
-		if stunnedValueObj.Parent == config then
-			task_defer(function()
-				if stunnedValueObj
-					and stunnedValueObj.Parent == config
-				then
-					pcall(function()
-						stunnedValueObj:Destroy()
-					end)
-				end
-			end)
-		end
-
-		-- Defensive cleanup: a blocked stun must leave zero server stun state.
-		config:SetAttribute("StunnedUntil", nil)
-
-		local staleState = StunState[config]
-		if staleState then
-			if staleState.head and staleState.head.Parent then
-				destroyOurFx(staleState.head)
+local StunHooks = setmetatable({}, {__mode="k"})
+local function isStunMarker(child)
+	return child.Name=="Stunned" and (child:IsA("NumberValue") or child:IsA("IntValue"))
+end
+local function clearStunNow(config, skipMarkerDestroy)
+	local hook=StunHooks[config]
+	if hook then hook.Clearing=true end
+	local state=StunState[config]
+	StunState[config]=nil
+	-- Visual cleanup must never prevent gameplay state/marker cleanup.
+	if state and state.head and state.head.Parent then pcall(destroyOurFx,state.head) end
+	if config.Parent then
+		config:SetAttribute("StunnedUntil",nil)
+		if not skipMarkerDestroy then
+			for _,child in config:GetChildren() do
+				if isStunMarker(child) then pcall(child.Destroy,child) end
 			end
-			StunState[config] = nil
 		end
-
+	end
+	if hook then hook.Clearing=false end
+end
+local function publishStunDeadline(config,state)
+	local deadline
+	for marker,untilTime in state.Markers do
+		if marker.Parent==config then deadline=math_max(deadline or untilTime,untilTime)
+		else state.Markers[marker]=nil end
+	end
+	state.Deadline=deadline
+	config:SetAttribute("StunnedUntil",deadline)
+	return deadline
+end
+local function startOrRefreshStun(towerModel,config,marker)
+	if not towerModel.Parent or not config.Parent or marker.Parent~=config then return end
+	local value=marker.Value
+	local duration=if type(value)=="number" and value==value and math.abs(value)~=math_huge then math_max(0,value/safeGameSpeed()) else 0
+	if duration>0 and hasActiveTowerStunShield(towerModel) then
+		consumeTowerStunShields(towerModel,"Stun")
+		-- Remove only this blocked marker after dispatch; do not erase a newer,
+		-- unshielded stun that may arrive before the deferred callback runs.
+		local state=StunState[config]
+		if state then
+			state.Markers[marker]=nil
+			if not publishStunDeadline(config,state) then clearStunNow(config,true) end
+		else config:SetAttribute("StunnedUntil",nil) end
+		task_defer(function() if marker.Parent==config then pcall(marker.Destroy,marker) end end)
 		return
 	end
-
-	local duration = math_max(stunnedValueObj.Value / safeGameSpeed(), 0)
-	config:SetAttribute("StunnedUntil", os_clock() + duration)
-	local state = StunState[config]
-	if not state then
-		state = { tower=towerModel, head=nil, fx=nil }; StunState[config] = state
-	else state.tower = towerModel end
-	local head = getHeadPart(towerModel)
-	state.head = head
-	if head then
-		local fx, fxHead = ensureDizzy(towerModel, config)
-		state.head = fxHead or head; state.fx = fx
-	else state.fx = nil end
+	local state=StunState[config]
+	if not state then state={tower=towerModel,Markers={}};StunState[config]=state end
+	state.Markers[marker]=os_clock()+duration
+	publishStunDeadline(config,state)
+	-- Establish expiry first; malformed/missing skin VFX cannot strand a marker.
+	local ok,fx,head=pcall(ensureDizzy,towerModel,config)
+	if ok then state.fx=fx;state.head=head end
 end
-
-local function clearStunNow(config, skipMarkerDestroy)
-	local state = StunState[config]
-
-	if state
-		and state.head
-		and state.head.Parent
-	then
-		destroyOurFx(state.head)
-	end
-
-	StunState[config] = nil
-
-	if config and config.Parent then
-		config:SetAttribute("StunnedUntil", nil)
-
-		-- If this function was reached FROM Config.ChildRemoved, the Stunned
-		-- object's Parent is already being changed by Roblox. Never try to
-		-- Destroy()/reparent that same object again from the removal callback.
-		if not skipMarkerDestroy then
-			local s = config:FindFirstChild("Stunned")
-
-			if s and s:IsA("NumberValue") then
-				pcall(function()
-					s:Destroy()
-				end)
-			end
-		end
-	end
-end
-
 local function hookTowerForStun(towerModel)
-	if not (towerModel and towerModel:IsA("Model")) then return end
-	local config = towerModel:FindFirstChild("Config")
-	if not config then return end
-	local stunned = config:FindFirstChild("Stunned")
-	if stunned and stunned:IsA("NumberValue") then startOrRefreshStun(towerModel, config, stunned) end
-	config.ChildAdded:Connect(function(child)
-		if child.Name == "Stunned" and child:IsA("NumberValue") then
-			startOrRefreshStun(towerModel, config, child)
-			child:GetPropertyChangedSignal("Value"):Connect(function()
-				if child.Parent == config then startOrRefreshStun(towerModel, config, child) end
-			end)
+	if not towerModel:IsA("Model") then return end
+	local config=towerModel:FindFirstChild("Config")
+	if not config or StunHooks[config] then return end
+	local hook={Markers={},Connections={}};StunHooks[config]=hook
+	local function added(child)
+		if not isStunMarker(child) or hook.Markers[child] then return end
+		hook.Markers[child]=child:GetPropertyChangedSignal("Value"):Connect(function()
+			if child.Parent==config and not hook.Clearing then startOrRefreshStun(towerModel,config,child) end
+		end)
+		startOrRefreshStun(towerModel,config,child)
+	end
+	table.insert(hook.Connections,config.ChildAdded:Connect(added))
+	table.insert(hook.Connections,config.ChildRemoved:Connect(function(child)
+		local connection=hook.Markers[child]
+		if connection then connection:Disconnect();hook.Markers[child]=nil end
+		if hook.Clearing then return end
+		local state=StunState[config]
+		if state then
+			state.Markers[child]=nil
+			if not publishStunDeadline(config,state) then clearStunNow(config,true) end
 		end
-	end)
-	config.ChildRemoved:Connect(function(child)
-		if child.Name == "Stunned" then
-			-- The child is already in the middle of being unparented.
-			-- Clear the server stun state without touching the marker again.
-			clearStunNow(config, true)
-		end
-	end)
+	end))
+	table.insert(hook.Connections,config.Destroying:Connect(function()
+		clearStunNow(config,true)
+		for _,connection in hook.Markers do connection:Disconnect() end
+		for _,connection in hook.Connections do connection:Disconnect() end
+		StunHooks[config]=nil
+	end))
+	-- Pre-existing markers need the same refresh listeners as newly added ones.
+	for _,child in config:GetChildren() do added(child) end
 end
 
 RunService.Heartbeat:Connect(function()
-	local now = os_clock()
-	for config, state in pairs(StunState) do
-		local ok = pcall(function()
-			if not (config and config.Parent) then StunState[config] = nil; return end
-			local untilT = config:GetAttribute("StunnedUntil")
-			if type(untilT) ~= "number" then clearStunNow(config); return end
-			local head = state.head; local fx = state.fx
-			if head and head.Parent and fx and fx.Parent then moveFxToHead(fx, head) end
-			if now >= untilT then clearStunNow(config) end
-		end)
-		if not ok then
-			if config and config.Parent then config:SetAttribute("StunnedUntil", nil) end
-			if state and state.head and state.head.Parent then destroyOurFx(state.head) end
-			StunState[config] = nil
+	local now=os_clock()
+	for config,state in StunState do
+		if not config.Parent then StunState[config]=nil
+		else
+			-- Expiration runs before any visual work, and uses owned state rather
+			-- than a compatibility attribute another script might remove.
+			local deadline=state.Deadline
+			if type(deadline)~="number" or deadline~=deadline or now>=deadline then
+				clearStunNow(config)
+			else
+				local head,fx=state.head,state.fx
+				if head and head.Parent and fx and fx.Parent then pcall(moveFxToHead,fx,head) end
+			end
 		end
 	end
 end)
-
-for _, t in ipairs(TowersFolderWS:GetChildren()) do hookTowerForStun(t) end
+for _,t in TowersFolderWS:GetChildren() do hookTowerForStun(t) end
 TowersFolderWS.ChildAdded:Connect(hookTowerForStun)
 
 -- ============================================================
