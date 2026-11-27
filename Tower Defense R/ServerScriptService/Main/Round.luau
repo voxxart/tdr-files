@@ -9,90 +9,86 @@ local info = workspace.Info
 
 -- Authored per-wave timings, captured before launching asynchronous spawn jobs.
 local waveTiming={
- Easy={
-  [1]={Duration=60,SkipRemaining=45},
-  [2]={Duration=60,SkipRemaining=45},
-  [3]={Duration=60,SkipRemaining=45},
-  [4]={Duration=70,SkipRemaining=55},
-  [5]={Duration=70,SkipRemaining=55},
-  [6]={Duration=85,SkipRemaining=70},
-  [7]={Duration=85,SkipRemaining=70},
-  [8]={Duration=180,SkipRemaining=160},
-  [9]={Duration=85,SkipRemaining=70},
-  [10]={Duration=85,SkipRemaining=70},
-  [11]={Duration=85,SkipRemaining=70},
-  [12]={Duration=85,SkipRemaining=70},
-  [13]={Duration=180,SkipRemaining=165},
-  [14]={Duration=145,SkipRemaining=175},
-  [15]={Duration=145,SkipRemaining=175},
-  [16]={Duration=145,SkipRemaining=175},
-  [17]={Duration=305,SkipRemaining=275},
-  [18]={Duration=305,SkipRemaining=275},
-  [19]={Duration=600,SkipRemaining=530},
-  [20]={Duration=6000,SkipRemaining=530},
- },
- Normal={
-  [1]={Duration=60,SkipRemaining=45},
-  [2]={Duration=60,SkipRemaining=45},
-  [3]={Duration=60,SkipRemaining=45},
-  [4]={Duration=120,SkipRemaining=105},
-  [5]={Duration=125,SkipRemaining=105},
-  [6]={Duration=60,SkipRemaining=45},
-  [7]={Duration=60,SkipRemaining=45},
-  [8]={Duration=75,SkipRemaining=55},
-  [9]={Duration=75,SkipRemaining=55},
-  [10]={Duration=75,SkipRemaining=55},
-  [11]={Duration=80,SkipRemaining=59},
-  [12]={Duration=80,SkipRemaining=59},
-  [13]={Duration=70,SkipRemaining=59},
-  [14]={Duration=120,SkipRemaining=105},
-  [15]={Duration=180,SkipRemaining=165},
-  [16]={Duration=120,SkipRemaining=105},
-  [17]={Duration=120,SkipRemaining=105},
-  [18]={Duration=180,SkipRemaining=150},
-  [19]={Duration=180,SkipRemaining=150},
-  [20]={Duration=180,SkipRemaining=120},
-  [21]={Duration=180,SkipRemaining=120},
-  [22]={Duration=180,SkipRemaining=120},
-  [23]={Duration=180,SkipRemaining=120},
-  [24]={Duration=600,SkipRemaining=480},
-  [25]={Duration=300,SkipRemaining=280},
-  [26]={Duration=5999,SkipRemaining=280},
- },
- Hard={
-  [1]={Duration=60,SkipRemaining=45},
-  [2]={Duration=60,SkipRemaining=45},
-  [3]={Duration=60,SkipRemaining=45},
-  [4]={Duration=60,SkipRemaining=45},
-  [5]={Duration=120,SkipRemaining=100},
-  [6]={Duration=120,SkipRemaining=100},
-  [7]={Duration=120,SkipRemaining=100},
-  [8]={Duration=120,SkipRemaining=100},
-  [9]={Duration=120,SkipRemaining=100},
-  [10]={Duration=180,SkipRemaining=150},
-  [11]={Duration=120,SkipRemaining=90},
-  [12]={Duration=110,SkipRemaining=72},
-  [13]={Duration=120,SkipRemaining=90},
-  [14]={Duration=120,SkipRemaining=90},
-  [15]={Duration=120,SkipRemaining=90},
-  [16]={Duration=120,SkipRemaining=90},
-  [17]={Duration=300,SkipRemaining=265},
-  [18]={Duration=120,SkipRemaining=90},
-  [19]={Duration=120,SkipRemaining=90},
-  [20]={Duration=369,SkipRemaining=1},
-  [21]={Duration=150,SkipRemaining=90},
-  [22]={Duration=150,SkipRemaining=90},
-  [23]={Duration=270,SkipRemaining=90},
-  [24]={Duration=150,SkipRemaining=90},
-  [25]={Duration=150,SkipRemaining=90},
-  [26]={Duration=150,SkipRemaining=90},
-  [27]={Duration=150,SkipRemaining=90},
-  [28]={Duration=369,SkipRemaining=1},
-  [29]={Duration=270,SkipRemaining=210},
-  [30]={Duration=270,SkipRemaining=210},
-  [31]={Duration=270,SkipRemaining=210},
-  [32]={Duration=5999,SkipRemaining=1},
- },
+	Easy={
+		[1]={Duration=60,SkipRemaining=45},
+		[2]={Duration=60,SkipRemaining=45},
+		[3]={Duration=60,SkipRemaining=45},
+		[4]={Duration=70,SkipRemaining=55},
+		[5]={Duration=70,SkipRemaining=55},
+		[6]={Duration=85,SkipRemaining=70},
+		[7]={Duration=85,SkipRemaining=70},
+		[8]={Duration=180,SkipRemaining=160},
+		[9]={Duration=85,SkipRemaining=70},
+		[10]={Duration=85,SkipRemaining=70},
+		[11]={Duration=85,SkipRemaining=70},
+		[12]={Duration=85,SkipRemaining=70},
+		[13]={Duration=180,SkipRemaining=165},
+		[14]={Duration=145,SkipRemaining=175},
+		[15]={Duration=145,SkipRemaining=175},
+		[16]={Duration=6000,SkipRemaining=175},
+	},
+	Normal={
+		[1]={Duration=60,SkipRemaining=45},
+		[2]={Duration=60,SkipRemaining=45},
+		[3]={Duration=60,SkipRemaining=45},
+		[4]={Duration=120,SkipRemaining=105},
+		[5]={Duration=125,SkipRemaining=105},
+		[6]={Duration=60,SkipRemaining=45},
+		[7]={Duration=60,SkipRemaining=45},
+		[8]={Duration=75,SkipRemaining=55},
+		[9]={Duration=75,SkipRemaining=55},
+		[10]={Duration=75,SkipRemaining=55},
+		[11]={Duration=80,SkipRemaining=59},
+		[12]={Duration=80,SkipRemaining=59},
+		[13]={Duration=70,SkipRemaining=59},
+		[14]={Duration=120,SkipRemaining=105},
+		[15]={Duration=180,SkipRemaining=165},
+		[16]={Duration=120,SkipRemaining=105},
+		[17]={Duration=120,SkipRemaining=105},
+		[18]={Duration=180,SkipRemaining=150},
+		[19]={Duration=180,SkipRemaining=150},
+		[20]={Duration=180,SkipRemaining=120},
+		[21]={Duration=180,SkipRemaining=120},
+		[22]={Duration=180,SkipRemaining=120},
+		[23]={Duration=180,SkipRemaining=120},
+		[24]={Duration=600,SkipRemaining=480},
+		[25]={Duration=300,SkipRemaining=280},
+		[26]={Duration=5999,SkipRemaining=280},
+	},
+	Hard={
+		[1]={Duration=60,SkipRemaining=45},
+		[2]={Duration=60,SkipRemaining=45},
+		[3]={Duration=60,SkipRemaining=45},
+		[4]={Duration=60,SkipRemaining=45},
+		[5]={Duration=120,SkipRemaining=100},
+		[6]={Duration=120,SkipRemaining=100},
+		[7]={Duration=120,SkipRemaining=100},
+		[8]={Duration=120,SkipRemaining=100},
+		[9]={Duration=120,SkipRemaining=100},
+		[10]={Duration=180,SkipRemaining=150},
+		[11]={Duration=120,SkipRemaining=90},
+		[12]={Duration=110,SkipRemaining=72},
+		[13]={Duration=120,SkipRemaining=90},
+		[14]={Duration=120,SkipRemaining=90},
+		[15]={Duration=120,SkipRemaining=90},
+		[16]={Duration=120,SkipRemaining=90},
+		[17]={Duration=300,SkipRemaining=265},
+		[18]={Duration=120,SkipRemaining=90},
+		[19]={Duration=120,SkipRemaining=90},
+		[20]={Duration=369,SkipRemaining=1},
+		[21]={Duration=150,SkipRemaining=90},
+		[22]={Duration=150,SkipRemaining=90},
+		[23]={Duration=270,SkipRemaining=90},
+		[24]={Duration=150,SkipRemaining=90},
+		[25]={Duration=150,SkipRemaining=90},
+		[26]={Duration=150,SkipRemaining=90},
+		[27]={Duration=150,SkipRemaining=90},
+		[28]={Duration=369,SkipRemaining=1},
+		[29]={Duration=270,SkipRemaining=210},
+		[30]={Duration=270,SkipRemaining=210},
+		[31]={Duration=270,SkipRemaining=210},
+		[32]={Duration=5999,SkipRemaining=1},
+	},
 }
 
 local GM = 1
@@ -150,21 +146,21 @@ function round.StartGame()
 		info.Wave.Value = wave
 		info.Message.Value = ""
 
-  local spawnWave=if mode=="Easy" then round.GetEasy elseif mode=="Normal" then round.GetNormal else round.GetHard
-  local currentWave=wave
-  local scopedMob={Spawn=function(...)
-   if Match.IsCurrent(generation) then return mob.Spawn(...) end
-  end}
-  Waves.Spawn(generation,function() spawnWave(currentWave,map,scopedMob) end)
-  while Match.IsCurrent(generation) and not Waves.CanAdvance() do
-   if Waves.Failed==generation then
-    info.Message.Value="Wave spawning interrupted"; Waves.Close(); return
-   end
-   if not Match.Wait(generation,0.05) then Waves.Close(); return end
-  end
-  if not Match.IsCurrent(generation) then Waves.Close(); return end
-  local skipped=Waves.State.Skipped
-  Waves.Close()
+		local spawnWave=if mode=="Easy" then round.GetEasy elseif mode=="Normal" then round.GetNormal else round.GetHard
+		local currentWave=wave
+		local scopedMob={Spawn=function(...)
+			if Match.IsCurrent(generation) then return mob.Spawn(...) end
+		end}
+		Waves.Spawn(generation,function() spawnWave(currentWave,map,scopedMob) end)
+		while Match.IsCurrent(generation) and not Waves.CanAdvance() do
+			if Waves.Failed==generation then
+				info.Message.Value="Wave spawning interrupted"; Waves.Close(); return
+			end
+			if not Match.Wait(generation,0.05) then Waves.Close(); return end
+		end
+		if not Match.IsCurrent(generation) then Waves.Close(); return end
+		local skipped=Waves.State.Skipped
+		Waves.Close()
 
 		if info.GameRunning.Value and wave == waves then
 			EventCurrency.CompleteVictory(generation)
@@ -259,7 +255,7 @@ function round.StartGame()
 							(wave - 1) * modeFolder.RewardMultiplier.Value)
 							* playerMultiplier
 					)
-					
+
 					reward = math.round(reward / 2)
 				end
 			end
@@ -271,22 +267,22 @@ function round.StartGame()
 					cash.Value += reward
 				end
 			end
-			
-			
+
+
 			events.SkipWaveHide:FireAllClients()
 			if reward > 0 then
-				info.Message.Value = "Wave Reward: $" .. reward
+				info.Message.Value = "$" .. reward .. " Wave Bonus"
 				if not skipped and not Match.Wait(generation, 2) then return end
 			else
 				info.Message.Value = ""
 			end
-			
+
 
 			local instant = workspace.Info:FindFirstChild("ForceNextWaveInstant")
 			if not skipped and instant and instant.Value == true then
-    instant.Value=false
+				instant.Value=false
 			else
-    if instant then instant.Value=false end
+				if instant then instant.Value=false end
 				for i = 5, 1, -1 do
 					if i < 10 then
 						info.Timer.Value = "00:0" .. i
@@ -297,9 +293,9 @@ function round.StartGame()
 					info.Message.Value = ""
 					-- (you should play countdown sound via remote, but leaving your logic as-is)
 					game.StarterGui.GameGui.Sounds.Countdown:Play()
-     task.spawn(function()
-      if Match.IsCurrent(generation) then mob.ArrowSpawn("Arrow",4,0.05,1,1,map) end
-     end)
+					task.spawn(function()
+						if Match.IsCurrent(generation) then mob.ArrowSpawn("Arrow",4,0.05,1,1,map) end
+					end)
 				end
 			end
 		else
@@ -616,7 +612,7 @@ end
 events:WaitForChild("VoteForModifier").OnServerEvent:Connect(round.ProcessModifierVote)
 
 function round.Skip(player,wave)
- return Waves.Vote(player,wave)
+	return Waves.Vote(player,wave)
 end
 voteSkip.OnServerInvoke = round.Skip
 
@@ -638,7 +634,7 @@ SpeedupFunction2.OnServerInvoke = round.SpeedUp2
 
 
 function round.GetEasy(wave, map, spawnMob)
- local mob=spawnMob or mob
+	local mob=spawnMob or mob
 	if wave == 1 then
 		mob.Spawn("Noob", 7, 0.28, 1, 1, map)
 	elseif wave == 2 then
@@ -662,7 +658,8 @@ function round.GetEasy(wave, map, spawnMob)
 		mob.Spawn("Noob", 12, 0.28, 1, 1, map)
 	elseif wave == 8 then
 		mob.Spawn("Armored Noob", 11, 0.28, 1, 1, map)
-		mob.Spawn("Noob Soldier", 1, 1.25, 1.05, 1, map)
+		mob.Spawn("Noob Soldier", 1, 1.25, 1, 1, map)
+		mob.Spawn("Armored Noob", 10, 0.28, 1, 1, map)
 	elseif wave == 9 then
 		mob.Spawn("Energetic Noob", 10, 0.28, 1, 1.69, map)
 		mob.Spawn("Noob", 12, 0.28, 1, 1, map)
@@ -695,24 +692,8 @@ function round.GetEasy(wave, map, spawnMob)
 		mob.Spawn("Armored Noob", 18, 0.5, 1.5, 1, map)
 		mob.Spawn("Aviator Noob", 7, 0.35, 1, 0.8, map)
 		mob.Spawn("Shadow Noob", 12, 0.28, 2.5, 1, map)
-		mob.Spawn("Noob Engineer", 1, 0.28, 2.25, 1, map)
+		mob.Spawn("Noob Juggernaut", 1, 0.28, 2.25, 1, map)
 	elseif wave == 16 then
-		mob.Spawn("Noob Soldier", 3, 0.5, 1.85, 1, map)
-		mob.Spawn("Aviator Noob", 15, 0.35, 1, 0.8, map)
-		mob.Spawn("Noob Engineer", 1, 0.28, 1.75, 1, map)
-		mob.Spawn("Noob Doctor", 1, 0.28, 0.5, 1.5, map)
-	elseif wave == 17 then
-		mob.Spawn("Noob Gaurdian", 1, 0.5, 1.2, 1, map)
-		mob.Spawn("Noob Soldier", 4, 0.28, 0.35, 1.5, map)
-		mob.Spawn("Shadow Noob", 30, 0.28, 1, 1, map)
-	elseif wave == 18 then
-		mob.Spawn("Noob Gaurdian", 1, 0.5, 1, 1, map)
-		mob.Spawn("Noob Doctor", 1, 0.28, 0.5, 1, map)
-		mob.Spawn("Noob Gaurdian", 1, 0.5, 0.5, 1.25, map)
-		mob.Spawn("Noob Engineer", 1, 0.28, 2, 1, map)
-	elseif wave == 19 then
-		mob.Spawn("Noob Juggernaut", 1, 0.28, 0.67, 1, map)
-	elseif wave == 20 then
 		ReplicatedStorage.Events.FinalWave:FireAllClients(Color3.new(1, 0.333333, 0))
 		mob.Spawn("Noob Doctor", 1, 0.28, 0.8, 1, map)
 		mob.Spawn("Noob Gaurdian", 1, 0.5, 0.67, 1.15, map)
@@ -721,7 +702,7 @@ function round.GetEasy(wave, map, spawnMob)
 end
 
 function round.GetNormal(wave, map, spawnMob)
- local mob=spawnMob or mob
+	local mob=spawnMob or mob
 	if wave == 1 then
 		mob.Spawn("Zombie", 8,0.28 ,1 ,1 , map)
 	elseif wave == 2 then
@@ -837,7 +818,7 @@ function round.GetNormal(wave, map, spawnMob)
 end
 
 function round.GetHard(wave, map, spawnMob)
- local mob=spawnMob or mob
+	local mob=spawnMob or mob
 	if wave == 1 then
 		mob.Spawn("Peasant", 12,0.28 ,1 ,1 , map)
 	elseif wave == 2 then
