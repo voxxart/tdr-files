@@ -5040,7 +5040,7 @@ local function canUseTowerAbility(player, model)
 	local config = model:FindFirstChild("Config")
 	local owner = config and config:FindFirstChild("Owner")
 	if not owner or owner.Value ~= player.Name then return false end
-	if isCorruptedTower(model) then return false end
+	if isCorruptedTower(model) or corruptionStunned(config) then return false end
 	local health = config:FindFirstChild("Health")
 	local value = health and health:FindFirstChild("HealthValue")
 	if value and value.Value <= 0 then return false end

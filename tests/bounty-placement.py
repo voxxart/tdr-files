@@ -60,6 +60,7 @@ assert(not placeBounty(player,tower,vec(2)).Success,'cooldown bypassed')
 queued[1]()
 assert(elapsed==20 and config.Damage.Value==30 and config.CanBuff.Value=='Yes' and not config.ABILITYACTIVE.Value)
 -- Execute the actual client placement body with deterministic input/render boundaries.
+local towerAbilityStunned=function() return false end
 local selectedTower=tower
 local GameWrapUp=false
 local selecting,bountyPlacementActive,placing=false,false,false

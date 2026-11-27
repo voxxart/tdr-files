@@ -43,6 +43,15 @@ local cancelBountyPlacement
 local advancedStatsUI = require(ReplicatedStorage.GameModules:WaitForChild("AdvancedStatsUI")).new(upgradeGui.Stats.Main)
 script.Destroying:Connect(function() advancedStatsUI:Destroy() end)
 local info = workspace:WaitForChild("Info")
+local function towerAbilityStunned(config)
+	if not config then return true end
+	local stunned = config:FindFirstChild("Stunned")
+	if stunned and (stunned.Value == true or (type(stunned.Value)=="number" and stunned.Value>0)) then return true end
+	-- Server os.clock deadlines are not comparable to the client's clock.
+	-- The stun system clears this marker when the stun ends.
+	return config:GetAttribute("StunnedUntil") ~= nil
+end
+
 
 hoverGui.Active = false
 UnitHoverGui.Active = false
@@ -2742,7 +2751,7 @@ local CTAButton = upgradeGui.TowerStats.Abilities.CTA
 CTAButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
 
 	local abilityName = "CTA"
 	local cooldownTime
@@ -2890,7 +2899,7 @@ local function canRequestReaper(towerModel, button)
 	if not (towerModel and towerModel.Parent == workspace.Towers) then return false end
 	if not (button and button.Visible and button.Active and button.Interactable) then return false end
 	local cfg = towerModel:FindFirstChild("Config")
-	if not cfg then return false end
+	if not cfg or towerAbilityStunned(cfg) then return false end
 	local owner = cfg:FindFirstChild("Owner")
 	local reaper = cfg:FindFirstChild("Reaper")
 	if not (owner and owner.Value == plr.Name and reaper) then return false end
@@ -3070,7 +3079,7 @@ local SerGeantRageButton = upgradeGui.TowerStats.Abilities.SergeantRage
 SerGeantRageButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
 
 	local abilityName = "Bloodlust"
 	local cooldownTime
@@ -3124,7 +3133,7 @@ local TankButton = upgradeGui.TowerStats.Abilities.Cavalry
 TankButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
 
 	if plr.Cash.Value < config.AbilityCost.Value then
 		return
@@ -3197,7 +3206,7 @@ GunslingerButton.Activated:Connect(function()
 	if selecting or bountyPlacementActive or not selectedTower or GameWrapUp then return end
 	local lockedTower = selectedTower
 	local config = lockedTower.Config
-	if config.CanBuff.Value ~= "Yes" or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
 	RemovePlaceholderTower() -- Also invalidates in-flight preview requests.
 	bountyPlacementActive = true
 	selecting = true
@@ -3219,7 +3228,7 @@ GunslingerButton.Activated:Connect(function()
 	end
 	cancelBountyPlacement = function(force) if force or not placing then cleanup() end end
 	followConn = RunService.RenderStepped:Connect(function()
-		if not lockedTower.Parent or GameWrapUp or selectedTower ~= lockedTower then
+		if not lockedTower.Parent or GameWrapUp or selectedTower ~= lockedTower or towerAbilityStunned(config) then
 			if not placing then cleanup() end
 			return
 		end
@@ -3278,7 +3287,7 @@ local FollowButton = upgradeGui.TowerStats.Abilities.Follow
 FollowButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
 
 	local abilityName = "Follow"
 	local cooldownTime
@@ -3325,7 +3334,7 @@ local PursuitButton = upgradeGui.TowerStats.Abilities.Pursuit
 PursuitButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
+	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
 
 	local abilityName = "Pursuit"
 	local cooldownTime
