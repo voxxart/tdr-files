@@ -787,7 +787,7 @@ local function HoverOverUnit(mob, mousePos)
 		UnitHoverGui.Attributes.Range.Input.Text = Config.Range.Value
 		UnitHoverGui.Attributes.SplashDamage.Input.Text = Config.SecondaryAttack.Damage.Value
 	else
-
+		UnitHoverGui.Attributes.Hidden.Visible = false
 		UnitHoverGui.Attributes.Damage.Visible = false
 		UnitHoverGui.Attributes.Cooldown.Visible = false
 		UnitHoverGui.Attributes.Range.Visible = false
@@ -2075,7 +2075,10 @@ local function toggleTowerInfo()
 		if selectedTower.Config:FindFirstChild("Cash") then
 			upgradeGui.TowerStats.TowerStatistics.Cash.Visible = true
 			upgradeGui.TowerStats.TowerStatistics.Cash.Value.Text = "$" .. selectedTower.Config.Cash.Value
-		else
+		elseif selectedTower.Config:FindFirstChild("CashReward") then
+				upgradeGui.TowerStats.TowerStatistics.Cash.Visible = true
+				upgradeGui.TowerStats.TowerStatistics.Cash.Value.Text = "$" .. selectedTower.Config.CashReward.Value
+			else
 			upgradeGui.TowerStats.TowerStatistics.Cash.Visible = false
 		end
 
