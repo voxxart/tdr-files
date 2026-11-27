@@ -35,6 +35,11 @@ local hoverGui = gui.MobHoverGui
 local UnitHoverGui = gui.UnitHoverGui
 local TowerhoverGui = gui.TowerHoverGui
 local upgradeGui = gui.UpgradeUI
+local upgradeMotion = require(ReplicatedStorage.GameModules:WaitForChild("UpgradeMotion")).new(
+	upgradeGui, UDim2.new(0.006,0,0.527,0), UDim2.new(-0.75,0,0.536,0))
+script.Destroying:Connect(function() upgradeMotion:Destroy() end)
+local bountyPlacementActive = false
+local cancelBountyPlacement
 local advancedStatsUI = require(ReplicatedStorage.GameModules:WaitForChild("AdvancedStatsUI")).new(upgradeGui.Stats.Main)
 script.Destroying:Connect(function() advancedStatsUI:Destroy() end)
 local info = workspace:WaitForChild("Info")
@@ -1311,6 +1316,7 @@ end
 
 
 local function AddPlaceholderTower(towerName, requestSerial, suppliedPlayerData, slotIndex)
+	if bountyPlacementActive then return end
 	-- Direct callers are still supported.
 	if requestSerial == nil then
 		requestSerial = beginPlacementRequest()
@@ -1466,6 +1472,7 @@ local function AddPlaceholderTower(towerName, requestSerial, suppliedPlayerData,
 end
 
 local function requestPlacementForTower(towerName, requestSerial, playerData, slotIndex)
+	if bountyPlacementActive then return end
 	if not towerName then
 		return
 	end
@@ -1491,6 +1498,7 @@ local function requestPlacementForTower(towerName, requestSerial, playerData, sl
 end
 
 local function requestPlacementSlot(slotIndex)
+	if bountyPlacementActive then return end
 	-- IMPORTANT: serial is created BEFORE the first InvokeServer.
 	-- Therefore the LAST key physically pressed always wins.
 	local requestSerial = beginPlacementRequest()
@@ -1764,13 +1772,7 @@ local function toggleTowerInfo()
 	end
 	if selectedTower then
 		CreateRangeCircle(selectedTower)
-		upgradeGui:TweenPosition(
-			UDim2.new(0.006, 0,0.527, 0),
-			Enum.EasingDirection.Out,
-			Enum.EasingStyle.Back,
-			0.5,
-			true
-		)
+		upgradeMotion:Show(true, selectedTower)
 
 
 		-- Always derive the displayed level from the live in-place tower.
@@ -2502,13 +2504,7 @@ local function toggleTowerInfo()
 
 
 		-- Hide the Upgrade GUI if no tower is selected
-		upgradeGui:TweenPosition(
-			UDim2.new(-0.75, 0,0.536, 0),
-			Enum.EasingDirection.Out,
-			Enum.EasingStyle.Back,
-			0.5,
-			true
-		)
+		upgradeMotion:Show(false, nil)
 	end
 end
 
@@ -2602,6 +2598,7 @@ local debounce = false
 local debounceTime = 0.15
 
 local function spawnNewTower()
+	if bountyPlacementActive then return end
 	if debounce then return end
 	debounce = true
 	task.delay(debounceTime, function() debounce = false end)
@@ -3197,160 +3194,85 @@ local clickConn = nil
 -- MAIN
 ------------------------------------------------
 GunslingerButton.Activated:Connect(function()
-	if not selectedTower then return end
-
-	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	local MAX_AIM_RANGE = config.Range and config.Range.Value or 60
-
-	local abilityName = "Gunslinger"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	GlobalCooldowns[abilityName] = GlobalCooldowns[abilityName] or 0
-	if GlobalCooldowns[abilityName] > 0 then return end
-
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	------------------------------------------------
-	-- SNAPSHOT TOWER (IMPORTANT CHANGE)
-	------------------------------------------------
+	if selecting or bountyPlacementActive or not selectedTower or GameWrapUp then return end
 	local lockedTower = selectedTower
-
-	local function getTowerPos()
-		if not lockedTower then return nil end
-		local root = lockedTower.PrimaryPart or lockedTower:FindFirstChild("HumanoidRootPart")
-		return root and root.Position
-	end
-
-	------------------------------------------------
-	-- UI
-	------------------------------------------------
+	local config = lockedTower.Config
+	if config.CanBuff.Value ~= "Yes" or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
+	RemovePlaceholderTower() -- Also invalidates in-flight preview requests.
+	bountyPlacementActive = true
+	selecting = true
+	local placing = false
+	local targetPosition
+	local lastTouchAim = 0
+	local maxRange = config.Range and config.Range.Value or 60
 	local buff = GunslingerButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(cooldownTime)
 	gui.Messages.AimOutlaw.Visible = true
-
-	------------------------------------------------
-	-- AIM MODEL
-	------------------------------------------------
 	aimModel = ReplicatedStorage.Particle.AssignBounty:Clone()
 	aimModel.Parent = workspace.Visual
-
-	selecting = true
-	local targetPosition = nil
-
-	local lastTouchAim = 0
-
-	------------------------------------------------
-	-- CLEANUP
-	------------------------------------------------
 	local function cleanup()
-		selecting = false
+		selecting = false;bountyPlacementActive = false
 		gui.Messages.AimOutlaw.Visible = false
-
-		if followConn then followConn:Disconnect() end
-		if clickConn then clickConn:Disconnect() end
-
-		if aimModel then
-			aimModel:Destroy()
-			aimModel = nil
-		end
+		if followConn then followConn:Disconnect();followConn=nil end
+		if clickConn then clickConn:Disconnect();clickConn=nil end
+		if aimModel then aimModel:Destroy();aimModel=nil end
+		cancelBountyPlacement = nil
 	end
-
-	------------------------------------------------
-	-- AIM LOOP (NO AUTO CANCEL NOW)
-	------------------------------------------------
+	cancelBountyPlacement = function(force) if force or not placing then cleanup() end end
 	followConn = RunService.RenderStepped:Connect(function()
-		if not selecting or not aimModel or not aimModel.PrimaryPart then return end
-
-		local result = MouseRaycast2(aimModel)
-
-		local towerPos = getTowerPos()
-		if not towerPos then return end
-
-		local targetPos
-
-		if typeof(result) == "Instance"
-			and result:IsA("Model")
-			and result.PrimaryPart then
-
-			targetPos = result.PrimaryPart.Position
-
-		elseif typeof(result) == "RaycastResult" then
-			targetPos = result.Position
-		end
-
-		if targetPos then
-			local offset = targetPos - towerPos
-
-			if offset.Magnitude > MAX_AIM_RANGE then
-				targetPos = towerPos + offset.Unit * MAX_AIM_RANGE
-			end
-
-			targetPosition = targetPos
-			aimModel:PivotTo(CFrame.new(targetPos))
-		end
-	end)
-
-
-	------------------------------------------------
-	-- CONFIRM INPUT
-	------------------------------------------------
-	clickConn = UserInputService.InputBegan:Connect(function(input, gp)
-		if not selecting then return end
-
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1
-			and input.UserInputType ~= Enum.UserInputType.Touch then
+		if not lockedTower.Parent or GameWrapUp or selectedTower ~= lockedTower then
+			if not placing then cleanup() end
 			return
 		end
-
-		------------------------------------------------
-		-- MOBILE DOUBLE TAP
-		------------------------------------------------
-		if input.UserInputType == Enum.UserInputType.Touch then
-			local now = tick()
-			local timeSince = now - lastTouchAim
-			lastTouchAim = now
-
-			if timeSince > 0.25 then
-				return
-			end
+		if not selecting or not aimModel or not aimModel.PrimaryPart then return end
+		local root = lockedTower.PrimaryPart or lockedTower:FindFirstChild("HumanoidRootPart")
+		if not root then cleanup();return end
+		targetPosition = nil
+		local result = MouseRaycast2(aimModel)
+		local position
+		if typeof(result)=="Instance" and result:IsA("Model") and result.PrimaryPart then position=result.PrimaryPart.Position
+		elseif typeof(result)=="RaycastResult" then position=result.Position end
+		if position then
+			local offset=position-root.Position
+			if offset.Magnitude>maxRange then position=root.Position+offset.Unit*maxRange end
+			targetPosition=position;aimModel:PivotTo(CFrame.new(position))
 		end
-
-		------------------------------------------------
-		-- CONFIRM
-		------------------------------------------------
-		if not targetPosition then return end
-
-		cleanup()
-
-		local BuffTower = ReplicatedStorage.Events:WaitForChild("OutlawBuff")
-
-		-- send LOCKED tower, not current selectedTower
-		BuffTower:FireServer(lockedTower, targetPosition)
 	end)
-
-	------------------------------------------------
-	-- COOLDOWN
-	------------------------------------------------
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName], 0))
+	clickConn = UserInputService.InputBegan:Connect(function(input,gp)
+		if not selecting or placing or gp then return end
+		if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return end
+		if input.UserInputType==Enum.UserInputType.Touch then
+			local now=tick();local elapsed=now-lastTouchAim;lastTouchAim=now
+			if elapsed>0.25 then return end
 		end
-
-		buff.Cooldown.Visible = false
-		buff.Active = true
+		if not targetPosition then return end
+		placing=true
+		local ok,result=pcall(function()
+			return functions:WaitForChild("PlaceBounty"):InvokeServer(lockedTower,targetPosition)
+		end)
+		placing=false
+		if not ok or type(result)~="table" or not result.Success then
+			if not ok then warn("Bounty placement failed:",result) end
+			return -- Invalid targets do not consume a cooldown; keep aiming.
+		end
+		cleanup()
+		GlobalCooldowns.Gunslinger=result.Cooldown
+		buff.Cooldown.Visible=true;buff.Active=false
+		buff.Cooldown.Count.Text=tostring(math.ceil(result.Cooldown))
+		task.spawn(function()
+			local last=os.clock()
+			while GlobalCooldowns.Gunslinger>0 and not GameWrapUp do
+				task.wait(0.1)
+				local now=os.clock()
+				GlobalCooldowns.Gunslinger=math.max(0,GlobalCooldowns.Gunslinger-(now-last)*math.max(0,info.GameSpeed.Value))
+				last=now
+				buff.Cooldown.Count.Text=tostring(math.ceil(GlobalCooldowns.Gunslinger))
+			end
+			GlobalCooldowns.Gunslinger=0
+			buff.Cooldown.Visible=false;buff.Active=true
+		end)
 	end)
 end)
+script.Destroying:Connect(function() if cancelBountyPlacement then cancelBountyPlacement(true) end end)
 
 local FollowButton = upgradeGui.TowerStats.Abilities.Follow
 FollowButton.Activated:Connect(function()
@@ -3539,6 +3461,7 @@ local function performTowerAction(action)
 	if not success then return end
 	if action ~= "Target" then gui.Sounds.Upgrade:Play() end
 	if action == "Upgrade" and tower.Parent then
+		upgradeMotion:Upgrade()
 		local root = tower:FindFirstChild("HumanoidRootPart")
 		if root then
 			local particle = ReplicatedStorage.Particle.Upgrade:Clone()
@@ -3586,6 +3509,12 @@ local towerSlotKeys = {
 
 
 UserInputService.InputBegan:Connect(function(input, processed)
+	if bountyPlacementActive then
+		if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.Q then
+			if cancelBountyPlacement then cancelBountyPlacement() end
+		end
+		return
+	end
 	if processed then 
 		return
 	end

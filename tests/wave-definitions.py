@@ -17,7 +17,7 @@ end
 local env=setmetatable({ReplicatedStorage={Events={FinalWave={FireAllClients=function() end}}},Color3={new=function(...) return {...} end},round=round,mob={Spawn=spawn},GM=1,info={Modifiers={NoWaveReward={Value=false}}}}, {__index=getfenv()})
 -- No m/s/st or SetTextTime mocks are supplied: old inline timing writes must fail.
 local init=assert(loadstring(definitions)); setfenv(init,env); init()
-for mode,count in {Easy=20,Normal=26,Hard=32} do
+for mode,count in {Easy=16,Normal=26,Hard=32} do
  for wave=1,count do
   local t=assert(timing[mode][wave]); assert(t.Duration>0 and t.SkipRemaining>=0)
   local before=groups

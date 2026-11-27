@@ -5602,30 +5602,43 @@ local function getBestBountyTarget(position)
 	return best
 end
 
-events.OutlawBuff.OnServerEvent:Connect(function(player, towerModel, mousePosition)
-	if not canUseTowerAbility(player, towerModel) then return end
+local function placeBounty(player, towerModel, mousePosition)
+	if not canUseTowerAbility(player, towerModel) then return {Success=false} end
 	local config = towerModel and towerModel:FindFirstChild("Config")
-	if not config then return end
+	if not config or not config:FindFirstChild("CanBuff") or config.CanBuff.Value ~= "Yes" then return {Success=false} end
+	if typeof(mousePosition) ~= "Vector3" or mousePosition.X ~= mousePosition.X
+		or mousePosition.Y ~= mousePosition.Y or mousePosition.Z ~= mousePosition.Z then return {Success=false} end
+	local root = towerModel.PrimaryPart or towerModel:FindFirstChild("HumanoidRootPart")
+	local range = config:FindFirstChild("Range")
+	if not root or not range or (mousePosition-root.Position).Magnitude > range.Value+0.01 then return {Success=false} end
+	if not (config:FindFirstChild("BuffCooldown") and config:FindFirstChild("BuffLegnth")
+		and config:FindFirstChild("Buffs") and config.Buffs:FindFirstChild("DamageIncrease")) then return {Success=false} end
 	local MaxBounty      = config:FindFirstChild("MaxBounty")
 	local BountyPerHP    = config:FindFirstChild("BountyPerHealth")
 	local HealthPerBounty = config:FindFirstChild("HealthPerBounty")
 
+
+	local target = getBestBountyTarget(mousePosition)
+	if not target then
+		events.Error:FireClient(player,"Select an enemy to place the bounty!")
+		return {Success=false}
+	end
+	local enemyStats = target:FindFirstChild("EnemyStats")
+	local head       = target:FindFirstChild("Head") or target:FindFirstChild("HumanoidRootPart")
+	if not (enemyStats and head) then return {Success=false} end
+
+	local health      = enemyStats:FindFirstChild("Health")
+	local Mhealth     = enemyStats:FindFirstChild("MaxHealth")
+	local bountyValue = config:FindFirstChild("BountyTarget")
+	if not (health and Mhealth and bountyValue) then return {Success=false} end
+	local targetHit = target:FindFirstChild("Hitbox")
+	if not targetHit or (targetHit.Position-root.Position).Magnitude > range.Value+0.01 then return {Success=false} end
 	if ActiveBounties[towerModel] then
 		if ActiveBounties[towerModel].billboard then ActiveBounties[towerModel].billboard:Destroy() end
 		if ActiveBounties[towerModel].connection then ActiveBounties[towerModel].connection:Disconnect() end
 		ActiveBounties[towerModel] = nil
 	end
 
-	local target = getBestBountyTarget(mousePosition)
-	if not target then return end
-	local enemyStats = target:FindFirstChild("EnemyStats")
-	local head       = target:FindFirstChild("Head") or target:FindFirstChild("HumanoidRootPart")
-	if not (enemyStats and head) then return end
-
-	local health      = enemyStats:FindFirstChild("Health")
-	local Mhealth     = enemyStats:FindFirstChild("MaxHealth")
-	local bountyValue = config:FindFirstChild("BountyTarget")
-	if not (health and Mhealth and bountyValue) then return end
 	bountyValue.Value = target
 
 	local rawBounty = math_min(
@@ -5673,15 +5686,31 @@ events.OutlawBuff.OnServerEvent:Connect(function(player, towerModel, mousePositi
 	config.Damage.Value  = math_round(config.Damage.Value + config.Buffs.DamageIncrease.Value)
 	config.CanBuff.Value   = "No"
 	config.ABILITYACTIVE.Value = true
-	task_wait(config.BuffLegnth.Value / getGameSpeed())
-	if headTower and headTower:FindFirstChild("Enraged") and headTower.Enraged:FindFirstChild("Glint") then
-		headTower.Enraged.Glint.Enabled = false
-	end
-	config.Damage.Value = originalDamage
-	local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) / getGameSpeed() * getAbilityCooldownMultiplier()
-	if cd > 0 then task_wait(cd) end
-	config.CanBuff.Value = "Yes"
-end)
+	local generation = Match.Capture()
+	local duration = math.max(0, config.BuffLegnth.Value)
+	local cooldown = math.max(duration, config.BuffCooldown.Value * getAbilityCooldownMultiplier())
+	task_spawn(function()
+		if not Match.Wait(generation, duration) then return end
+		if not config.Parent or not towerModel.Parent then return end
+		if headTower and headTower:FindFirstChild("Enraged") and headTower.Enraged:FindFirstChild("Glint") then
+			headTower.Enraged.Glint.Enabled = false
+		end
+		config.Damage.Value = originalDamage
+		config.ABILITYACTIVE.Value = false
+		if not Match.Wait(generation, math.max(0, cooldown-duration)) then return end
+		if config.Parent and towerModel.Parent then config.CanBuff.Value = "Yes" end
+	end)
+	return {Success=true, Cooldown=cooldown}
+end
+local placeBountyFunction = ReplicatedStorage.Functions:FindFirstChild("PlaceBounty")
+if not placeBountyFunction then
+	placeBountyFunction = Instance.new("RemoteFunction")
+	placeBountyFunction.Name = "PlaceBounty"
+	placeBountyFunction.Parent = ReplicatedStorage.Functions
+end
+placeBountyFunction.OnServerInvoke = placeBounty
+-- Older clients still use the same validation and server-side cooldown gate.
+events.OutlawBuff.OnServerEvent:Connect(placeBounty)
 
 events.Missiles.SRBM.OnServerEvent:Connect(function(player, towerModel)
 	if not canUseTowerAbility(player, towerModel) then return end
