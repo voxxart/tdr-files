@@ -48,6 +48,7 @@ local ensureDizzy=function() if fxFails then error('broken skin VFX') end;return
 local moveFxToHead=function() error('VFX update failure') end
 local destroyOurFx=function() if fxFails then error('VFX cleanup failure') end end
 local StunState={}
+local StunLifetime={Track=function() end}
 local heartbeat=signal()
 local RunService={Heartbeat=heartbeat}
 local TowersFolderWS=world

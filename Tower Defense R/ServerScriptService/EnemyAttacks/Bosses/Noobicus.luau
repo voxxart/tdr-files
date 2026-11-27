@@ -1,6 +1,7 @@
 -- Boss ability logic is isolated per entity; BossScope owns all delayed work.
 local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
@@ -311,15 +312,7 @@ local function doStomp(enemy, state)
 				if dist < STOMP_RADIUS then
 					local died = damageTower(tower, 10)
 					-- Stun regardless of death
-					local stun = config:FindFirstChild("Stunned")
-					if stun then
-						stun.Value = 3
-					else
-						local new = Instance.new("NumberValue")
-						new.Name = "Stunned"
-						new.Value = 3
-						new.Parent = config
-					end
+					StunLifetime.Apply(config, 3)
 					if died then
 						table.insert(towersToKill, tower)
 					end

@@ -3547,6 +3547,7 @@ local function ensureDizzy(towerModel, config)
 	return fx, head
 end
 
+local StunLifetime = require(TowerSystemFolder.StunLifetime)
 local StunHooks = setmetatable({}, {__mode="k"})
 local function isStunMarker(child)
 	return child.Name=="Stunned" and (child:IsA("NumberValue") or child:IsA("IntValue"))
@@ -3597,6 +3598,7 @@ local function startOrRefreshStun(towerModel,config,marker)
 	local state=StunState[config]
 	if not state then state={tower=towerModel,Markers={}};StunState[config]=state end
 	state.Markers[marker]=os_clock()+duration
+	StunLifetime.Track(config,marker,state.Markers[marker])
 	publishStunDeadline(config,state)
 	-- Establish expiry first; malformed/missing skin VFX cannot strand a marker.
 	local ok,fx,head=pcall(ensureDizzy,towerModel,config)
