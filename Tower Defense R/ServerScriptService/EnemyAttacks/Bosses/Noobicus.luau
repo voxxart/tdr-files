@@ -44,6 +44,7 @@ local COOLDOWNS = {
 local STOMP_RADIUS = 250
 local STOMP_DURATION = 2
 local AIRSTRIKE_SPLASH_RADIUS = 5
+local AIRSTRIKE_STUN_DURATION = 5
 local MANAGER_TICK = 0.1
 local Extra_Threshold = 250
 
@@ -234,6 +235,8 @@ local function doAirStrike(enemy, state)
 		local primaryDamage = isFlying and 77 or 90
 		if damageTower(target, primaryDamage) then
 			table.insert(towersToKill, target)
+		elseif config then
+			StunLifetime.Apply(config, AIRSTRIKE_STUN_DURATION)
 		end
 
 		-- Splash damage to nearby towers
@@ -252,6 +255,8 @@ local function doAirStrike(enemy, state)
 					local splashDamage = otherFlying and 8 or 30
 					if damageTower(otherTower, splashDamage) then
 						table.insert(towersToKill, otherTower)
+					else
+						StunLifetime.Apply(otherTower.Config, AIRSTRIKE_STUN_DURATION)
 					end
 				end
 			end

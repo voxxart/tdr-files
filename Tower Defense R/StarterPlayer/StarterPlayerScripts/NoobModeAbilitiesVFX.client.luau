@@ -8,13 +8,11 @@ local EngineerEvent = ReplicatedStorage.Events:WaitForChild("NoobEngineerEvents"
 local NoobEngineerBuild = EngineerEvent:WaitForChild("Build"):WaitForChild("BuildClient")
 
 local function Explode(Target, Radius)
-	local Range = Radius
-	local nearestTarget = nil
 
 	local NewExplode = ReplicatedStorage.Particle.Explosion:Clone()
 	NewExplode.Parent = workspace.Visual
-	NewExplode.Inner.CFrame = Target.CFrame
-	NewExplode.Outer.CFrame = Target.CFrame
+	NewExplode.Inner.CFrame = Target
+	NewExplode.Outer.CFrame = Target
 
 	local outer = TweenService:Create(
 		NewExplode.Outer,
@@ -41,17 +39,7 @@ local function Explode(Target, Radius)
 
 	NewExplode.Inner.Explosion:Play()
 
-	for _, target in ipairs(workspace.Towers:GetChildren()) do
-		local distance = (target.PrimaryPart.Position - Target.Position).Magnitude
-		if distance < Range then
-			nearestTarget = target
-			Range = distance
-			local stunned = Instance.new("NumberValue")
-			stunned.Name = "Stunned"
-			stunned.Value = 5
-			stunned.Parent = target.Config
-		end
-	end
+	-- Presentation only: airstrike damage and stun expiry are server-owned.
 
 	outer.Completed:Wait()
 	NewExplode.Inner.Transparency = 1
@@ -64,7 +52,7 @@ NoobicusAirstrike.OnClientEvent:Connect(function(enemy, target)
 	if not (enemy and target and target.PrimaryPart) then return end
 
 	local targetPos = target.PrimaryPart.Position
-	local targetCFrame = target.PrimaryPart
+	local targetCFrame = target.PrimaryPart.CFrame
 
 	-- Create airstrike field
 	local field = Particles.AirstrikeField:Clone()

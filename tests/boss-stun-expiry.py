@@ -6,6 +6,8 @@ lifetime=(root/'Tower Defense R/ServerScriptService/TowerSystem/StunLifetime.lua
 noobicus=(root/'Tower Defense R/ServerScriptService/EnemyAttacks/Bosses/Noobicus.luau').read_text()
 a=noobicus.index('local function doStomp(');b=noobicus.index('-- 👹 Summon',a)
 stomp=noobicus[a:b]
+a=noobicus.index('local function doAirStrike(');b=noobicus.index('-- 🛡 Shield',a)
+airstrike=noobicus[a:b]
 code=r'''
 local function signal()
  local s={F={}};function s:Connect(f) table.insert(self.F,f) end
@@ -35,7 +37,7 @@ local tower=node({Config=config,HumanoidRootPart={Position=pos(1)}})
 local enemy=node({Hitbox={Position=pos(0)}})
 local TowersFolder={GetChildren=function() return {tower} end}
 local Match={Now=function() return time end}
-local COOLDOWNS={Stomp=35};local STOMP_DURATION=2;local STOMP_RADIUS=250
+local COOLDOWNS={Stomp=35,AirStrike=20};local STOMP_DURATION=2;local STOMP_RADIUS=250
 local AnimateBoss={FireAllClients=function() end};local ShockWaveEvent={FireAllClients=function() end}
 local damageTower=function() return false end
 local killTower=function() end
@@ -55,6 +57,34 @@ time=5;heartbeat:Fire();assert(marker.Parent==config)
 time=8;heartbeat:Fire();assert(not marker.Parent)
 workspace.Info.GameSpeed.Value=1.5
 StunLifetime.Apply(config,3);time=10;heartbeat:Fire();assert(not config:FindFirstChild('Stunned'))
+''' + r'''
+-- Execute the actual airstrike impact; surviving targets receive server stuns.
+local function towerAt(x)
+ local c=node({Health=node({HealthValue={Value=1000}})})
+ return node({Config=c,PrimaryPart={Position=pos(x)}})
+end
+local primary=towerAt(1);local nearby=towerAt(2);local distant=towerAt(20)
+TowersFolder.GetChildren=function() return {primary,nearby,distant} end
+local getRandomTower=function() return primary end
+local killingInProgress={}
+local AIRSTRIKE_SPLASH_RADIUS=5;local AIRSTRIKE_STUN_DURATION=5
+local AirStrikeEvent={FireAllClients=function() end}
+local scope={Own=function(_,v) return v end,Destroy=function(_,v) v:Destroy() end,Play=function() end}
+task.wait=function(dt) time+=dt end
+local damageTower=function(t,amount)
+ t.Config.Health.HealthValue.Value-=amount
+ return t.Config.Health.HealthValue.Value<=0
+end
+''' +airstrike+r'''
+workspace.Info.GameSpeed.Value=1
+local source=node({AnimationController={LoadAnimation=function() return node() end},Animations={Summon={}}})
+doAirStrike(source,{})
+assert(primary.Config.Health.HealthValue.Value==910 and nearby.Config.Health.HealthValue.Value==970)
+assert(primary.Config:FindFirstChild('Stunned') and nearby.Config:FindFirstChild('Stunned'))
+assert(not distant.Config:FindFirstChild('Stunned'))
+source:Destroy()
+time+=5;heartbeat:Fire()
+assert(not primary.Config:FindFirstChild('Stunned') and not nearby.Config:FindFirstChild('Stunned'),'airstrike survived source but stun never cleared')
 print('Boss stun expiry: actual Noobicus stomp, interrupted source task, boss death, refresh and initial timescale passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
