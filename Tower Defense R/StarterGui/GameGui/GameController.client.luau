@@ -53,11 +53,14 @@ local function updatePlacementControls(placing)
 	local mobile=UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	gui.DesktopControls.Visible=placing and mobile
 	local desktop=placing and not mobile and UserInputService.MouseEnabled
-	placementControls.Visible=desktop
-	if not desktop then return end
+	if not desktop then placementControls.Visible=false;return end
 	local mouse=UserInputService:GetMouseLocation()
 	local inset=if gui.IgnoreGuiInset then Vector2.zero else placementGuiService:GetGuiInset()
-	local x,y=mouse.X-inset.X+6,mouse.Y-inset.Y+60
+	local mx,my=mouse.X-inset.X,mouse.Y-inset.Y
+	local inside=mx>=0 and my>=0 and mx<=gui.AbsoluteSize.X and my<=gui.AbsoluteSize.Y
+	placementControls.Visible=inside
+	if not inside then return end
+	local x,y=mx+6,my+60
 	local half=placementControls.AbsoluteSize.Y*0.5
 	local height=gui.AbsoluteSize.Y
 	y=math.clamp(y,half+4,math.max(half+4,height-half-4))

@@ -1,6 +1,6 @@
 local Math=require(script.Parent.SettingsMath)
 local Scale={}; Scale.__index=Scale
-local transient={Messages=true,Cash=true,MobHoverGui=true,UnitHoverGui=true,TowerHoverGui=true}
+local transient={Messages=true,Cash=true,MobHoverGui=true,UnitHoverGui=true,TowerHoverGui=true,PlacementControls=true}
 function Scale.new(playerGui)
  local self=setmetatable({Gui=playerGui,Roots={},Connections={},Factor=1,Dirty=true},Scale)
  local function addScreen(screen)
@@ -17,6 +17,7 @@ end
 function Scale:AddRoot(root)
  if self.Destroyed then return end
  if not root:IsA('GuiObject') then return end
+ if root:GetAttribute('SettingsScaleIgnore')==true or (transient[root.Name] and root:GetAttribute('SettingsScalable')~=true) then return end
  if root.Size.X.Scale>=0.95 and root.Size.Y.Scale>=0.95 then
   for _,panel in root:GetChildren() do if panel:IsA('GuiObject') then self:Add(panel) end end
  else self:Add(root) end

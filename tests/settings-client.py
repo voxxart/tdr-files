@@ -29,6 +29,8 @@ for key,names in {Dialogue={'Default','Off'},VFX={'High','Low'},UIScale={'Small'
  for _,name in names do local frame=node('Frame',name,buttons); local control=node('TextButton','Button',frame); options[key][name]=control end
 end
 local cash=node('Frame','Cash',gui)
+local placement=node('Frame','PlacementControls',gui);placement.AbsolutePosition=v(799,599)
+local hintScale=node('UIScale','AuthoredHintScale',placement);hintScale.Scale=0.85
 local animationScale=node('UIScale','AnimationScale',general); animationScale.Scale=0.83
 local settings=node('Frame','Misc',gui); settings:SetAttribute('SettingsScaleIgnore',true); local openFrame=node('Frame','Settings',settings); local open=node('TextButton','Button',openFrame)
 local music=node('Folder','Music',world); local ambient=node('Folder','Ambience',world); local towers=node('Folder','Towers',world)
@@ -70,6 +72,7 @@ local function step(dt)
 end
 step(0.01)
 assert(not cash:FindFirstChildWhichIsA('UIScale'),'transient popup templates must not acquire settings scalers')
+assert(hintScale.Scale==0.85 and not placement:FindFirstChild('SettingsPanelScale'),'cursor hint must retain authored scale even at the screen edge')
 assert(sound.Visible and general.Visible and animationScale.Scale==0.83,'new layout sections and nested animation scales must be preserved')
 assert(track.Volume==0.7 and background.Volume==0.3 and attack.Volume==0.9,'authored sound volumes must not be flattened')
 local originalGroup=attack.SoundGroup; assert(originalGroup~=authored and originalGroup.Volume==0.8 and originalGroup:FindFirstChild('Reverb'))

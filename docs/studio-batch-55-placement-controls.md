@@ -10,3 +10,7 @@ DesktopControls is visible only during mobile tower placement (touch enabled wit
 Both frames start hidden and disappear immediately on placement/cancellation. The existing render callback follows the cursor and updates device visibility while a preview exists; match wrap-up and bounty aiming hide the hint. No extra render connection, buttons, remotes or per-frame instance creation are added. Console-only input shows neither mouse hint nor mobile buttons.
 
 Automated checks execute device visibility, cursor offset, inset handling, cancellation and vertical clamping. Verify styling/size and mobile controls in Studio's device emulator.
+
+## Cursor outside the window / tiny hint fix
+
+Replace both **LocalScript** `StarterGui.GameGui.GameController` and **ModuleScript** `ReplicatedStorage.GameModules.SettingsScale`. PlacementControls is excluded from automatic panel fitting, like existing cursor hover UI, so its authored size/UIScale is preserved near edges. The hint hides while the pointer is outside the game UI bounds and reappears at normal size when it returns. Restart the play session to clear any prior runtime fit scale. Do not opt this moving frame into SettingsScalable, which explicitly overrides transient exclusions.

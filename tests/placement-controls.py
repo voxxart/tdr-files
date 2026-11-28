@@ -7,7 +7,7 @@ a=s.index('local function updatePlacementControls(');b=s.index('local function t
 helper=s[a:b]
 code=r'''
 local placementControls={AbsoluteSize={Y=80},Visible=false}
-local gui={DesktopControls={Visible=false},IgnoreGuiInset=false,AbsoluteSize={Y=600}}
+local gui={DesktopControls={Visible=false},IgnoreGuiInset=false,AbsoluteSize={X=800,Y=600}}
 local mouse={X=400,Y=250}
 local UserInputService={TouchEnabled=false,KeyboardEnabled=true,MouseEnabled=true,GetMouseLocation=function() return mouse end}
 local Vector2={zero={X=0,Y=0}}
@@ -26,8 +26,11 @@ updatePlacementControls(false);assert(not gui.DesktopControls.Visible)
 UserInputService.KeyboardEnabled=true;UserInputService.MouseEnabled=true
 gui.IgnoreGuiInset=true
 updatePlacementControls(true);assert(placementControls.Visible and placementControls.Position.Y==310)
-mouse.Y=-60;updatePlacementControls(true);assert(placementControls.Position.Y==44)
-mouse.Y=1000;updatePlacementControls(true);assert(placementControls.Position.Y==556)
+mouse.Y=0;updatePlacementControls(true);assert(placementControls.Position.Y==60)
+mouse.Y=600;updatePlacementControls(true);assert(placementControls.Position.Y==556)
+mouse.Y=1000;updatePlacementControls(true);assert(not placementControls.Visible)
+mouse.Y=250;mouse.X=-20;updatePlacementControls(true);assert(not placementControls.Visible)
+mouse.X=500;updatePlacementControls(true);assert(placementControls.Visible and placementControls.Position.X==506)
 print('Placement controls: desktop/mobile visibility, cancellation, cursor right offset, GUI inset and vertical bounds passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
