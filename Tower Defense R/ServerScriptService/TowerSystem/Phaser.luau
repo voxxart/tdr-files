@@ -48,7 +48,6 @@ function Module.Tick(newTower, data, now)
 	end
 	if newTower:GetAttribute("ReaperSummoning") == true then return end
 
-	local SentEvent = false
 	local corrupted = isCorruptedTower(newTower)
 	if data._lastPhaserCorrupted == nil then
 		data._lastPhaserCorrupted = corrupted
@@ -131,52 +130,28 @@ function Module.Tick(newTower, data, now)
 			or 0
 	end
 
-	local stunUntil =
-		config:GetAttribute("StunnedUntil")
-
-	if stunUntil
-		and os.clock() < stunUntil
-	then
-		local wasLockedOn =
-			data.phaserPhase == "LockedOn"
-
-		data.phaserPhase =
-			"Cooldown"
-
-		ReplicatedStorage.Events.Beamer.LostTarget:FireAllClients(
-			newTower,
-			data.phaserTarget
-		)
-
-		data.phaserPhaseEnd =
-			now
-			+ (
-				(settings.OverHeatCooldown
-					and settings.OverHeatCooldown.Value)
-				or 0
-			)
-
-		if settings.LockedOnState then
-			settings.LockedOnState.Value = false
+	local stunUntil=config:GetAttribute("StunnedUntil")
+	local stunned=config:FindFirstChild("Stunned")~=nil
+		or (type(stunUntil)=="number" and os.clock()<stunUntil)
+	if stunned then
+		if not data.phaserStunned then
+			data.phaserStunned=true
+			local oldTarget=data.phaserTarget
+			data.phaserPhase="Cooldown"
+			data.phaserPhaseEnd=now+((settings.OverHeatCooldown and settings.OverHeatCooldown.Value) or 0)
+			data.phaserTarget=nil
+			data.phaserNextShot=nil;data.phaserNextIncrease=nil;data.phaserNextTick=0
+			if settings.LockedOnState then settings.LockedOnState.Value=false end
+			if settings.ChargingState then settings.ChargingState.Value=false end
+			if settings.StandByState then settings.StandByState.Value=false end
+			if settings.CooldownState then settings.CooldownState.Value=true end
+			restorePhaserBaseDamage(data,settings)
+			ReplicatedStorage.Events.Beamer.LostTarget:FireAllClients(newTower,oldTarget)
+			data.phaserLostTargetSent=true
 		end
-
-		if settings.CooldownState then
-			settings.CooldownState.Value = true
-		end
-
-		-- If an upgrade happened during the lock, this is where its new
-		-- base Damage finally becomes Config.Damage. The active beam never
-		-- saw a mid-lock reset.
-		if wasLockedOn then
-			restorePhaserBaseDamage(
-				data,
-				settings
-			)
-		end
-
-		data.phaserTarget = nil
 		return
 	end
+	data.phaserStunned=nil
 
 	local hrp =
 		newTower.HumanoidRootPart
@@ -328,6 +303,7 @@ function Module.Tick(newTower, data, now)
 			if settings.LockedOnState then
 				settings.LockedOnState.Value = true
 			end
+			data.phaserLostTargetSent=nil
 		end
 
 		return
@@ -335,6 +311,8 @@ function Module.Tick(newTower, data, now)
 
 	if phase == "LockedOn" then
 		if not targetStillValid then
+			ReplicatedStorage.Events.Beamer.LostTarget:FireAllClients(newTower,target)
+			data.phaserLostTargetSent=true
 			data.phaserTarget = nil
 			data.phaserPhase = "Cooldown"
 
@@ -552,21 +530,15 @@ function Module.Tick(newTower, data, now)
 			settings.CooldownState.Value = true
 		end
 
-		if SentEvent == false then
-			ReplicatedStorage.Events.Beamer.LostTarget:FireAllClients(
-				newTower,
-				target
-			)
-
-			SentEvent = true
+		if not data.phaserLostTargetSent then
+			ReplicatedStorage.Events.Beamer.LostTarget:FireAllClients(newTower,target)
+			data.phaserLostTargetSent=true
 		end
 
 		if now >= data.phaserPhaseEnd then
 			data.phaserPhase =
 				"StandBy"
 
-			SentEvent =
-				false
 		end
 
 		return
@@ -582,6 +554,7 @@ function Module.Cancel(model, data)
 	end
 	data.phaserTarget = nil
 	data.phaserPhase = 'StandBy'
+	data.phaserStunned=nil;data.phaserLostTargetSent=nil
 	data.phaserNextShot, data.phaserNextIncrease = nil, nil
 	restorePhaserBaseDamage(data, data.phaserSettings)
 end

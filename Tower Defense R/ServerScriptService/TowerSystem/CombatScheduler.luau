@@ -29,6 +29,17 @@ function Scheduler:Step()
 			towers[model] = nil
 			continue
 		end
+		local stunnedUntil=config:GetAttribute('StunnedUntil')
+		local stunned=config:FindFirstChild('Stunned')~=nil or (type(stunnedUntil)=='number' and wall<stunnedUntil)
+		if stunned and data.isPhaser then
+			-- Reset the beam even while paused. Ordinary stun suppression must not
+			-- skip the Phaser's target/ramp cleanup.
+			if not data.phaserBusy then
+				local ok,err=pcall(tower.PhaserTick,model,data,now)
+				if not ok then report(model,'phaser stun reset',err) end
+			end
+			continue
+		end
 		-- Pause is authoritative; cached legacy speed helpers used 1 for zero.
 		if workspace.Info.GameSpeed.Value <= 0 or model:GetAttribute('ReaperSummoning') == true then continue end
 		local health = config:FindFirstChild('Health')
@@ -42,9 +53,7 @@ function Scheduler:Step()
 			if not ok then report(model,'movement',err) end
 		end
 		if config:FindFirstChild('Aviator') then tower.Aviator(model) end
-		if config:FindFirstChild('Stunned') then continue end
-		local stunnedUntil = config:GetAttribute('StunnedUntil')
-		if stunnedUntil and wall < stunnedUntil then continue end
+		if stunned then continue end
 		if data.isPhaser then
 			-- Phaser phase, shot and ramp deadlines share game time with normal combat.
 			if not data.phaserBusy then
