@@ -5004,6 +5004,7 @@ end
 -- All player-activated tower abilities use this single server-side gate.
 -- A corrupted tower is still allowed to attack towers via the corruption
 -- implementation, but it cannot activate abilities until cleansed.
+local AbilityStunErrors=setmetatable({}, {__mode="k"})
 local function canUseTowerAbility(player, model)
 	if not Match.IsCurrent(Match.Capture()) then return false end
 	if not player or typeof(model) ~= "Instance"
@@ -5013,7 +5014,15 @@ local function canUseTowerAbility(player, model)
 	local config = model:FindFirstChild("Config")
 	local owner = config and config:FindFirstChild("Owner")
 	if not owner or owner.Value ~= player.Name then return false end
-	if isCorruptedTower(model) or corruptionStunned(config) then return false end
+	if isCorruptedTower(model) then return false end
+	if corruptionStunned(config) then
+		local now=os_clock()
+		if now-(AbilityStunErrors[player] or -math_huge)>=0.5 then
+			AbilityStunErrors[player]=now
+			tower.Error(player,"Cannot use ability while tower is stunned!")
+		end
+		return false
+	end
 	local health = config:FindFirstChild("Health")
 	local value = health and health:FindFirstChild("HealthValue")
 	if value and value.Value <= 0 then return false end

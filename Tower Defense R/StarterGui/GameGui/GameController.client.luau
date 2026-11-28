@@ -67,6 +67,29 @@ local function updatePlacementControls(placing)
 	placementControls.Position=UDim2.fromOffset(x,y)
 end
 
+local function displayAbilityError(message)
+	if gui.Sounds and gui.Sounds:FindFirstChild("Error") then
+		gui.Sounds.Error:Play()
+	end
+
+	local errorGui = gui.Info.Errors.Error:Clone()
+	errorGui.Visible = true
+
+	if errorGui:FindFirstChild("Message") and errorGui.Message:IsA("TextLabel") then
+		errorGui.Message.Text = message or "An error occurred"
+	else
+		warn("Error GUI Message text label missing")
+	end
+
+	errorGui.Parent = gui.Info.Errors
+
+	task.delay(3, function()
+		if errorGui and errorGui.Parent then
+			errorGui:Destroy()
+		end
+	end)
+end
+
 local function towerAbilityStunned(config)
 	if not config then return true end
 	local stunned = config:FindFirstChild("Stunned")
@@ -76,6 +99,17 @@ local function towerAbilityStunned(config)
 	return config:GetAttribute("StunnedUntil") ~= nil
 end
 
+
+local lastAbilityStunError=-math.huge
+local function rejectStunnedAbility(config)
+	if not config or not towerAbilityStunned(config) then return false end
+	local now=os.clock()
+	if now-lastAbilityStunError>=0.5 then
+		lastAbilityStunError=now
+		displayAbilityError("Cannot use ability while tower is stunned!")
+	end
+	return true
+end
 
 hoverGui.Active = false
 UnitHoverGui.Active = false
@@ -2818,7 +2852,8 @@ local CTAButton = upgradeGui.TowerStats.Abilities.CTA
 CTAButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" then return end
 
 	local abilityName = "CTA"
 	local cooldownTime
@@ -2977,6 +3012,7 @@ local function beginReaperPress(button, input)
 		return
 	end
 	local selected = selectedTower
+	if selected and rejectStunnedAbility(selected:FindFirstChild("Config")) then return end
 	if not canRequestReaper(selected, button) then return end
 
 	if currentReaperPress then
@@ -3066,6 +3102,7 @@ for _, buttonName in ipairs(reaperAbilityNames) do
 		local inputType = input.UserInputType
 		if inputType == Enum.UserInputType.Keyboard
 			or tostring(inputType):find("Gamepad") then
+			if selectedTower and rejectStunnedAbility(selectedTower:FindFirstChild("Config")) then return end
 			if canRequestReaper(selectedTower, button) then
 				reaperSpawnEvent:FireServer(selectedTower, button.Name, "Tap")
 			end
@@ -3125,7 +3162,8 @@ local SerGeantRageButton = upgradeGui.TowerStats.Abilities.SergeantRage
 SerGeantRageButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" then return end
 
 	local abilityName = "Bloodlust"
 	local cooldownTime
@@ -3179,7 +3217,8 @@ local TankButton = upgradeGui.TowerStats.Abilities.Cavalry
 TankButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" then return end
 
 	if plr.Cash.Value < config.AbilityCost.Value then
 		return
@@ -3252,7 +3291,8 @@ GunslingerButton.Activated:Connect(function()
 	if selecting or bountyPlacementActive or not selectedTower or GameWrapUp then return end
 	local lockedTower = selectedTower
 	local config = lockedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
 	RemovePlaceholderTower() -- Also invalidates in-flight preview requests.
 	bountyPlacementActive = true
 	selecting = true
@@ -3333,7 +3373,8 @@ local FollowButton = upgradeGui.TowerStats.Abilities.Follow
 FollowButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" then return end
 
 	local abilityName = "Follow"
 	local cooldownTime
@@ -3380,7 +3421,8 @@ local PursuitButton = upgradeGui.TowerStats.Abilities.Pursuit
 PursuitButton.Activated:Connect(function()
 	if not selectedTower then return end
 	local config = selectedTower.Config
-	if config.CanBuff.Value ~= "Yes" or towerAbilityStunned(config) then return end
+	if rejectStunnedAbility(config) then return end
+	if config.CanBuff.Value ~= "Yes" then return end
 
 	local abilityName = "Pursuit"
 	local cooldownTime
@@ -3563,7 +3605,27 @@ local towerSlotKeys = {
 }
 
 
+-- Disabled GuiButtons can suppress Activated/InputBegan. Inspect the visible UI
+-- hit list so a real click/tap on a stunned ability still explains the rejection.
+local function rejectStunnedAbilityAtPointer(input)
+	if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return false end
+	local model=selectedTower
+	local config=model and model:FindFirstChild("Config")
+	local owner=config and config:FindFirstChild("Owner")
+	if not owner or owner.Value~=plr.Name or not towerAbilityStunned(config) then return false end
+	local playerGui=gui:FindFirstAncestorWhichIsA("PlayerGui")
+	if not playerGui then return false end
+	local point=if input.UserInputType==Enum.UserInputType.Touch then input.Position else UserInputService:GetMouseLocation()
+	local abilities=upgradeGui.TowerStats.Abilities
+	for _,object in playerGui:GetGuiObjectsAtPosition(point.X,point.Y) do
+		local button=object
+		while button and button.Parent~=abilities do button=button.Parent end
+		if button and button:IsA("GuiButton") and button.Visible then return rejectStunnedAbility(config) end
+	end
+	return false
+end
 UserInputService.InputBegan:Connect(function(input, processed)
+	if rejectStunnedAbilityAtPointer(input) then return end
 	if bountyPlacementActive then
 		if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.Q then
 			if cancelBountyPlacement then cancelBountyPlacement() end
@@ -3619,28 +3681,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		requestPlacementSlot(slotIndex)
 	end
 end)
-ReplicatedStorage.Events.Error.OnClientEvent:Connect(function(message)
-	if gui.Sounds and gui.Sounds:FindFirstChild("Error") then
-		gui.Sounds.Error:Play()
-	end
-
-	local errorGui = gui.Info.Errors.Error:Clone()
-	errorGui.Visible = true
-
-	if errorGui:FindFirstChild("Message") and errorGui.Message:IsA("TextLabel") then
-		errorGui.Message.Text = message or "An error occurred"
-	else
-		warn("Error GUI Message text label missing")
-	end
-
-	errorGui.Parent = gui.Info.Errors
-
-	task.delay(3, function()
-		if errorGui and errorGui.Parent then
-			errorGui:Destroy()
-		end
-	end)
-end)
+ReplicatedStorage.Events.Error.OnClientEvent:Connect(displayAbilityError)
 
 local TweenSpd = 0.5
 local Tweeninfo = TweenInfo.new(TweenSpd, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0)

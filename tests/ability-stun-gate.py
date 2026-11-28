@@ -22,6 +22,10 @@ local isCorruptedTower=function() return false end
 local typeof=function() return 'Instance' end
 local TowersWorkspace={}
 local os_clock=function() return 100 end
+local math_huge=math.huge
+local AbilityStunErrors={}
+local errors={}
+local tower={Error=function(_,text) table.insert(errors,text) end}
 '''+stun+gate+clientGuard+r'''
 local player={Name='Owner'}
 local cfg=node({Owner={Value='Owner'},Health=node({HealthValue={Value=100}})})
@@ -29,6 +33,7 @@ local model=node({Config=cfg});model.Parent=TowersWorkspace
 assert(canUseTowerAbility(player,model) and not towerAbilityStunned(cfg))
 cfg.Stunned=node({Value=5})
 assert(not canUseTowerAbility(player,model) and towerAbilityStunned(cfg))
+assert(errors[1]=='Cannot use ability while tower is stunned!')
 cfg.Stunned.Value=0
 assert(canUseTowerAbility(player,model) and not towerAbilityStunned(cfg))
 cfg.Stunned=nil;cfg.Attributes.StunnedUntil=101

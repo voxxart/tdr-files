@@ -61,6 +61,8 @@ queued[1]()
 assert(elapsed==20 and config.Damage.Value==30 and config.CanBuff.Value=='Yes' and not config.ABILITYACTIVE.Value)
 -- Execute the actual client placement body with deterministic input/render boundaries.
 local towerAbilityStunned=function() return false end
+local rejectStunnedAbility=function() return false end
+local rejectStunnedAbilityAtPointer=function() return false end
 local selectedTower=tower
 local GameWrapUp=false
 local selecting,bountyPlacementActive,placing=false,false,false

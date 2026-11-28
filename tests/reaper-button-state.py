@@ -22,6 +22,7 @@ local plr={Name='Owner'}
 local REAPER_REQUIREMENT_NAMES={SkeletonHoard='Skeleton'}
 local stunned=false
 local towerAbilityStunned=function() return stunned end
+local rejectStunnedAbility=function() return stunned end
 local selectedTower=node({Config=node({Owner={Value='Owner'},Health=node({HealthValue={Value=100}}),Reaper=node({Skeleton=node({Value=true})})})})
 selectedTower.Parent=workspace.Towers
 local button=node({Name='SkeletonHoard',Visible=true,Active=true,Interactable=true,Disabled={Visible=false},Locked={Visible=false},Cooldown=node({Visible=false,Count={Text=''}})})
