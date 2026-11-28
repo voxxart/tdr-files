@@ -1,4 +1,4 @@
--- Per-match, per-player ledger. Outstanding piles reserve budget until claimed/expired.
+-- Per-match, per-player drop ceiling. Expired piles still consume the drop budget.
 local Quota={}
 Quota.__index=Quota
 function Quota.new() return setmetatable({Players={},Generation=nil,Target=nil,Finished=false},Quota) end
@@ -8,17 +8,18 @@ function Quota:Begin(generation,mode,config)
 end
 function Quota:State(id)
  local state=self.Players[id]
- if not state then state={Collected=0,Reserved=0}; self.Players[id]=state end
+ if not state then state={Collected=0,Reserved=0,Dropped=0}; self.Players[id]=state end
  return state
 end
 function Quota:Available(id)
  local state=self:State(id)
  if self.Finished then return 0 end
- return if self.Target==nil then math.huge else math.max(0,self.Target-state.Collected-state.Reserved)
+ return if self.Target==nil then math.huge else math.max(0,self.Target-state.Dropped)
 end
 function Quota:Reserve(id,amount)
  local accepted=math.min(math.max(0,amount),self:Available(id))
- self:State(id).Reserved+=accepted
+ local state=self:State(id)
+ state.Reserved+=accepted; state.Dropped+=accepted
  return accepted
 end
 function Quota:Release(id,amount)
@@ -31,8 +32,10 @@ end
 function Quota:Collected(id,amount,reserved)
  local state=self:State(id); state.Reserved=math.max(0,state.Reserved-(reserved or amount)); state.Collected+=amount
 end
-function Quota:Shortfall(id)
- if self.Target==nil then return 0 end
- return math.max(0,self.Target-self:State(id).Collected)
+-- Roll back only when a pile could not be created; expiry/disconnect never refunds it.
+function Quota:CancelReservation(id,amount)
+ local state=self:State(id)
+ local cancelled=math.min(state.Reserved,math.max(0,amount))
+ state.Reserved-=cancelled; state.Dropped=math.max(0,state.Dropped-cancelled)
 end
 return Quota

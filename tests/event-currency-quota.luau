@@ -13,8 +13,10 @@ for mode,target in pairs(Config.ModeQuotas) do
  end
  assert(total==target and q:Available(1)==0 and q:Reserve(1,5)==0)
  assert(q:Available(2)==target,'players must have independent budgets')
- local reserved=q:Reserve(2,7); q:Release(2,reserved); assert(q:Available(2)==target,'expiry returns budget')
- assert(q:Shortfall(1)==0 and q:Shortfall(2)==target)
+ local reserved=q:Reserve(2,7); q:Release(2,reserved); assert(q:Available(2)==target-reserved,'expired drops still consume the cap')
+ assert(q:State(2).Dropped==reserved)
+ local failed=q:Reserve(2,5);q:CancelReservation(2,failed)
+ assert(q:Available(2)==target-reserved,'failed creation must refund budget')
 end
 q:Begin(2,'Easy',Config); assert(q:Available(1)==145,'new match resets the quota, not the saved wallet')
 q.Finished=true; assert(q:Available(1)==0)

@@ -100,28 +100,19 @@ function Service.TryDrop(origin,map,height)
   Bounces=random:NextInteger(math.clamp(Config.MinBounces or 2,1,6),math.clamp(math.max(Config.MinBounces or 2,Config.MaxBounces or 3),1,6)),
   Ready=now+math.max(0,Config.PickupDelay or 0.15),Generation=Match.Capture()})
  if record then table.insert(pending,message(record)); return true end
- for id,value in amounts do quota:Release(id,value) end
+ for id,value in amounts do quota:CancelReservation(id,value) end
  return false
 end
--- Called before the round publishes VICTORY, so the final award is in the normal save.
+-- Close outstanding drops before the round publishes VICTORY; no bonus payout.
 function Service.CompleteVictory(generation)
  if not Config.Enabled or not Match.IsCurrent(generation) then return 0 end
  ensureMatch()
  if quota.Generation~=generation or quota.Finished then return 0 end
  quota.Finished=true
  for index=#store.Active,1,-1 do remove(store.Active[index]) end
- local total=0
- if Config.CompleteQuotaOnVictory then
-  for _,player in Players:GetPlayers() do
-   local amount=quota:Shortfall(player.UserId)
-   if amount>0 and Wallet.Credit(player,amount) then
-    quota:Collected(player.UserId,amount,0); total+=amount
-    store.NextId+=1; collectMessage(player,store.NextId,amount,'QuotaCompletion')
-   end
-  end
- end
+ -- A quota is only a drop ceiling. Victory never credits a shortfall.
  flush()
- return total
+ return 0
 end
 snapshot.OnServerInvoke=function(player)
  local now=os.clock()
@@ -191,6 +182,6 @@ function Service.GetDiagnostics()
 end
 function Service.GetProgress(player)
  local state=quota:State(player.UserId)
- return {Collected=state.Collected,Outstanding=state.Reserved,Quota=quota.Target}
+ return {Collected=state.Collected,Dropped=state.Dropped,Outstanding=state.Reserved,Quota=quota.Target}
 end
 return Service

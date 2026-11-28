@@ -116,11 +116,11 @@ assert(service.TryDrop(vec(0,3,0),map,3)); step(11); assert(service.GetProgress(
 assert(service.TryDrop(vec(0,3,0),map,3)); p2.Character.HumanoidRootPart.Position=vec(0,1,0); step(0.8)
 assert(service.GetProgress(p2).Collected==3)
 assert(service.TryDrop(vec(0,3,0),map,3))
-assert(service.CompleteVictory(generation)==10 and service.CompleteVictory(generation)==0)
-assert(profiles[2].EventCurrency==27 and service.GetDiagnostics().ActiveDrops==0,'victory fills the shortfall once, cancelling outstanding piles')
+assert(service.CompleteVictory(generation)==0 and service.CompleteVictory(generation)==0)
+assert(profiles[2].EventCurrency==17 and service.GetDiagnostics().ActiveDrops==0,'victory must not top up random drops, even with legacy completion setting enabled')
 generation+=1; service.BeginMatch('Hard',generation)
 assert(service.TryDrop(vec(0,3,0),map,3)); running=false; step(0.1)
-assert(profiles[2].EventCurrency==27,'defeat must not top up the quota')
+assert(profiles[2].EventCurrency==17,'defeat must not top up the quota')
 running=true; generation+=1; service.BeginMatch('Easy',generation)
 for _=1,3 do assert(service.TryDrop(vec(0,3,0),map,3)); step(0.8) end
 assert(service.GetProgress(p2).Collected==8)
@@ -131,7 +131,7 @@ config.CurrencyKey='Pumpkins'; profiles[2].Pumpkins=1234
 wallet.Publish(p2)
 assert(p2.Attributes.EventCurrencyKey=='Pumpkins' and p2.Attributes.EventCurrencyBalance==1234)
 assert(wallet.Credit(p2,7) and profiles[2].Pumpkins==1241 and p2.Attributes.EventCurrencyBalance==1241)
-assert(profiles[2].EventCurrency==35,'changing the currency key must not mutate the old bank')
+assert(profiles[2].EventCurrency==25,'changing the currency key must not mutate the old bank')
 -- A generous horizontal radius must not shrink with HRP height or wait for bounces.
 config.CurrencyKey='EventCurrency'; config.QuotasEnabled=false; config.PickupRadius=10
 generation+=1; service.BeginMatch('Easy',generation)
@@ -145,6 +145,13 @@ p2.Character.HumanoidRootPart.Position=vec(9.9,8,0); step(0.05); assert(profiles
 p2.Character.HumanoidRootPart.Position=vec(10.1,3,0)
 assert(service.TryDrop(vec(0,3,0),map,3)); step(0.2); assert(profiles[2].EventCurrency==before+6,'outside horizontal radius must not credit')
 p2.Character.HumanoidRootPart.Position=vec(10,3,0); step(0.05); assert(profiles[2].EventCurrency==before+9,'boundary entry must credit on the next 20 Hz check')
+-- A full match of failed rolls can finish with zero drops and zero victory payout.
+config.QuotasEnabled=true;config.DropChance=0
+generation+=1;service.BeginMatch('Hard',generation)
+local unchanged=profiles[2].EventCurrency
+for _=1,100 do assert(not service.TryDrop(vec(0,3,0),map,3)) end
+assert(service.CompleteVictory(generation)==0)
+assert(profiles[2].EventCurrency==unchanged and service.GetProgress(p2).Dropped==0)
 -- Purchasing persists the loaded profile without triggering match rewards.
 profiles[2].Gems=800
 local writeCount=writes

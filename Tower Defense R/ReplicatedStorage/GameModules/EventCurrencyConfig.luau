@@ -3,8 +3,7 @@ return {
  Enabled=true,
  CurrencyKey='EventCurrency',
  QuotasEnabled=true,
- ModeQuotas={Easy=145,Normal=315,Hard=650},
- CompleteQuotaOnVictory=true, -- credit the remaining amount on a successful run
+ ModeQuotas={Easy=145,Normal=315,Hard=650}, -- maximum dropped per player per match; never guaranteed
 
  DropChance=0.10,
  MinAmount=1,
