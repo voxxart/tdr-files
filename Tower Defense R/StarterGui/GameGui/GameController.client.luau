@@ -57,7 +57,7 @@ local function updatePlacementControls(placing)
 	if not desktop then return end
 	local mouse=UserInputService:GetMouseLocation()
 	local inset=if gui.IgnoreGuiInset then Vector2.zero else placementGuiService:GetGuiInset()
-	local x,y=mouse.X-inset.X-12,mouse.Y-inset.Y
+	local x,y=mouse.X-inset.X-6,mouse.Y-inset.Y+60
 	local half=placementControls.AbsoluteSize.Y*0.5
 	local height=gui.AbsoluteSize.Y
 	y=math.clamp(y,half+4,math.max(half+4,height-half-4))
@@ -2151,9 +2151,9 @@ local function toggleTowerInfo()
 			upgradeGui.TowerStats.TowerStatistics.Cash.Visible = true
 			upgradeGui.TowerStats.TowerStatistics.Cash.Value.Text = "$" .. selectedTower.Config.Cash.Value
 		elseif selectedTower.Config:FindFirstChild("CashReward") then
-				upgradeGui.TowerStats.TowerStatistics.Cash.Visible = true
-				upgradeGui.TowerStats.TowerStatistics.Cash.Value.Text = "$" .. selectedTower.Config.CashReward.Value
-			else
+			upgradeGui.TowerStats.TowerStatistics.Cash.Visible = true
+			upgradeGui.TowerStats.TowerStatistics.Cash.Value.Text = "$" .. selectedTower.Config.CashReward.Value
+		else
 			upgradeGui.TowerStats.TowerStatistics.Cash.Visible = false
 		end
 
