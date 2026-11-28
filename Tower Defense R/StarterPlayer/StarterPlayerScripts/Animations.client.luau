@@ -67,26 +67,7 @@ local function getPP(m)
 	return m and (m.PrimaryPart or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart"))
 end
 
--- Utility: create stunned value (client-sided like original)
-local function applyStunToTowersAround(pos: Vector3, radius: number)
-	local towersFolder = workspace:FindFirstChild("Towers")
-	if not towersFolder then return end
-
-	local r2 = radius * radius
-	for _, t in ipairs(towersFolder:GetChildren()) do
-		local pp = getPP(t)
-		local cfg = t:FindFirstChild("Config")
-		if pp and cfg then
-			local d = pp.Position - pos
-			if (d.X*d.X + d.Y*d.Y + d.Z*d.Z) < r2 then
-				local stunned = Instance.new("NumberValue")
-				stunned.Name = "Stunned"
-				stunned.Value = 5
-				stunned.Parent = cfg
-			end
-		end
-	end
-end
+-- Stuns are server-owned; explosion presentation must never create Config values.
 
 -- Arc mover (no per-frame tweens, keeps old "speed" timing)
 local function arcProjectile(part: BasePart, startPos: Vector3, endPos: Vector3, flightTime: number, arcHeight: number?, spinZ: number?)
@@ -186,8 +167,6 @@ local function Explode(Target: BasePart, Radius: number)
 	local innerSound = NewExplode.Inner:FindFirstChild("Explosion")
 	if innerSound then innerSound:Play() end
 
-	-- Stun towers in range (client-side like original)
-	applyStunToTowersAround(Target.Position, Range)
 
 	-- Cleanup (no waits)
 	Debris:AddItem(NewExplode, 4.35)
@@ -251,8 +230,6 @@ local function DemoExplode(Target: BasePart, Radius: number)
 	local innerSound = NewExplode.Inner:FindFirstChild("Explosion")
 	if innerSound then innerSound:Play() end
 
-	-- Stun towers in range (client-side like original)
-	applyStunToTowersAround(Target.Position, Range)
 
 	-- Cleanup (no waits)
 	Debris:AddItem(NewExplode, 4.35)
@@ -285,7 +262,6 @@ local function HeliExplode(Target: BasePart, Radius: number)
 		print("Low VFX Are Active")
 	end
 
-	applyStunToTowersAround(Target.Position, Range)
 
 	Debris:AddItem(NewExplode, 4)
 end
