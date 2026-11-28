@@ -1727,7 +1727,7 @@ end
 local function reaperAbilityReady(model, buttonName)
 	if GameWrapUp or not model or model.Parent~=workspace.Towers then return false end
 	local config=model:FindFirstChild("Config")
-	if not config or towerAbilityStunned(config) or config:FindFirstChild("DISABLED",true) then return false end
+	if not config or towerAbilityStunned(config) or config:FindFirstChild("DISABLED",true)~=nil then return false end
 	local owner=config:FindFirstChild("Owner")
 	local reaper=config:FindFirstChild("Reaper")
 	if not owner or owner.Value~=plr.Name or not reaper then return false end
@@ -1748,14 +1748,10 @@ local function updateReaperButtonState(model, button)
 	local owned=owner and owner.Value==plr.Name
 	local remaining=if model and reaper then math.max(model:GetAttribute("ReaperSpawnHardCooldown") or 0,
 		model:GetAttribute("ReaperSpawnSoftCooldown") or 0) else 0
-	local health=config and config:FindFirstChild("Health")
-	local hp=health and health:FindFirstChild("HealthValue")
-	local disabled=reaper and (config:FindFirstChild("DISABLED",true)~=nil
-		or towerAbilityStunned(config) or (hp and hp.Value<=0) or model:GetAttribute("ReaperSummoning")==true or remaining>0)
 	local locked=button:FindFirstChild("Locked")
 	if locked then locked.Visible=button.Visible and reaper~=nil and not owned end
-	local overlay=button:FindFirstChild("Disabled")
-	if overlay then overlay.Visible=button.Visible and disabled==true end
+	-- Disabled.Visible belongs exclusively to the shared DISABLED handler.
+	-- Cooldown/casting refreshes must never hide or show the N/A frame.
 	local cooldown=button:FindFirstChild("Cooldown")
 	if cooldown then
 		cooldown.Visible=button.Visible and reaper~=nil and remaining>0
@@ -2010,7 +2006,7 @@ local function toggleTowerInfo()
 		local function applyState()
 			if thisSelection~=currentSelectionId then return end
 			local isOwner = config.Owner.Value == Players.LocalPlayer.Name
-			local isDisabled = config:FindFirstChild("DISABLED", true) ~= nil
+			local isDisabled = config:FindFirstChild("DISABLED",true)~=nil
 
 			local state
 

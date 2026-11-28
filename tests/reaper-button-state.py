@@ -5,6 +5,8 @@ root=Path(__file__).resolve().parents[1]
 s=(root/'Tower Defense R/StarterGui/GameGui/GameController.client.luau').read_text()
 ready=s[s.index('local function reaperAbilityReady('):s.index('local abilityStateConnections=')]
 press=s[s.index('local function cancelReaperPress('):s.index('-- The player can release outside the button;')]
+a=s.index('\t\tlocal function applyState()');b=s.index('\n\t\ttable.insert(abilityStateConnections,config.DescendantAdded',a)
+state=s[a:b]
 code=r'''
 local function node(children)
  local n={Parent=true,Attributes={}}
@@ -23,6 +25,11 @@ local towerAbilityStunned=function() return stunned end
 local selectedTower=node({Config=node({Owner={Value='Owner'},Health=node({HealthValue={Value=100}}),Reaper=node({Skeleton=node({Value=true})})})})
 selectedTower.Parent=workspace.Towers
 local button=node({Name='SkeletonHoard',Visible=true,Active=true,Interactable=true,Disabled={Visible=false},Locked={Visible=false},Cooldown=node({Visible=false,Count={Text=''}})})
+local config=selectedTower.Config
+local Players={LocalPlayer=plr}
+local thisSelection,currentSelectionId=1,1
+local abilities={'SkeletonHoard'}
+local abilitiesFolder={SkeletonHoard=button}
 local currentReaperPress
 local requests={}
 local reaperSpawnEvent={FireServer=function(_,_,_,action) table.insert(requests,action) end}
@@ -31,23 +38,40 @@ local getReaperHoldIndicator=function() return {} end
 local Enum={UserInputType={MouseButton1=1,Touch=2}}
 local jobs={};local task={delay=function(_,f) table.insert(jobs,f) end}
 local REAPER_PROGRESS_DELAY=0.1
-'''+ready+press+r'''
+'''+ready+press+state+r'''
+local function refreshState() applyState();updateReaperButtonState(selectedTower,button) end
+
 local input={UserInputType=1}
 assert(canRequestReaper(selectedTower,button))
-updateReaperButtonState(selectedTower,button)
+refreshState()
 assert(not button.Disabled.Visible and button.Active)
-selectedTower.Config.DISABLED={};updateReaperButtonState(selectedTower,button)
+selectedTower.Config.DISABLED={};refreshState()
 assert(button.Disabled.Visible and not button.Active and not button.Interactable)
-selectedTower.Config.DISABLED=nil;updateReaperButtonState(selectedTower,button)
+selectedTower.Config.DISABLED=nil;refreshState()
 assert(not button.Disabled.Visible and button.Active,'disable overlay did not recover')
-stunned=true;updateReaperButtonState(selectedTower,button)
-assert(button.Disabled.Visible and not button.Active)
-stunned=false;updateReaperButtonState(selectedTower,button)
+stunned=true;refreshState()
+assert(not button.Disabled.Visible and not button.Active)
+stunned=false;refreshState()
 assert(not button.Disabled.Visible and button.Active)
-selectedTower.Attributes.ReaperSpawnHardCooldown=3;updateReaperButtonState(selectedTower,button)
-assert(button.Cooldown.Visible and button.Disabled.Visible and not button.Active)
-selectedTower.Attributes.ReaperSpawnHardCooldown=nil;updateReaperButtonState(selectedTower,button)
+selectedTower.Attributes.ReaperSpawnHardCooldown=3;refreshState()
+assert(button.Cooldown.Visible and not button.Disabled.Visible and not button.Active)
+selectedTower.Attributes.ReaperSpawnHardCooldown=nil;refreshState()
 assert(not button.Cooldown.Visible and not button.Disabled.Visible and button.Active)
+-- Presence must disable regardless of marker.Value or cooldown state.
+selectedTower.Config.DISABLED={Value=false};refreshState()
+assert(button.Disabled.Visible and not button.Interactable and not canRequestReaper(selectedTower,button))
+selectedTower.Attributes.ReaperSpawnHardCooldown=5;refreshState()
+assert(button.Disabled.Visible and button.Cooldown.Visible)
+selectedTower.Attributes.ReaperSpawnHardCooldown=0;refreshState()
+assert(button.Disabled.Visible and not button.Cooldown.Visible and not button.Active)
+updateReaperButtonState(selectedTower,button)
+assert(button.Disabled.Visible,'cooldown updater hid the marker-controlled overlay')
+selectedTower.Config.DISABLED=nil;refreshState()
+assert(not button.Disabled.Visible and button.Active)
+selectedTower.Config.DISABLED={Value=false};refreshState()
+assert(button.Disabled.Visible and not button.Active)
+selectedTower.Config.DISABLED=nil;refreshState()
+
 local cfg=selectedTower.Config
 cfg.DISABLED={};beginReaperPress(button,input);assert(#requests==0)
 cfg.DISABLED=nil
