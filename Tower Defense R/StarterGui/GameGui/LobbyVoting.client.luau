@@ -68,17 +68,29 @@ local function requestThumbnail(id)
 	end)
 end
 local function highlight(page,card)
-	local old=selections[page]
-	if old and old.Card==card then return end
-	if old then old.Stroke:Destroy();selections[page]=nil end
-	if not card then return end
-	local button=card:FindFirstChild('Vote')
-	if not button then return end
-	local stroke=Instance.new('UIStroke')
-	stroke.Name='LocalVoteSelection';stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-	stroke.Color=Color3.fromRGB(255,255,255);stroke.Thickness=4;stroke.Transparency=0.15;stroke.Parent=button
-	selections[page]={Card=card,Stroke=stroke}
-	TweenService:Create(stroke,TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Thickness=2,Transparency=0}):Play()
+ local old=selections[page]
+ if old and old.Card==card and old.Indicator.Parent then return end
+ if old then old.Indicator:Destroy();selections[page]=nil end
+ if not card then return end
+ local button=card:FindFirstChild('Vote')
+ if not button then return end
+ -- Keep the selection stroke on its own object: authored hover strokes on
+ -- the button must not replace or fade the persistent voted indicator.
+ local indicator=Instance.new('Frame')
+ indicator.Name='LocalVoteSelection'
+ indicator.BackgroundTransparency=1;indicator.BorderSizePixel=0
+ indicator.Active=false;indicator.Selectable=false
+ indicator.Position=UDim2.fromOffset(2,2);indicator.Size=UDim2.new(1,-4,1,-4)
+ indicator.ZIndex=button.ZIndex+1
+ local corner=button:FindFirstChildWhichIsA('UICorner')
+ if corner then corner:Clone().Parent=indicator end
+ local stroke=Instance.new('UIStroke')
+ stroke.Name='SelectionStroke';stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+ stroke.Color=Color3.fromRGB(255,255,255);stroke.Thickness=4;stroke.Transparency=0
+ stroke.Parent=indicator
+ indicator.Parent=button
+ selections[page]={Card=card,Indicator=indicator}
+ TweenService:Create(stroke,TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Thickness=2}):Play()
 end
 local function renderBallot(page,container,ballot,order)
 	local wanted={}
