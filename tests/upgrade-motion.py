@@ -11,7 +11,8 @@ local function signal()
  return s
 end
 local function button()
- local b={Parent={FindFirstChild=function() return nil end},Scale=nil}
+ local b={Parent={FindFirstChild=function() return nil end},Scale=nil,Active=true,Interactable=true,Visible=true,Signals={}}
+ function b:GetPropertyChangedSignal(k) self.Signals[k]=self.Signals[k] or signal();return self.Signals[k] end
  function b:IsA(k) return k=='GuiButton' end
  function b:FindFirstChild(k) return nil end
  function b:FindFirstChildWhichIsA() return self.Scale end
@@ -47,6 +48,8 @@ b.MouseEnter:Fire();assert(scale.Scale==1.025)
 b.InputBegan:Fire({UserInputType=1});assert(scale.Scale==0.96)
 b.InputEnded:Fire();assert(scale.Scale==1.025)
 motion:Upgrade();assert(scale.Scale==1.055);jobs[#jobs]();assert(scale.Scale==1)
+b.Active=false;b.Signals.Active:Fire();b.MouseEnter:Fire();b.InputBegan:Fire({UserInputType=1});assert(scale.Scale==1,'disabled button animated')
+b.Active=true;b.Signals.Active:Fire()
 b.Destroying:Fire();assert(motion.Buttons[b]==nil)
 for _,s in {b.MouseEnter,b.InputBegan,b.Destroying} do for c in s.F do assert(not c.Live,'button connection leaked') end end
 motion:Destroy()

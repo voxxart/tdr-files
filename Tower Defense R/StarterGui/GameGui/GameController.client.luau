@@ -1724,11 +1724,34 @@ local function refreshReaperRequirementLabels(model)
 	end
 end
 
+local function reaperAbilityReady(model, buttonName)
+	if GameWrapUp or not model or model.Parent~=workspace.Towers then return false end
+	local config=model:FindFirstChild("Config")
+	if not config or towerAbilityStunned(config) or config:FindFirstChild("DISABLED",true) then return false end
+	local owner=config:FindFirstChild("Owner")
+	local reaper=config:FindFirstChild("Reaper")
+	if not owner or owner.Value~=plr.Name or not reaper then return false end
+	local flagName=REAPER_REQUIREMENT_NAMES[buttonName]
+	local flag=flagName and reaper:FindFirstChild(flagName)
+	if not flag or not flag:IsA("BoolValue") or not flag.Value then return false end
+	local health=config:FindFirstChild("Health")
+	local value=health and health:FindFirstChild("HealthValue")
+	if value and value.Value<=0 then return false end
+	return model:GetAttribute("ReaperSummoning")~=true
+		and (model:GetAttribute("ReaperSpawnHardCooldown") or 0)<=0
+		and (model:GetAttribute("ReaperSpawnSoftCooldown") or 0)<=0
+end
+local abilityStateConnections={}
+script.Destroying:Connect(function()
+	for _,connection in abilityStateConnections do connection:Disconnect() end
+end)
 local currentSelectionId = 0
 local function refreshAdvancedStats(tower)
 	advancedStatsUI:ShowLevel(getTowerDefinition(getCanonicalTowerName(tower)), getTowerLevel(tower), tower)
 end
 local function toggleTowerInfo()
+	for _,connection in abilityStateConnections do connection:Disconnect() end
+	table.clear(abilityStateConnections)
 	if selectedTower then refreshAdvancedStats(selectedTower) else advancedStatsUI:Clear() end
 	clearSelectedRange()
 	interaction:Update(hoveredModel, selectedTower)
@@ -1960,6 +1983,7 @@ local function toggleTowerInfo()
 		}
 
 		local function applyState()
+			if thisSelection~=currentSelectionId then return end
 			local isOwner = config.Owner.Value == Players.LocalPlayer.Name
 			local isDisabled = config:FindFirstChild("DISABLED", true) ~= nil
 
@@ -1993,8 +2017,10 @@ local function toggleTowerInfo()
 			for _, name in ipairs(abilities) do
 				local ability = abilitiesFolder[name]
 
-				ability.Active = state.active
-				ability.Interactable = state.interactable
+				local available=state.active
+				if REAPER_REQUIREMENT_NAMES[name] then available=reaperAbilityReady(selectedTower,name) end
+				ability.Active = available
+				ability.Interactable = available
 
 				if ability:FindFirstChild("Locked") then
 					ability.Locked.Visible = state.lockedVisible
@@ -2006,17 +2032,12 @@ local function toggleTowerInfo()
 			end
 		end
 
-		config.ChildAdded:Connect(function(child)
-			if child.Name == "DISABLED" then
-				applyState()
-			end
-		end)
-
-		config.ChildRemoved:Connect(function(child)
-			if child.Name == "DISABLED" then
-				applyState()
-			end
-		end)
+		table.insert(abilityStateConnections,config.DescendantAdded:Connect(function(child)
+			if child.Name=="DISABLED" then applyState() end
+		end))
+		table.insert(abilityStateConnections,config.DescendantRemoving:Connect(function(child)
+			if child.Name=="DISABLED" then task.defer(applyState) end
+		end))
 
 		applyState()
 
@@ -2896,18 +2917,12 @@ local function cancelReaperPress()
 end
 
 local function canRequestReaper(towerModel, button)
-	if not (towerModel and towerModel.Parent == workspace.Towers) then return false end
-	if not (button and button.Visible and button.Active and button.Interactable) then return false end
-	local cfg = towerModel:FindFirstChild("Config")
-	if not cfg or towerAbilityStunned(cfg) then return false end
-	local owner = cfg:FindFirstChild("Owner")
-	local reaper = cfg:FindFirstChild("Reaper")
-	if not (owner and owner.Value == plr.Name and reaper) then return false end
-	if cfg:FindFirstChild("DISABLED", true) then return false end
-	local hp = cfg:FindFirstChild("Health")
-	local healthVal = hp and hp:FindFirstChild("HealthValue")
-	if healthVal and healthVal.Value <= 0 then return false end
-	return true
+	if not button or not button.Visible or not button.Active or not button.Interactable then return false end
+	for _,name in {"Disabled","Locked","Cooldown"} do
+		local overlay=button:FindFirstChild(name)
+		if overlay and overlay.Visible then return false end
+	end
+	return reaperAbilityReady(towerModel,button.Name)
 end
 
 local function beginReaperPress(button, input)
@@ -2937,7 +2952,7 @@ local function beginReaperPress(button, input)
 	-- Delay first so an ordinary click/tap never flashes the indicator.
 	task.delay(REAPER_PROGRESS_DELAY, function()
 		if currentReaperPress ~= press then return end
-		if not (press.Button.Parent and press.Button.Visible) then return end
+		if not press.Button.Parent or not canRequestReaper(press.Tower,press.Button) then cancelReaperPress();return end
 
 		local indicator = press.Indicator
 		local elapsed = os.clock() - press.Started
@@ -2976,7 +2991,7 @@ UserInputService.InputEnded:Connect(function(input)
 
 	currentReaperPress = nil
 	hideReaperHoldIndicator(held)
-	local action = (selectedTower == held.Tower and held.Tower.Parent)
+	local action = (selectedTower == held.Tower and canRequestReaper(held.Tower,held.Button))
 		and "Release" or "Cancel"
 	reaperSpawnEvent:FireServer(held.Tower, held.ButtonName, action)
 end)
@@ -3021,7 +3036,7 @@ task.spawn(function()
 		if currentReaperPress
 			and (selectedTower ~= currentReaperPress.Tower
 				or not currentReaperPress.Tower.Parent
-				or not currentReaperPress.Button.Visible) then
+				or not canRequestReaper(currentReaperPress.Tower,currentReaperPress.Button)) then
 			cancelReaperPress()
 		end
 
@@ -3052,11 +3067,6 @@ task.spawn(function()
 			cancelReaperPress()
 		end
 
-		local allowed = model and model.Parent == workspace.Towers
-			and owner and owner.Value == plr.Name
-			and (not healthValue or healthValue.Value > 0)
-			and not (config and config:FindFirstChild("DISABLED", true))
-			and remaining <= 0
 
 		for _, buttonName in ipairs(reaperAbilityNames) do
 			local button = upgradeGui.TowerStats.Abilities[buttonName]
@@ -3068,8 +3078,15 @@ task.spawn(function()
 					if count then count.Text = tostring(math.ceil(remaining)) end
 				end
 			end
-			button.Active = allowed and button.Visible or false
-			button.Interactable = allowed and button.Visible or false
+			local allowed=button.Visible and reaperAbilityReady(model,buttonName)
+			for _,name in {"Disabled","Locked","Cooldown"} do
+				local overlay=button:FindFirstChild(name)
+				if overlay and overlay.Visible then allowed=false end
+			end
+			button.Active = allowed
+			button.Interactable = allowed
+			button.Selectable = allowed
+			button.AutoButtonColor = allowed
 		end
 	end
 end)

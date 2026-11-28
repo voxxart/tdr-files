@@ -13,7 +13,16 @@ function Motion.new(panel,openPosition,closedPosition)
   self.Buttons[button]=record
   local function update()
    if self.Destroyed or not scale.Parent then return end
+   local blocked=not button.Active or not button.Interactable or not button.Visible
+   for _,name in {'Disabled','Locked','Cooldown'} do
+    local overlay=button:FindFirstChild(name)
+    if overlay and overlay.Visible then blocked=true end
+   end
+   if blocked then record.Hover=false;record.Pressed=false end
    self:Tween(scale,{Scale=record.Base*(if record.Pressed then 0.96 elseif record.Hover then 1.025 else 1)},0.12)
+  end
+  for _,property in {'Active','Interactable','Visible'} do
+   table.insert(record.Connections,button:GetPropertyChangedSignal(property):Connect(update))
   end
   for _,name in {'MouseEnter','SelectionGained'} do table.insert(record.Connections,button[name]:Connect(function() record.Hover=true;update() end)) end
   for _,name in {'MouseLeave','SelectionLost'} do table.insert(record.Connections,button[name]:Connect(function() record.Hover=false;record.Pressed=false;update() end)) end
