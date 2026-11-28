@@ -268,14 +268,10 @@ end
 --------------------------------------------------------------------
 -- SIMPLE VISUAL EFFECTS
 --------------------------------------------------------------------
-local function VisualEffect(effect, target, duration)
+local SkinBurnEffects = require(ReplicatedStorage.GameModules:WaitForChild("SkinBurnEffects"))
+local function VisualEffect(effect, target, duration, source)
 	if effect == "Fire" then
-		local burnTemplate = TEMPLATE.Burn
-		if burnTemplate and target and target:FindFirstChild("Hitbox") then
-			local fire = burnTemplate:Clone()
-			fire.Parent = target.Hitbox
-			Debris:AddItem(fire, duration)
-		end
+		SkinBurnEffects.Apply(Particle, source, target, duration)
 	end
 
 	if effect == "Bleed" then
@@ -3677,8 +3673,8 @@ if ClientSideEffects then
 		end
 
 		if target == nil or effect == nil then return end
-		if effect == "Fire" then VisualEffect(effect, target, duration) end
+		if effect == "Fire" then VisualEffect(effect, target, duration, newTower) end
 		if effect == "FireFlame" then visualTowerEffect(newTower, effect, target) end
-		if effect == "Bleed" then VisualEffect(effect, target, duration) end
+		if effect == "Bleed" then VisualEffect(effect, target, duration, newTower) end
 	end)
 end
