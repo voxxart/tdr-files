@@ -4578,34 +4578,11 @@ local function DisplayEndScreen(status)
 	end)
 end
 
-gui.GameSelectionControls.OpenMapVoting.Button.Activated:Connect(function()
-	if gui.Voting.Visible == false then
-		gui.Voting.Visible = true
-	else
-		gui.Voting.Visible = false
-	end
-end)
-
-gui.GameSelectionControls.OpenModifierVoting.Button.Activated:Connect(function()
-	if gui.ModifierVoting.Visible == false then
-		gui.ModifierVoting.Visible = true
-	else
-		gui.ModifierVoting.Visible = false
-	end
-end)
-
-gui.Voting.MapArea.ButtonArea.CloseMapMenu.Upgrade.Activated:Connect(function()
-	if gui.Voting.Visible == true then
-		gui.Voting.Visible = false
-	end
-end)
-
 local function SetupGameGui()
 	if not info.GameRunning.Value then
 		return
 	end
 
-	gui.Voting.Visible = false
 	gui.ModeVoting.Visible = false
 	gui.Info.GameStats.Health.Visible = true
 	gui.Towers.Visible = true
@@ -5411,145 +5388,11 @@ bossEvent.OnClientEvent:Connect(function(boss)
 	SetUpBossGui(boss)
 end)
 
-local function SetupVoteGui()
-	if not info.Voting.Value then
-		return
-	end
-
-	gui.Voting.Visible = true
-
-	local events = ReplicatedStorage:WaitForChild("Events")
-	local voteEvent = events:WaitForChild("VoteForMap")
-	local voteCountUpdate = events:WaitForChild("UpdateVoteCount")
-	local maps = gui.Voting.MapArea.MapFrame:GetChildren()
-
-	for i, button in ipairs(maps) do
-		if button:IsA("Frame") then
-			local VoteButton = button:FindFirstChild("VoteButton")
-			VoteButton:FindFirstChild("Activate").Activated:Connect(function()
-				voteEvent:FireServer(button.Name)
-			end)
-		end
-	end
-
-	voteCountUpdate.OnClientEvent:Connect(function(mapScores)
-		for name, voteInfo in pairs(mapScores) do
-			local button = gui.Voting.MapArea.MapFrame:FindFirstChild(name)
-			local VoteButton = button:FindFirstChild("VoteButton")
-			if VoteButton then
-				VoteButton.TextLabel.Text = "VOTE [" .. #voteInfo .. "]"
-			end
-		end
-	end)
-end
-
-local function SetupModifierVoteGui()
-	if not info.ModifierVoting.Value then
-		return
-	end
-
-	local plrCount = info.PlrValue.Value
-	local playerSlots = {
-		gui.GameSelectionControls.OpenModifierVoting.Players.One,
-		gui.GameSelectionControls.OpenModifierVoting.Players.Two,
-		gui.GameSelectionControls.OpenModifierVoting.Players.Three,
-		gui.GameSelectionControls.OpenModifierVoting.Players.Four
-	}
-
-	-- Show player slots based on player count
-	for i, slot in ipairs(playerSlots) do
-		slot.Visible = i <= plrCount
-	end
-
-	local PlrVotes = 0
-	local votedPlayers = {}
-
-	local events = ReplicatedStorage:WaitForChild("Events")
-	local voteEvent = events:WaitForChild("VoteForModifier")
-	local voteCountUpdate = events:WaitForChild("UpdateModifierVoteCount")
-	local buttons = {}
-
-	for _, v in ipairs(gui.ModifierVoting.Modifers.Top:GetChildren()) do
-		table.insert(buttons, v)
-	end
-
-	for _, v in ipairs(gui.ModifierVoting.Modifers.Bottom:GetChildren()) do
-		table.insert(buttons, v)
-	end
-
-	local voteColors = {
-		Color3.fromRGB(255, 0, 0),
-		Color3.fromRGB(0, 85, 255),
-		Color3.fromRGB(0, 170, 0),
-		Color3.fromRGB(255, 255, 0)
-	}
-
-	local function UpdatePlayerVotes()
-		for i, slot in ipairs(playerSlots) do
-			if i <= PlrVotes then
-				slot.ImageColor3 = voteColors[i]
-			else
-				slot.ImageColor3 = Color3.fromRGB(255, 255, 255)
-			end
-		end
-	end
-
-	for _, button in ipairs(buttons) do
-		if button:IsA("Frame") then
-			local VoteButton = button:FindFirstChild("VoteButton")
-
-			VoteButton:FindFirstChild("Activate").Activated:Connect(function()
-				local player = game.Players.LocalPlayer
-
-				-- Always allow voting
-				voteEvent:FireServer(button.Name)
-
-
-				gui.ModifierVoting.Info.Title.TitleText.Text = "" .. button.Name .. " Info"
-
-
-				for _, ModInfo in ipairs(gui.ModifierVoting.Info.Extra:GetChildren()) do
-					if ModInfo:IsA("Frame") then
-						ModInfo.Visible = (ModInfo.Name == button.Name)
-					end
-				end
-
-				-- Only count the player once for the player indicator
-				if not votedPlayers[player.Name] then
-					votedPlayers[player.Name] = true
-					PlrVotes += 1
-
-					print("Players voted:", PlrVotes)
-					UpdatePlayerVotes()
-				end
-			end)
-		end
-	end
-
-	voteCountUpdate.OnClientEvent:Connect(function(scores)
-		for name, voteInfo in pairs(scores) do
-			local button =
-				gui.ModifierVoting.Modifers.Top:FindFirstChild(name)
-				or gui.ModifierVoting.Modifers.Bottom:FindFirstChild(name)
-
-			if button then
-				local voteButton = button:FindFirstChild("VoteButton")
-				if voteButton then
-					voteButton.TextLabel.Text = "VOTE [" .. #voteInfo .. "]"
-				end
-			end
-		end
-	end)
-end
-
 local function SetupModeVoteGui()
 	if not info.GamemodeVoting.Value then
 		return
 	end
-	gui.Voting.Visible = false
-	gui.GameSelectionControls.Visible = false
 	gui.ModeVoting.Visible = true
-	gui.ModifierVoting.Visible = false
 	local events = ReplicatedStorage:WaitForChild("Events")
 	local voteEvent = events:WaitForChild("VoteForMode")
 	local voteCountUpdate = events:WaitForChild("UpdateModeVoteCount")
@@ -5622,14 +5465,10 @@ local function LoadGui()
 	onMessage(info.Message.Value)
 
 
-	SetupVoteGui()
-	SetupModifierVoteGui()
 	SetupModeVoteGui()
 	SetupGameGui()
 
 	info.GameRunning.Changed:Connect(SetupGameGui)
-	info.Voting.Changed:Connect(SetupVoteGui)
-	info.ModifierVoting.Changed:Connect(SetupModifierVoteGui)
 	info.GamemodeVoting.Changed:Connect(SetupModeVoteGui)
 end
 

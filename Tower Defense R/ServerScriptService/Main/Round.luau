@@ -107,6 +107,37 @@ local round = {}
 local votes = {}
 local ModifierVotes = {}
 
+local LobbyVoteState=require(game.ServerScriptService.Simulation.LobbyVoteState)
+local lobbyVote
+local function lobbyRemote(name,class)
+ local object=events:FindFirstChild(name)
+ if not object then object=Instance.new(class);object.Name=name;object.Parent=events end
+ assert(object:IsA(class),name..' has the wrong class')
+ return object
+end
+local lobbyUpdate=lobbyRemote('LobbyVoteState','RemoteEvent')
+local lobbyReady=lobbyRemote('LobbyVoteReady','RemoteEvent')
+local lobbySnapshot=lobbyRemote('LobbyVoteSnapshot','RemoteFunction')
+local snapshotRequests=setmetatable({}, {__mode='k'})
+local function publishLobby()
+ if lobbyVote then lobbyUpdate:FireAllClients(lobbyVote:Snapshot(os.clock())) end
+end
+lobbySnapshot.OnServerInvoke=function(player)
+ local now=os.clock()
+ if snapshotRequests[player] and now-snapshotRequests[player]<1 then return nil end
+ snapshotRequests[player]=now
+ return lobbyVote and lobbyVote:Snapshot(now)
+end
+lobbyReady.OnServerEvent:Connect(function(player)
+ if lobbyVote and lobbyVote:ReadyUp(player.UserId,os.clock()) then publishLobby() end
+end)
+Players.PlayerAdded:Connect(function(player)
+ if lobbyVote and lobbyVote:Join(player.UserId,os.clock()) then publishLobby() end
+end)
+Players.PlayerRemoving:Connect(function(player)
+ if lobbyVote then lobbyVote:Leave(player.UserId,os.clock());publishLobby() end
+end)
+
 
 function round.StartGame()
 	if info.GameRunning.Value == true then return end
@@ -421,19 +452,23 @@ function round.ToggleVoting()
 		ModifierVotes[modifier.Name] = {}
 	end
 
-	-- Both open at once, sharing one timer
+	lobbyVote=LobbyVoteState.new(votes,ModifierVotes,Players:GetPlayers(),os.clock())
 	info.Voting.Value = true
 	info.ModifierVoting.Value = true
-
-	for i = 20, 1, -1 do
-		if i < 10 then
-			info.Timer.Value = "00:0" .. i
-		else
-			info.Timer.Value = "00:" .. i
+	publishLobby()
+	local lastRemaining
+	while lobbyVote:IsOpen(os.clock()) do
+		local remaining=math.max(0,math.ceil(lobbyVote.Deadline-os.clock()))
+		if remaining~=lastRemaining then
+			lastRemaining=remaining
+			info.Timer.Value=string.format("%02d:%02d",math.floor(remaining/60),remaining%60)
+			publishLobby()
 		end
-		task.wait(1 / workspace.Info.GameSpeed.Value)
-		info.Message.Value = ""
+		task.wait(0.1)
 	end
+	lobbyVote.Active=false
+	info.Timer.Value="00:00"
+	publishLobby()
 
 	-- Tally map winner
 	local winVote = nil
@@ -568,21 +603,15 @@ end
 
 
 function round.ProcessVote(player, vote)
-
-	for name, mapVotes in pairs(votes) do
-		local oldVote = table.find(mapVotes, player.UserId)
-		if oldVote then
-			table.remove(mapVotes, oldVote)
-			break
-		end
-	end
-	table.insert(votes[vote], player.UserId)
-
-	events:WaitForChild("UpdateVoteCount"):FireAllClients(votes)
+ if lobbyVote and lobbyVote:Vote(player.UserId,'Map',vote,os.clock()) then
+  events.UpdateVoteCount:FireAllClients(votes)
+  publishLobby()
+ end
 end
 events:WaitForChild("VoteForMap").OnServerEvent:Connect(round.ProcessVote)
 
 function round.ProcessModeVote(player, vote)
+	if not info.GamemodeVoting.Value or type(vote)~="string" or not votes[vote] then return end
 
 	for name, mapVotes in pairs(votes) do
 		local oldVote = table.find(mapVotes, player.UserId)
@@ -598,16 +627,10 @@ end
 events:WaitForChild("VoteForMode").OnServerEvent:Connect(round.ProcessModeVote)
 
 function round.ProcessModifierVote(player, vote)
-	for name, modVotes in pairs(ModifierVotes) do
-		local oldVote = table.find(modVotes, player.UserId)
-		if oldVote then
-			table.remove(modVotes, oldVote)
-			break
-		end
-	end
-	table.insert(ModifierVotes[vote], player.UserId)
-
-	events:WaitForChild("UpdateModifierVoteCount"):FireAllClients(ModifierVotes)
+ if lobbyVote and lobbyVote:Vote(player.UserId,'Modifier',vote,os.clock()) then
+  events.UpdateModifierVoteCount:FireAllClients(ModifierVotes)
+  publishLobby()
+ end
 end
 events:WaitForChild("VoteForModifier").OnServerEvent:Connect(round.ProcessModifierVote)
 

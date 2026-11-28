@@ -4,7 +4,7 @@ import subprocess,tempfile,re
 root=Path(__file__).resolve().parents[1]
 source=(root/'Tower Defense R/StarterGui/GameGui/GameController.client.luau').read_text()
 a=source.index('\tlocal messageFrame =',source.index('local function LoadGui()'))
-b=source.index('\n\tSetupVoteGui()',a)
+b=source.index('\n\tSetupModeVoteGui()',a)
 hold=int(re.search(r'task.delay\((\d+)\+tweenTime',source[a:b]).group(1))
 code='local hold='+str(hold)+'\nlocal source=[====['+source[a:b]+']====]\n'+r'''
 local function signal()

@@ -1,0 +1,37 @@
+local State=require('../Tower Defense R/ServerScriptService/Simulation/LobbyVoteState')
+local function new(n)
+ local players={}
+ for id=1,n do table.insert(players,{UserId=id}) end
+ return State.new({A={},B={}},{None={},Challenge={}},players,0)
+end
+local s=new(1)
+assert(s.Deadline==60 and s:ReadyUp(1,10) and s.Deadline==15)
+assert(not s:ReadyUp(1,11) and s.Deadline==15)
+assert(not s:Vote(1,'Map','A',15),'deadline must reject late ballots')
+s=new(4)
+assert(not s:Vote(5,'Map','A',0) and not s:Vote(1,'Map','bad',0))
+assert(not s:Vote(1,'Unknown','A',0))
+assert(s:Vote(2,'Map','A',1));assert(s.Order[2]==1)
+assert(not s:Vote(2,'Map','A',1))
+assert(s:Vote(1,'Modifier','Challenge',1));assert(s.Order[1]==2)
+assert(s:Vote(2,'Map','B',2))
+assert(#s.Maps.A==0 and #s.Maps.B==1 and s.Order[2]==1)
+assert(s:Vote(2,'Modifier','None',2) and #s.Maps.B==1)
+assert(s:ReadyUp(1,2) and s.Deadline==52)
+assert(s:ReadyUp(2,3) and s.Deadline==44)
+assert(s:ReadyUp(3,4) and s.Deadline==36)
+assert(s:ReadyUp(4,5) and s.Deadline==9)
+assert(s:Vote(1,'Map','A',6),'readying must not prevent changing a vote')
+local packet=s:Snapshot(6)
+assert(packet.Ready['1']==true and packet.Order['2']==1 and packet.ReadyCount==4 and packet.PlayerCount==4)
+s=new(2);s.Deadline=10;s.Ready[1]=true
+assert(s:ReadyUp(2,0) and s.Deadline==4,'all ready takes precedence over subtracting eight')
+s=new(3);s.Deadline=7
+assert(s:ReadyUp(1,0) and s.Deadline==7,'under eight seconds must not be reduced individually')
+s.Deadline=3;s.Ready[2]=true
+assert(s:ReadyUp(3,0) and s.Deadline==3,'all ready must not extend a shorter timer')
+s=new(2);s:Vote(2,'Map','A',0);s:ReadyUp(1,0);s:Leave(2,1)
+assert(#s.Maps.A==0 and s.Deadline==6 and s:Snapshot(1).PlayerCount==1)
+assert(s:Join(3,2));assert(not s:ReadyUp(9,2))
+s.Active=false;assert(not s:Join(4,3) and not s:ReadyUp(3,3) and not s:Vote(3,'Map','B',3))
+print('Lobby vote state: ballots, stable order, validation, deadlines, solo/multiplayer readiness, joins/leaves passed')
