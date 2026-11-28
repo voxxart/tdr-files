@@ -43,6 +43,27 @@ local cancelBountyPlacement
 local advancedStatsUI = require(ReplicatedStorage.GameModules:WaitForChild("AdvancedStatsUI")).new(upgradeGui.Stats.Main)
 script.Destroying:Connect(function() advancedStatsUI:Destroy() end)
 local info = workspace:WaitForChild("Info")
+local placementControls=gui:WaitForChild("PlacementControls")
+local placementGuiService=game:GetService("GuiService")
+placementControls.AnchorPoint=Vector2.new(1,0.5)
+placementControls.Active=false
+placementControls.Visible=false
+gui.DesktopControls.Visible=false
+local function updatePlacementControls(placing)
+	local mobile=UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	gui.DesktopControls.Visible=placing and mobile
+	local desktop=placing and not mobile and UserInputService.MouseEnabled
+	placementControls.Visible=desktop
+	if not desktop then return end
+	local mouse=UserInputService:GetMouseLocation()
+	local inset=if gui.IgnoreGuiInset then Vector2.zero else placementGuiService:GetGuiInset()
+	local x,y=mouse.X-inset.X-12,mouse.Y-inset.Y
+	local half=placementControls.AbsoluteSize.Y*0.5
+	local height=gui.AbsoluteSize.Y
+	y=math.clamp(y,half+4,math.max(half+4,height-half-4))
+	placementControls.Position=UDim2.fromOffset(x,y)
+end
+
 local function towerAbilityStunned(config)
 	if not config then return true end
 	local stunned = config:FindFirstChild("Stunned")
@@ -1295,7 +1316,7 @@ local function RemovePlaceholderTower(cancelPendingRequests)
 		end
 	end
 
-	gui.DesktopControls.Visible = false
+	updatePlacementControls(false)
 
 	local dependencies = workspace:FindFirstChild("GameDependencies")
 	local rangeFolder = dependencies and dependencies:FindFirstChild("Range")
@@ -1476,7 +1497,7 @@ local function AddPlaceholderTower(towerName, requestSerial, suppliedPlayerData,
 		end
 	end
 
-	gui.DesktopControls.Visible = true
+	updatePlacementControls(true)
 	slotAnimator:Select(slotIndex)
 end
 
@@ -3629,6 +3650,7 @@ local SWAY_FACTOR = 0.25 -- tweak this to match old feel
 local hoverRenderName = 'GameInteraction_' .. HttpService:GenerateGUID(false)
 script.Destroying:Connect(function() RunService:UnbindFromRenderStep(hoverRenderName) end)
 RunService:BindToRenderStep(hoverRenderName, Enum.RenderPriority.Last.Value, function()
+	updatePlacementControls(towerToSpawn~=nil and not GameWrapUp and not bountyPlacementActive)
 	if GameWrapUp and towerToSpawn then RemovePlaceholderTower() end
 	if selectedTower and (not interaction:Resolve(selectedTower) or GameWrapUp) then
 		selectedTower = nil
