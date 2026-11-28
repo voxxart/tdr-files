@@ -45,7 +45,7 @@ script.Destroying:Connect(function() advancedStatsUI:Destroy() end)
 local info = workspace:WaitForChild("Info")
 local placementControls=gui:WaitForChild("PlacementControls")
 local placementGuiService=game:GetService("GuiService")
-placementControls.AnchorPoint=Vector2.new(1,0.5)
+placementControls.AnchorPoint=Vector2.new(0,0.5)
 placementControls.Active=false
 placementControls.Visible=false
 gui.DesktopControls.Visible=false
@@ -57,7 +57,7 @@ local function updatePlacementControls(placing)
 	if not desktop then return end
 	local mouse=UserInputService:GetMouseLocation()
 	local inset=if gui.IgnoreGuiInset then Vector2.zero else placementGuiService:GetGuiInset()
-	local x,y=mouse.X-inset.X-6,mouse.Y-inset.Y+60
+	local x,y=mouse.X-inset.X+6,mouse.Y-inset.Y+60
 	local half=placementControls.AbsoluteSize.Y*0.5
 	local height=gui.AbsoluteSize.Y
 	y=math.clamp(y,half+4,math.max(half+4,height-half-4))

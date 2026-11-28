@@ -16,8 +16,8 @@ local UDim2={fromOffset=function(x,y) return {X=x,Y=y} end}
 '''+helper+r'''
 updatePlacementControls(true)
 assert(placementControls.Visible and not gui.DesktopControls.Visible)
-assert(placementControls.Position.X==388 and placementControls.Position.Y==214)
-mouse.X=500;updatePlacementControls(true);assert(placementControls.Position.X==488)
+assert(placementControls.Position.X==406 and placementControls.Position.Y==274)
+mouse.X=500;updatePlacementControls(true);assert(placementControls.Position.X==506)
 updatePlacementControls(false);assert(not placementControls.Visible and not gui.DesktopControls.Visible)
 UserInputService.TouchEnabled=true;UserInputService.KeyboardEnabled=false;UserInputService.MouseEnabled=false
 updatePlacementControls(true);assert(gui.DesktopControls.Visible and not placementControls.Visible)
@@ -25,10 +25,10 @@ updatePlacementControls(false);assert(not gui.DesktopControls.Visible)
 -- A touch-capable computer with a keyboard/mouse retains desktop behavior.
 UserInputService.KeyboardEnabled=true;UserInputService.MouseEnabled=true
 gui.IgnoreGuiInset=true
-updatePlacementControls(true);assert(placementControls.Visible and placementControls.Position.Y==250)
-mouse.Y=0;updatePlacementControls(true);assert(placementControls.Position.Y==44)
+updatePlacementControls(true);assert(placementControls.Visible and placementControls.Position.Y==310)
+mouse.Y=-60;updatePlacementControls(true);assert(placementControls.Position.Y==44)
 mouse.Y=1000;updatePlacementControls(true);assert(placementControls.Position.Y==556)
-print('Placement controls: desktop/mobile visibility, cancellation, cursor left offset, GUI inset and vertical bounds passed')
+print('Placement controls: desktop/mobile visibility, cancellation, cursor right offset, GUI inset and vertical bounds passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
  f.write(code);f.flush();subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True)
