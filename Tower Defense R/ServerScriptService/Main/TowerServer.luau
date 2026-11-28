@@ -368,7 +368,7 @@ task_spawn(function()
 			end
 
 			local regenAmount = maxHealth * TOWER_REGEN_PERCENT
-			local newHealth = math_min(health + regenAmount, maxHealth)
+			local newHealth = math.round(health + regenAmount)
 
 			-- Keep the comparison snapshot synchronized BEFORE writing the
 			-- Value. This guarantees the regen write itself can never look like
@@ -5051,33 +5051,32 @@ CommanderBuff.OnServerEvent:Connect(function(player, towerModel)
 			local rootScream = root and root:FindFirstChild('Scream')
 			if rootScream then rootScream.Enabled = false end
 		end)
-	if not canUseTowerAbility(player, towerModel) then return end
-	local config = towerModel and towerModel:FindFirstChild("Config")
-	local hrp    = towerModel and towerModel:FindFirstChild("HumanoidRootPart")
-	if not config then return end
-	if hrp then
-		local sounds = {}
-		for _, s in ipairs(hrp:GetChildren()) do if s:IsA("Sound") then table.insert(sounds,s) end end
-		if #sounds > 0 then sounds[math_random(1,#sounds)]:Play() end
-	end
-	local head = towerModel:FindFirstChild("Head")
-	if head and head:FindFirstChild("Scream") and head.Scream:FindFirstChild("Scream") then
-		head.Scream.Scream.Enabled = true
-	end
-	config.Buffs.FirerateBuff.Value          = 1.325
-	config.Buffs.FirerateBuffPercentage.Value = 32.5
-	config.CanBuff.Value   = "No"
-	config.ABILITYACTIVE.Value = true
-	task_wait(config.BuffLegnth.Value)
-	if head and head:FindFirstChild("Scream") and head.Scream:FindFirstChild("Scream") then
-		head.Scream.Scream.Enabled = false
-	end
-	config.ABILITYACTIVE.Value = false
-	config.Buffs.FirerateBuff.Value          = 1.225
-	config.Buffs.FirerateBuffPercentage.Value = 22.5
-	local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
-	if cd > 0 then task_wait(cd) end
-	config.CanBuff.Value = "Yes"
+		if not canUseTowerAbility(player, towerModel) then return end
+		local config = towerModel and towerModel:FindFirstChild("Config")
+		local hrp    = towerModel and towerModel:FindFirstChild("HumanoidRootPart")
+		if not config then return end
+		if hrp then
+			local sound = hrp:FindFirstChild("Commander1")
+			if sound then sound:Play() end
+		end
+		local head = towerModel:FindFirstChild("Head")
+		if head and head:FindFirstChild("Scream") and head.Scream:FindFirstChild("Scream") then
+			head.Scream.Scream.Enabled = true
+		end
+		config.Buffs.FirerateBuff.Value          = 1.325
+		config.Buffs.FirerateBuffPercentage.Value = 32.5
+		config.CanBuff.Value   = "No"
+		config.ABILITYACTIVE.Value = true
+		task_wait(config.BuffLegnth.Value)
+		if head and head:FindFirstChild("Scream") and head.Scream:FindFirstChild("Scream") then
+			head.Scream.Scream.Enabled = false
+		end
+		config.ABILITYACTIVE.Value = false
+		config.Buffs.FirerateBuff.Value          = 1.225
+		config.Buffs.FirerateBuffPercentage.Value = 22.5
+		local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
+		if cd > 0 then task_wait(cd) end
+		config.CanBuff.Value = "Yes"
 	end, true)
 end)
 
@@ -5103,28 +5102,28 @@ events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 			local rootScream = root and root:FindFirstChild('Scream')
 			if rootScream then rootScream.Enabled = false end
 		end)
-	if not canUseTowerAbility(player, towerModel) then return end
-	local config = towerModel and towerModel:FindFirstChild("Config")
-	local hrp    = towerModel and towerModel:FindFirstChild("HumanoidRootPart")
-	if not config then return end
-	if hrp then
-		local sounds = {}
-		for _, s in ipairs(hrp:GetChildren()) do
-			if s:IsA("Sound") and s.Name == "Scream1" then table.insert(sounds,s) end
+		if not canUseTowerAbility(player, towerModel) then return end
+		local config = towerModel and towerModel:FindFirstChild("Config")
+		local hrp    = towerModel and towerModel:FindFirstChild("HumanoidRootPart")
+		if not config then return end
+		if hrp then
+			local sounds = {}
+			for _, s in ipairs(hrp:GetChildren()) do
+				if s:IsA("Sound") and s.Name == "Scream1" then table.insert(sounds,s) end
+			end
+			if #sounds > 0 then sounds[math_random(1,#sounds)]:Play() end
+			if hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = true end
 		end
-		if #sounds > 0 then sounds[math_random(1,#sounds)]:Play() end
-		if hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = true end
-	end
-	config.DamageBuffs.DamageBuff.Value = 1.1
-	config.CanBuff.Value   = "No"
-	config.ABILITYACTIVE.Value = true
-	task_wait(config.BuffLegnth.Value)
-	if hrp and hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = false end
-	config.ABILITYACTIVE.Value = false
-	config.DamageBuffs.DamageBuff.Value = 1
-	local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
-	if cd > 0 then task_wait(cd) end
-	config.CanBuff.Value = "Yes"
+		config.DamageBuffs.DamageBuff.Value = 1.1
+		config.CanBuff.Value   = "No"
+		config.ABILITYACTIVE.Value = true
+		task_wait(config.BuffLegnth.Value)
+		if hrp and hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = false end
+		config.ABILITYACTIVE.Value = false
+		config.DamageBuffs.DamageBuff.Value = 1
+		local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
+		if cd > 0 then task_wait(cd) end
+		config.CanBuff.Value = "Yes"
 	end, true)
 end)
 
@@ -5180,6 +5179,8 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 
 	canBuff.Value = "No"
 	abilityActive.Value = true
+	
+	towerModel.HumanoidRootPart.Radio:Play()
 
 	-- ========================================================
 	-- SPAWN TANK1
