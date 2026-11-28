@@ -22,7 +22,7 @@ local stunned=false
 local towerAbilityStunned=function() return stunned end
 local selectedTower=node({Config=node({Owner={Value='Owner'},Health=node({HealthValue={Value=100}}),Reaper=node({Skeleton=node({Value=true})})})})
 selectedTower.Parent=workspace.Towers
-local button=node({Name='SkeletonHoard',Visible=true,Active=true,Interactable=true,Disabled={Visible=false},Locked={Visible=false},Cooldown={Visible=false}})
+local button=node({Name='SkeletonHoard',Visible=true,Active=true,Interactable=true,Disabled={Visible=false},Locked={Visible=false},Cooldown=node({Visible=false,Count={Text=''}})})
 local currentReaperPress
 local requests={}
 local reaperSpawnEvent={FireServer=function(_,_,_,action) table.insert(requests,action) end}
@@ -34,6 +34,20 @@ local REAPER_PROGRESS_DELAY=0.1
 '''+ready+press+r'''
 local input={UserInputType=1}
 assert(canRequestReaper(selectedTower,button))
+updateReaperButtonState(selectedTower,button)
+assert(not button.Disabled.Visible and button.Active)
+selectedTower.Config.DISABLED={};updateReaperButtonState(selectedTower,button)
+assert(button.Disabled.Visible and not button.Active and not button.Interactable)
+selectedTower.Config.DISABLED=nil;updateReaperButtonState(selectedTower,button)
+assert(not button.Disabled.Visible and button.Active,'disable overlay did not recover')
+stunned=true;updateReaperButtonState(selectedTower,button)
+assert(button.Disabled.Visible and not button.Active)
+stunned=false;updateReaperButtonState(selectedTower,button)
+assert(not button.Disabled.Visible and button.Active)
+selectedTower.Attributes.ReaperSpawnHardCooldown=3;updateReaperButtonState(selectedTower,button)
+assert(button.Cooldown.Visible and not button.Active)
+selectedTower.Attributes.ReaperSpawnHardCooldown=nil;updateReaperButtonState(selectedTower,button)
+assert(not button.Cooldown.Visible and button.Active)
 local cfg=selectedTower.Config
 cfg.DISABLED={};beginReaperPress(button,input);assert(#requests==0)
 cfg.DISABLED=nil
