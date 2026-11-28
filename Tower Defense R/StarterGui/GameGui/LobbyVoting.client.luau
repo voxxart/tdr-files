@@ -83,6 +83,7 @@ end
 local function renderBallot(page,container,ballot,order)
 	local wanted={}
 	local selected
+ local placed=false
 	for name,ids in ballot do
 		local card=container:FindFirstChild(name)
 		if card and card:IsA('GuiObject') then
@@ -96,7 +97,8 @@ local function renderBallot(page,container,ballot,order)
 					image.Name='PlayerVote_'..id;image.AnchorPoint=Vector2.zero;image.Visible=true
 					image.Image=thumbnails[id] or ('rbxthumb://type=AvatarHeadShot&id='..id..'&w=100&h=100')
 					image.Parent=card
-					record={Image=image,Card=card,X=random:NextNumber(),Y=random:NextNumber()}
+     record={Image=image,Card=card,X=0.3+0.4*random:NextNumber(),Y=0.3+0.4*random:NextNumber()}
+     placed=true
 					markers[page][id]=record
 					record.SizeConnection=image:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() place(record) end)
 					record.CardConnection=card:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() place(record) end)
@@ -115,9 +117,11 @@ local function renderBallot(page,container,ballot,order)
 	end
 	for id,record in markers[page] do if not wanted[id] then destroyMarker(record);markers[page][id]=nil end end
 	highlight(page,selected)
+ return placed
 end
 local function render(state)
 	if not alive or type(state)~='table' then return end
+ local initial=not received
 	received=true
 	local opening=state.Active and not active
 	active=state.Active==true
@@ -128,8 +132,13 @@ local function render(state)
 		highlight('Map',nil);highlight('Modifier',nil)
 		return
 	end
-	renderBallot('Map',mapPage,state.Maps or {},state.Order or {})
-	renderBallot('Modifier',modifierPage,state.Modifiers or {},state.Order or {})
+ local mapPlaced=renderBallot('Map',mapPage,state.Maps or {},state.Order or {})
+ local modifierPlaced=renderBallot('Modifier',modifierPage,state.Modifiers or {},state.Order or {})
+ if not initial and (mapPlaced or modifierPlaced) then
+  local sounds=gui:FindFirstChild('Sounds')
+  local sound=sounds and sounds:FindFirstChild('Vote')
+  if sound and sound:IsA('Sound') then sound:Play() end
+ end
 	local ready=state.Ready and state.Ready[tostring(player.UserId)]==true
 	readyLabel.Text='Ready Up ('..tostring(state.ReadyCount or 0)..' / '..tostring(state.PlayerCount or 0)..')'
 	readyButton.Active=not ready;readyButton.Interactable=not ready
