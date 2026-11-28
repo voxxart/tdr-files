@@ -4089,6 +4089,10 @@ local function DisplayEndScreen(status)
 	-- Always hide the skin first.
 	skinReward.Visible = false
 
+	local towerReward = screen.Rewards.Rewards.Tower
+	towerReward.Visible = status == "VICTORY" and map == "Outskirts"
+		and (difficulty == "Normal" or difficulty == "Hard")
+
 	-- Helper function to handle confetti
 	local function handleConfetti(isTriumph)
 		local children = workspace.Confetti:GetChildren()
