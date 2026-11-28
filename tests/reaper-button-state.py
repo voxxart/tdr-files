@@ -45,9 +45,9 @@ assert(button.Disabled.Visible and not button.Active)
 stunned=false;updateReaperButtonState(selectedTower,button)
 assert(not button.Disabled.Visible and button.Active)
 selectedTower.Attributes.ReaperSpawnHardCooldown=3;updateReaperButtonState(selectedTower,button)
-assert(button.Cooldown.Visible and not button.Active)
+assert(button.Cooldown.Visible and button.Disabled.Visible and not button.Active)
 selectedTower.Attributes.ReaperSpawnHardCooldown=nil;updateReaperButtonState(selectedTower,button)
-assert(not button.Cooldown.Visible and button.Active)
+assert(not button.Cooldown.Visible and not button.Disabled.Visible and button.Active)
 local cfg=selectedTower.Config
 cfg.DISABLED={};beginReaperPress(button,input);assert(#requests==0)
 cfg.DISABLED=nil

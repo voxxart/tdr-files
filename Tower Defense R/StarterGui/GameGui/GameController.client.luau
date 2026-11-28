@@ -1751,7 +1751,7 @@ local function updateReaperButtonState(model, button)
 	local health=config and config:FindFirstChild("Health")
 	local hp=health and health:FindFirstChild("HealthValue")
 	local disabled=reaper and (config:FindFirstChild("DISABLED",true)~=nil
-		or towerAbilityStunned(config) or (hp and hp.Value<=0) or model:GetAttribute("ReaperSummoning")==true)
+		or towerAbilityStunned(config) or (hp and hp.Value<=0) or model:GetAttribute("ReaperSummoning")==true or remaining>0)
 	local locked=button:FindFirstChild("Locked")
 	if locked then locked.Visible=button.Visible and reaper~=nil and not owned end
 	local overlay=button:FindFirstChild("Disabled")
