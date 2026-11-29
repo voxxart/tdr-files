@@ -10,6 +10,8 @@ local exitEvent = events:WaitForChild("ExitGame")
 local GetMedalStatus = ReplicatedStorage.Functions:WaitForChild("GetMedalStatus")
 
 local MatchRewards = require(game.ServerScriptService.Simulation.MatchRewards)
+local ModifierRewards = require(game.ServerScriptService.Simulation.ModifierRewards)
+local Match = require(game.ServerScriptService.Simulation.MatchService)
 local data = {}
 local disconnectSaves = 0
 local EventWallet = require(game.ServerScriptService.EventCurrencySystem.Wallet)
@@ -46,6 +48,8 @@ local function LoadData(player)
 				Shards = 0,
 				Level = 0,
 				Wins = 0,
+				Losses = 0,
+				ModifierWins = {},
 				PVPWins = 0,
 				Exp = 0,
 
@@ -108,6 +112,8 @@ local function LoadData(player)
 			playerData.HighestWaves = {}
 		end
 
+		playerData.Losses = playerData.Losses or 0
+		playerData.ModifierWins = playerData.ModifierWins or {}
 		data[player.UserId] = playerData
 		EventWallet.Publish(player)
 		TimescalePurchase.Publish(player)
@@ -150,12 +156,9 @@ local function saveData(player)
 	------------------------------------------------
 	-- HARD LOCK (prevents double reward bug)
 	------------------------------------------------
-	if rewardLock[player.UserId] then return end
-	rewardLock[player.UserId] = true
-
-	task.delay(5, function()
-		rewardLock[player.UserId] = nil
-	end)
+	local generation = Match.Capture()
+	if rewardLock[player.UserId] == generation then return end
+	rewardLock[player.UserId] = generation
 
 	------------------------------------------------
 	-- GAME STATE
@@ -165,6 +168,8 @@ local function saveData(player)
 	local difficulty = info.Gamemode.Value
 	local isTriumph = info.Message.Value == "VICTORY"
 	local modeBonus = workspace.Info.DifficultyMultiplier
+	local modifierPolicy = ModifierRewards.Read(info:WaitForChild("Modifiers"))
+	local eligibleWin = isTriumph and not modifierPolicy.Reducing
 	
 	------------------------------------------------
 	-- MAP PROGRESS
@@ -182,7 +187,7 @@ local function saveData(player)
 
 	local isFirstTimeMedal = false
 
-	if isTriumph then
+	if eligibleWin then
 
 		local mapData =
 			playerData.CompletedMaps[mapName]
@@ -231,7 +236,7 @@ local function saveData(player)
 	-- Only mark after determining whether this
 	-- was a first-time medal.
 
-	if isTriumph then
+	if eligibleWin then
 
 		if not playerData.CompletedMaps[mapName] then
 			playerData.CompletedMaps[mapName] = {}
@@ -244,32 +249,10 @@ local function saveData(player)
 	------------------------------------------------
 	-- MULTIPLIER SYSTEM
 	------------------------------------------------
-	local Multiplier = 1
-
-	local modifierBonus = {
-		["Double HP"] = 0.06,
-		["Last Life"] = 0.04,
-		["Reduced Placement"] = 0.02,
-		["Death Wish"] = 1,
-		["More Starting Cash"] = -0.3,
-		["Generous Farms"] = -0.65,
-		["Extra Lives"] = -0.4,
-	}
-
-	local modsFolder = workspace.Info:WaitForChild("Modifiers")
-
-	for modName, bonus in pairs(modifierBonus) do
-		local flag = modsFolder:FindFirstChild(modName)
-		if flag and flag.Value == true then
-			Multiplier += bonus
-		end
-	end
-
 	------------------------------------------------
 	-- REWARD STORAGE
 	------------------------------------------------
 	local Coins, Exp, Gems = 0, 0, 0
-	local Wins, ModeWin = 0, 0
 	local BattlePass = 0
 
 	------------------------------------------------
@@ -301,12 +284,10 @@ local function saveData(player)
 
 
 		if isTriumph then
-			Coins = math.round(210 * modeBonus.Value * Multiplier)
-			Exp = math.round(75 * Multiplier * modeBonus.Value)
-			Gems = math.round(20 * modeBonus.Value * Multiplier)
+			Coins = math.round(210 * modeBonus.Value)
+			Exp = math.round(75 * modeBonus.Value)
+			Gems = math.round(20 * modeBonus.Value)
 			BattlePass = 110
-			Wins = 1
-			ModeWin = 1
 		end
 
 
@@ -340,12 +321,10 @@ local function saveData(player)
 
 
 		if isTriumph then
-			Coins = math.round(500 * modeBonus.Value * Multiplier)
-			Exp = math.round(175 * Multiplier * modeBonus.Value)
-			Gems = math.round(45 * modeBonus.Value * Multiplier)
+			Coins = math.round(500 * modeBonus.Value)
+			Exp = math.round(175 * modeBonus.Value)
+			Gems = math.round(45 * modeBonus.Value)
 			BattlePass = 175
-			Wins = 1
-			ModeWin = 1
 		end
 
 
@@ -379,12 +358,10 @@ local function saveData(player)
 
 
 		if isTriumph then
-			Coins = math.round(1050 * modeBonus.Value * Multiplier)
-			Exp = math.round(295 * Multiplier * modeBonus.Value)
-			Gems = math.round(80 * modeBonus.Value * Multiplier)
+			Coins = math.round(1050 * modeBonus.Value)
+			Exp = math.round(295 * modeBonus.Value)
+			Gems = math.round(80 * modeBonus.Value)
 			BattlePass = 200
-			Wins = 1
-			ModeWin = 1
 		end
 
 		------------------------------------------------
@@ -392,19 +369,17 @@ local function saveData(player)
 		------------------------------------------------
 	elseif difficulty == "Insane" then
 		if wave <= 10 then
-			Coins = math.floor(8 * wave * Multiplier)
-			Exp = math.floor(1 * wave * Multiplier)
+			Coins = math.floor(8 * wave)
+			Exp = math.floor(1 * wave)
 		elseif wave <= 26 then
-			Coins = math.floor(10 * wave * Multiplier)
-			Exp = math.floor(3 * wave * Multiplier)
+			Coins = math.floor(10 * wave)
+			Exp = math.floor(3 * wave)
 		end
 
 		if isTriumph then
-			Coins = math.round(1450 * modeBonus.Value * Multiplier)
-			Exp = math.round(7.25 * wave * 1.52 * Multiplier * modeBonus.Value)
-			Gems = math.round(120 * modeBonus.Value * Multiplier)
-			Wins = 1
-			ModeWin = 1
+			Coins = math.round(1450 * modeBonus.Value)
+			Exp = math.round(7.25 * wave * 1.52 * modeBonus.Value)
+			Gems = math.round(120 * modeBonus.Value)
 		end
 
 		------------------------------------------------
@@ -412,19 +387,17 @@ local function saveData(player)
 		------------------------------------------------
 	elseif difficulty == "Chaos" then
 		if wave <= 10 then
-			Coins = math.floor(8 * wave * Multiplier)
-			Exp = math.floor(1 * wave * Multiplier)
+			Coins = math.floor(8 * wave)
+			Exp = math.floor(1 * wave)
 		elseif wave <= 26 then
-			Coins = math.floor(10 * wave * Multiplier)
-			Exp = math.floor(3 * wave * Multiplier)
+			Coins = math.floor(10 * wave)
+			Exp = math.floor(3 * wave)
 		end
 
 		if isTriumph then
-			Coins = math.round(2150 * modeBonus.Value * Multiplier)
-			Exp = math.round(8.25 * wave * 1.52 * Multiplier * modeBonus.Value)
-			Gems = math.round(175 * modeBonus.Value * Multiplier)
-			Wins = 1
-			ModeWin = 1
+			Coins = math.round(2150 * modeBonus.Value)
+			Exp = math.round(8.25 * wave * 1.52 * modeBonus.Value)
+			Gems = math.round(175 * modeBonus.Value)
 		end
 
 		------------------------------------------------
@@ -432,20 +405,24 @@ local function saveData(player)
 		------------------------------------------------
 	elseif difficulty == "Hardcore" then
 		if wave <= 10 then
-			Exp = math.floor(1 * wave * Multiplier)
+			Exp = math.floor(1 * wave)
 		elseif wave <= 26 then
-			Exp = math.floor(3 * wave * Multiplier)
+			Exp = math.floor(3 * wave)
 		end
 
 		if isTriumph then
-			Exp = math.round(12.25 * wave * 4.52 * Multiplier * modeBonus.Value)
-			Gems = math.round(3450 * modeBonus.Value * Multiplier)
-			Wins = 1
-			ModeWin = 1
+			Exp = math.round(12.25 * wave * 4.52 * modeBonus.Value)
+			Gems = math.round(3450 * modeBonus.Value)
 		end
 	end
 
 	------------------------------------------------
+	-- Every payout uses the same modifier policy, never only triumph rewards.
+	Coins = ModifierRewards.Apply(Coins, modifierPolicy)
+	Exp = ModifierRewards.Apply(Exp, modifierPolicy)
+	Gems = ModifierRewards.Apply(Gems, modifierPolicy)
+	BattlePass = ModifierRewards.Apply(BattlePass, modifierPolicy)
+
 	-- XP GAMEPASS BONUS
 	------------------------------------------------
 	local function ownsPass(player)
@@ -479,22 +456,7 @@ local function saveData(player)
 	playerData.Exp += Exp
 	playerData.Gems += Gems
 	TimescalePurchase.Publish(player)
-	if Multiplier >= 1 then
-		playerData.Wins += Wins
-		if difficulty == "Easy" then
-			playerData.EasyWins += ModeWin
-		elseif difficulty == "Normal" then
-			playerData.NormalWins += ModeWin
-		elseif difficulty == "Hard" then
-			playerData.HardWins += ModeWin
-		elseif difficulty == "Insane" then
-			playerData.InsaneWins += ModeWin
-		end
-
-	else
-		playerData.Wins += 0
-		print(playerData.Wins, " Wins were not Added to Player Because Modifier is Less than 1")
-	end
+	ModifierRewards.Record(playerData, modifierPolicy, isTriumph, info.Message.Value == "GAME OVER", difficulty)
 	playerData.Pumpkins += BattlePass
 	
 	local plyrKills = player:FindFirstChild("Kills")

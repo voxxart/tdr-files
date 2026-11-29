@@ -368,7 +368,7 @@ task_spawn(function()
 			end
 
 			local regenAmount = maxHealth * TOWER_REGEN_PERCENT
-			local newHealth = math.round(health + regenAmount)
+			local newHealth = math.min(maxHealth, math.round(health + regenAmount))
 
 			-- Keep the comparison snapshot synchronized BEFORE writing the
 			-- Value. This guarantees the regen write itself can never look like
