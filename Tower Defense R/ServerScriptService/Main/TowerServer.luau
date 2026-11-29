@@ -588,6 +588,7 @@ local DynamicTowerLimits = {
 	["Mob Farm"] = { 10, 10, 8, 8 },
 	["Beamer"] = { 12, 8, 5, 4 },
 	["Motor Pool"] = { 7, 5, 5, 4 },
+	["Reaper"] = { 6, 3, 2, 2 },
 }
 
 -- ============================================================
@@ -5114,7 +5115,7 @@ events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 			if #sounds > 0 then sounds[math_random(1,#sounds)]:Play() end
 			if hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = true end
 		end
-		config.DamageBuffs.DamageBuff.Value = 1.1
+		config.DamageBuffs.DamageBuff.Value = 1.2
 		config.CanBuff.Value   = "No"
 		config.ABILITYACTIVE.Value = true
 		task_wait(config.BuffLegnth.Value)
