@@ -10,7 +10,7 @@ Keep the existing `EnemyAttacks.Noobicus` **Script**, remotes, animations, and s
 
 ## Behavior
 
-The server collects abilities as their cooldowns become due, including during another cast. A bounded FIFO queue retains each ability at most once. Earlier due abilities are queued first; `Order` resolves ties. Casts never overlap. Cooldowns start when the cast completes; the next queued cast waits at least two game seconds. Noobicus remains still during the cast and restores movement afterwards.
+The server collects abilities as their cooldowns become due, including during another cast. A bounded FIFO queue retains each ability at most once. Earlier due abilities are queued first; `Order` resolves ties. Casts never overlap. Cooldowns start when the cast completes; the next queued cast waits at least two game seconds. Noobicus remains still during offensive casts and restores movement afterwards; Shield allows him to keep moving.
 
 All timing uses the existing MatchService clock, so timescale changes affect waits and the recovery gap correctly. Ability tracks are cached once per boss, server-played at Action4 priority, and their playback speed is fitted to the configured cast duration. Late-loaded animation length is reconciled to the current point in the cast. Stomp no longer also plays a duplicate client track.
 
@@ -23,7 +23,7 @@ Default settings (game seconds):
 | Stomp | 35 | 2 | damage/stun/shockwave at 0.97 |
 | Shield | 45 | 6 | shield/sound at 0.5; expires at end of cast |
 
-These are tunable defaults, not measurements of your animation assets. Edit `Duration` and `ImpactAt` in `NoobicusSettings` to match the precise poses you want. `Recovery` defaults to 2. Existing initial delays remain 20/25/35/45 seconds.
+These are tunable defaults, not measurements of your animation assets. Edit `Duration` and `ImpactAt` in `NoobicusSettings` to match the precise poses you want. `Recovery` defaults to 2. Initial delays are 20/25/6/45 seconds (AirStrike/Summon/Stomp/Shield). Stomp starts its first cast six game seconds after spawning; subsequent stomp cooldowns remain 35 seconds after completion.
 
 Animations are looked up in the boss's existing `Animations` folder. `AirStrike` and `Shield` are optional dedicated **Animation** objects; both fall back to `Summon` if absent. `Stomp` and `Summon` use their existing names. No Animation Editor markers are required: the example's fixed timestamp approach is used, with animation playback fitted to the same timeline.
 

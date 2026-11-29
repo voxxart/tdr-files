@@ -316,7 +316,7 @@ end
 
 -- 🛡 Shield
 local function doShield(enemy, state)
-	runAbility(enemy, state, "Shield", 6, true, function()
+	runAbility(enemy, state, "Shield", 6, false, function()
 		waitAbilityPoint(state,"ImpactAt")
 		local hrp = enemy:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp:FindFirstChild("ShieldOn") then
@@ -418,7 +418,7 @@ local function initEnemy(enemy)
 
 	local now = Match.Now()
 	local nextReady={}
-	for name,cfg in Settings.Abilities do nextReady[name]=now+cfg.Cooldown end
+	for name,cfg in Settings.Abilities do nextReady[name]=now+(cfg.InitialDelay or cfg.Cooldown) end
 	State[enemy]={enemy=enemy,currentAbility=nil,rewarded=false,
 	 queue={},queued={},nextReady=nextReady,readyAt=now,castResources={}}
 
