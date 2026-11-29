@@ -4,6 +4,14 @@ local events = ReplicatedStorage:WaitForChild("Events")
 local NoobicusEvents = events:WaitForChild("NoobicusEvents")
 local NoobicusAirstrike = NoobicusEvents:WaitForChild("AirStrike"):WaitForChild("AirStrikeClient")
 local Particles = ReplicatedStorage:WaitForChild("Particle")
+local RunService=game:GetService("RunService")
+local function waitGame(seconds)
+ local remaining=seconds
+ while remaining>0 do
+  local dt=RunService.Heartbeat:Wait()
+  remaining-=dt*math.max(0,workspace.Info.GameSpeed.Value)
+ end
+end
 local EngineerEvent = ReplicatedStorage.Events:WaitForChild("NoobEngineerEvents")
 local NoobEngineerBuild = EngineerEvent:WaitForChild("Build"):WaitForChild("BuildClient")
 
@@ -48,7 +56,7 @@ local function Explode(Target, Radius)
 	NewExplode:Destroy()
 end
 
-NoobicusAirstrike.OnClientEvent:Connect(function(enemy, target)
+NoobicusAirstrike.OnClientEvent:Connect(function(enemy, target, impactAt)
 	if not (enemy and target and target.PrimaryPart) then return end
 
 	local targetPos = target.PrimaryPart.Position
@@ -68,28 +76,28 @@ NoobicusAirstrike.OnClientEvent:Connect(function(enemy, target)
 	plane.Position = startPos
 	plane.Parent = workspace.Visual
 
-	local flyTime = 6 / workspace.Info.GameSpeed.Value
+	impactAt=if type(impactAt)=="number" then math.max(0.05,impactAt) else 3
+	local flyTime = (impactAt*2) / workspace.Info.GameSpeed.Value
 	TweenService:Create(plane, TweenInfo.new(flyTime, Enum.EasingStyle.Linear), {Position = endPos}):Play()
 
 	-- Field pulse before strike
 	local startSize = mesh and mesh.Scale or field.Size
 	local smallSize = startSize * 0.8
 	local bigSize = startSize * 1.2
-	local pulseEnd = tick() + (flyTime / 2.2)
+	local pulseElapsed=0
 
 	task.spawn(function()
-		while tick() < pulseEnd and field.Parent do
+		while pulseElapsed<impactAt and field.Parent do
+			local step=math.min(0.3,impactAt-pulseElapsed)
+			local transition=step/math.max(0.01,workspace.Info.GameSpeed.Value)
+			local small=math.floor(pulseElapsed/0.3)%2==0
 			if mesh then
-				TweenService:Create(mesh, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Scale = smallSize}):Play()
-				task.wait(0.3)
-				TweenService:Create(mesh, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Scale = bigSize}):Play()
-				task.wait(0.3)
+				TweenService:Create(mesh,TweenInfo.new(transition,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Scale=if small then smallSize else bigSize}):Play()
 			else
-				TweenService:Create(field, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Size = smallSize}):Play()
-				task.wait(0.3)
-				TweenService:Create(field, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Size = bigSize}):Play()
-				task.wait(0.3)
+				TweenService:Create(field,TweenInfo.new(transition,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Size=if small then smallSize else bigSize}):Play()
 			end
+			waitGame(step)
+			pulseElapsed+=step
 		end
 
 		-- ⚡ Burst + Explosion (simultaneous)
@@ -149,10 +157,11 @@ NoobEngineerBuild.OnClientEvent:Connect(function(enemy)
 end)
 
 
-ReplicatedStorage.Events.NoobicusEvents.Shield.ShieldClient.OnClientEvent:Connect(function(enemy)
+ReplicatedStorage.Events.NoobicusEvents.Shield.ShieldClient.OnClientEvent:Connect(function(enemy, duration)
 	local Radius = enemy:FindFirstChild("Radius")
+	if not Radius then return end
 	
 	Radius.Transparency = 0
-	task.wait(6 / workspace.Info.GameSpeed.Value)
+	waitGame(duration or 6)
 	Radius.Transparency = 1
 end)

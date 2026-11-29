@@ -42,7 +42,8 @@ local AnimateBoss={FireAllClients=function() end};local ShockWaveEvent={FireAllC
 local damageTower=function() return false end
 local killTower=function() end
 local state={}
-local runAbility=function(_,_,_,_,_,callback) callback() end
+local waitAbilityPoint=function() end
+local runAbility=function(_,_,_,_,_,callback) callback();error('source boss cancelled') end
 local task={wait=function() error('source boss cancelled') end}
 '''+stomp+r'''
 local ok=pcall(doStomp,enemy,state)
@@ -67,6 +68,8 @@ local primary=towerAt(1);local nearby=towerAt(2);local distant=towerAt(20)
 TowersFolder.GetChildren=function() return {primary,nearby,distant} end
 local getRandomTower=function() return primary end
 local killingInProgress={}
+local Settings={Abilities={AirStrike={ImpactAt=3}}}
+runAbility=function(_,_,_,_,_,callback) callback() end
 local AIRSTRIKE_SPLASH_RADIUS=5;local AIRSTRIKE_STUN_DURATION=5
 local AirStrikeEvent={FireAllClients=function() end}
 local scope={Own=function(_,v) return v end,Destroy=function(_,v) v:Destroy() end,Play=function() end}
@@ -78,7 +81,7 @@ end
 ''' +airstrike+r'''
 workspace.Info.GameSpeed.Value=1
 local source=node({AnimationController={LoadAnimation=function() return node() end},Animations={Summon={}}})
-doAirStrike(source,{})
+doAirStrike(source,{castResources={}})
 assert(primary.Config.Health.HealthValue.Value==910 and nearby.Config.Health.HealthValue.Value==970)
 assert(primary.Config:FindFirstChild('Stunned') and nearby.Config:FindFirstChild('Stunned'))
 assert(not distant.Config:FindFirstChild('Stunned'))
