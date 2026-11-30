@@ -23,6 +23,27 @@ local function label(object,text)
  local target=if object:IsA('TextLabel') or object:IsA('TextButton') then object else object:FindFirstChildWhichIsA('TextLabel',true)
  if target then target.Text=tostring(text) end
 end
+local function resetCountdown(deadline,now,weekly)
+ local remaining=math.max(0,math.ceil((deadline or now)-now))
+ local seconds=remaining%60
+ local minutes=math.floor(remaining/60)%60
+ local hours=math.floor(remaining/3600)
+ if weekly then
+  return string.format('%02d:%02d:%02d:%02d',math.floor(hours/24),hours%24,minutes,seconds)
+ end
+ return string.format('%02d:%02d:%02d',hours,minutes,seconds)
+end
+local function updateTimers()
+ if not menu.Visible or not daily.Visible or not state then return end
+ local now=workspace:GetServerTimeNow()
+ local dailyText=resetCountdown(state.DailyEnd,now,false)
+ local weeklyText=resetCountdown(state.WeeklyEnd,now,true)
+ for _,record in cards do
+  if record.Kind~='Achievements' then
+   label(record.Frame:FindFirstChild('Title'),if record.Kind=='Weekly' then weeklyText else dailyText)
+  end
+ end
+end
 local function stopPulse(record)
  if record.Pulse then record.Pulse:Cancel();record.Pulse=nil;record.Scale.Scale=record.Base end
 end
@@ -93,7 +114,7 @@ render=function()
    local quest=frame:FindFirstChild('Quest') or frame:FindFirstChild('QuestName')
    label(quest,row.QuestRequirement..' '..progress)
    if quest and quest:IsA('TextLabel') then quest.TextColor3=if row.Ready or row.Claimed then Color3.fromRGB(85,255,127) else Color3.new(1,1,1) end
-   label(frame:FindFirstChild('Title'),(if kind=='Achievements' then '' else kind..' - ')..row.Id)
+   if kind=='Achievements' then label(frame:FindFirstChild('Title'),row.Id) end
    local completed=frame:FindFirstChild('Completed') or frame:FindFirstChild('Competed')
    if completed then completed.Visible=row.Claimed end
    local rewards=frame:FindFirstChild('Rewards')
@@ -129,10 +150,11 @@ render=function()
   end
  end
  for key,record in cards do if not wanted[key] then destroy(record);cards[key]=nil end end
+ updateTimers()
 end
 for _,parent in {questCards,achievements} do local template=parent:FindFirstChild('Template');if template then template.Visible=false end end
-local dailyButton=if quests:IsA('GuiButton') then quests else button(quests:FindFirstChild('Button'))
-if dailyButton then connect(dailyButton.Activated,function() showPage(false) end) end
+local dailyButton=button(menu:WaitForChild('QuestButton'))
+if dailyButton then connect(dailyButton.Activated,function() showPage(false);updateTimers() end) end
 connect(button(menu:WaitForChild('AchievementsButton')).Activated,function() showPage(true) end)
 connect(button(menu:WaitForChild('Close')).Activated,function() menu.Visible=false end)
 local function visibility()
@@ -148,8 +170,16 @@ connect(stateEvent.OnClientEvent,function(nextState) state=nextState;render() en
 -- Existing menu-opening code only needs to set GUI.QuestMenu.Visible=true.
 showPage(false)
 if menu.Visible then visibility() end
+-- One worker for all cards; no per-card loops or requests for ticking labels.
+local timerTask=task.spawn(function()
+ while alive do
+  task.wait(1)
+  if alive then updateTimers() end
+ end
+end)
 script.Destroying:Connect(function()
  alive=false
+ task.cancel(timerTask)
  for _,c in connections do c:Disconnect() end
  for _,record in cards do destroy(record) end
  task.spawn(function() pcall(request.InvokeServer,request,'Close') end)

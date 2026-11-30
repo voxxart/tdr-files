@@ -80,3 +80,7 @@ Use an existing profile with a claimed StandardQuest; check it stays claimed. Ve
 ## Confirmed daily/weekly card hierarchy
 
 Both daily and weekly cards now clone `QuestMenu.Quests.Daily.Quests.Template` and are parented directly into `QuestMenu.Quests.Daily.Quests`. Daily cards receive LayoutOrder 1–3; the weekly card always receives LayoutOrder 4. Set that container's UIGridLayout.SortOrder to LayoutOrder. Achievements continue using their existing separate template. Update only the Lobby QuestMenu LocalScript for this hierarchy correction.
+
+## QuestButton and reset countdown follow-up
+
+Update only the Lobby `QuestMenu` **LocalScript**. `QuestMenu.QuestButton` now selects Daily/Weekly (the Quests container is no longer treated as the tab button). Daily card Title displays HH:MM:SS; weekly Title displays DD:HH:MM:SS, replacing the Daily/Weekly title prefix. Both use the authoritative reset timestamps already in the server snapshot and GetServerTimeNow, with zero padding and no negative countdown. One shared worker updates these labels once per second only while the Daily/Weekly page is visible; no additional remote calls or per-card timers are created. The worker is cancelled on script destruction. No game-place or server changes are needed.
