@@ -9,6 +9,16 @@ local showUpdateLog = ReplicatedStorage:WaitForChild("ShowUpdateLog")
 
 local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
+local EventCurrencyConfig=require(QuestModules.EventCurrencyConfig)
+local function publishEventCurrency(player,playerData)
+ local key=EventCurrencyConfig.CurrencyKey
+ if type(key)~='string' or key=='' then return end
+ local amount=playerData[key]
+ if amount==nil then amount=0 end
+ if type(amount)~='number' or amount~=amount or math.abs(amount)==math.huge then return end
+ player:SetAttribute('EventCurrencyKey',key)
+ player:SetAttribute('EventCurrencyBalance',amount)
+end
 local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local towers = require(ReplicatedStorage:WaitForChild("TowerShop"))
@@ -354,7 +364,7 @@ local function LoadData(player)
 		playerData.RequiredPumpkins = playerData.RequiredPumpkins or calculateRequiredBPExp(playerData.HalloweenBPLevel1)
 		if playerData.RequiredPumpkins <= 0 then playerData.RequiredPumpkins = 1 end
 		while playerData.Pumpkins >= playerData.RequiredPumpkins do
-			playerData.EventCurrency -= playerData.RequiredPumpkins
+			playerData.Pumpkins -= playerData.RequiredPumpkins
 			playerData.HalloweenBPLevel1 += 1
 			playerData.RequiredPumpkins = calculateRequiredBPExp(playerData.HalloweenBPLevel1)
 			if playerData.RequiredPumpkins <= 0 then playerData.RequiredPumpkins = 1 end
@@ -365,6 +375,7 @@ local function LoadData(player)
 
 	levelUp()
 	BPlevelUp()
+	publishEventCurrency(player,playerData)
 end
 
 -- Robust SaveData
@@ -391,6 +402,7 @@ local function SaveData(player)
 			end)
 		end)
 		if success then
+			publishEventCurrency(player,playerData)
 			print("Data saved for "..player.Name)
 			return true
 		else
@@ -633,7 +645,9 @@ ReplicatedStorage.InteractSkin.OnServerInvoke = function(player, skinName)
 	return playerData
 end
 ReplicatedStorage.GetData.OnServerInvoke = function(player)
-	return data[player.UserId]
+	local playerData=data[player.UserId]
+	if playerData then publishEventCurrency(player,playerData) end
+	return playerData
 end
 
 -- ============================================================
