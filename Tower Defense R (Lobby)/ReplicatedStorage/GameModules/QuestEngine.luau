@@ -52,6 +52,7 @@ local function rows(data,kind,ledger,defs)
   local goal=def.Progress.Goal
   local progress=math.clamp(stat(data,def.Progress.Stat)-base,0,goal)
   table.insert(result,{Id=id,Period=period,QuestRequirement=def.QuestRequirement,Difficulty=def.Difficulty,
+   Order=if type(def.Order)=='number' and def.Order==def.Order and math.abs(def.Order)~=math.huge then def.Order else nil,
    Rewards=def.Rewards,RewardInputs=def.RewardInputs or def.RewardInput,Progress=progress,Goal=goal,Claimed=claimed,Ready=progress>=goal and not claimed})
  end
  if kind=='Achievements' then
@@ -59,7 +60,13 @@ local function rows(data,kind,ledger,defs)
  else
   for _,entry in ledger[kind].Entries do row(entry.Id,entry.Base,entry.Claimed,ledger[kind].Period) end
  end
- table.sort(result,function(a,b) return a.Id<b.Id end)
+ table.sort(result,function(a,b)
+  if kind=='Achievements' then
+   local left,right=a.Order or math.huge,b.Order or math.huge
+   if left~=right then return left<right end
+  end
+  return a.Id<b.Id
+ end)
  return result
 end
 function Engine.Snapshot(data,id,now,catalogs)

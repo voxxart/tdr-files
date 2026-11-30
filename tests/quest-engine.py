@@ -54,6 +54,12 @@ assert(original==data.QuestLedger.Daily.Entries,'reopening must not reroll')
 local first=Engine.Snapshot({OwnedTowers={'Trooper'}},99,now,catalogs)
 local second=Engine.Snapshot({OwnedTowers={'Trooper'}},99,now,catalogs)
 for i,v in first.Daily do assert(v.Id==second.Daily[i].Id,'stable personal selection') end
+catalogs.Achievements.Fresh.Order=50;catalogs.Achievements.Legacy.Order=10
+local sorted=Engine.Snapshot(data,1,now+86400,catalogs).Achievements
+assert(sorted[1].Id=='Legacy' and sorted[2].Id=='Fresh' and sorted[3].Id=='Bad','custom order or missing-order fallback')
+catalogs.Achievements.Fresh.Order=10
+sorted=Engine.Snapshot(data,1,now+86400,catalogs).Achievements
+assert(sorted[1].Id=='Fresh' and sorted[2].Id=='Legacy','same order must use stable ID tie-break')
 print('Quest engine: DST daily/Sunday resets, eligibility, unique deterministic picks, incremental progress, migration, replay/stale claims, atomic rewards passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
