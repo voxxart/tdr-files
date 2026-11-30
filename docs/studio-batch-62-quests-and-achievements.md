@@ -76,3 +76,7 @@ Missing ledgers are created on profile load. First assignment sets baselines at 
 ## Verify in Studio
 
 Use an existing profile with a claimed StandardQuest; check it stays claimed. Verify three daily/one weekly cards, ownership filters, both pages, small-number progress versus percentage for goals >=100, difficulty gradients/stars, reward frames, and no claim until complete. Complete and claim once, check balances, pulse cleanup and Completed overlay, then rejoin. Test reset boundaries using QuestClock tests, and install the match scripts before testing a full lobby→match→lobby progression cycle.
+
+## Confirmed daily/weekly card hierarchy
+
+Both daily and weekly cards now clone `QuestMenu.Quests.Daily.Quests.Template` and are parented directly into `QuestMenu.Quests.Daily.Quests`. Daily cards receive LayoutOrder 1–3; the weekly card always receives LayoutOrder 4. Set that container's UIGridLayout.SortOrder to LayoutOrder. Achievements continue using their existing separate template. Update only the Lobby QuestMenu LocalScript for this hierarchy correction.

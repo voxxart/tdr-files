@@ -3,8 +3,8 @@ local TweenService=game:GetService('TweenService')
 local gui=script:FindFirstAncestorWhichIsA('ScreenGui') or script.Parent
 local menu=gui:WaitForChild('QuestMenu')
 local quests=menu:WaitForChild('Quests')
-local daily=quests:FindFirstChild('Daily') or quests
-local weekly=quests:FindFirstChild('Weekly') or daily
+local daily=quests:WaitForChild('Daily')
+local questCards=daily:WaitForChild('Quests')
 local achievements=menu:WaitForChild('Achievements')
 local request=Rep:WaitForChild('QuestRequest')
 local stateEvent=Rep:WaitForChild('QuestState')
@@ -33,7 +33,6 @@ local function destroy(record)
 end
 local function showPage(achievementPage)
  daily.Visible=not achievementPage
- if weekly~=daily then weekly.Visible=not achievementPage end
  achievements.Visible=achievementPage
 end
 local function notification(text)
@@ -51,11 +50,11 @@ local function invoke(action,kind,id,period)
  elseif action=='Claim' then notification('Unable to claim. Please try again.') end
 end
 local function container(kind)
- return if kind=='Achievements' then achievements elseif kind=='Weekly' then weekly else daily
+ return if kind=='Achievements' then achievements else questCards
 end
 local function create(kind,row,key)
  local parent=container(kind)
- local template=parent:FindFirstChild('Template') or quests:FindFirstChild('Template')
+ local template=parent:FindFirstChild('Template')
  if not template then warn('QuestMenu: missing Template for '..kind);return nil end
  template.Visible=false
  local frame=template:Clone();frame.Name=row.Id;frame.Visible=true;frame.Parent=parent
@@ -82,12 +81,13 @@ render=function()
  if not menu.Visible or not state then return end
  local wanted={}
  for _,kind in {'Daily','Weekly','Achievements'} do
-  for _,row in state[kind] or {} do
+  for index,row in state[kind] or {} do
    local key=kind..':'..tostring(row.Period)..':'..row.Id
    wanted[key]=true
    local record=cards[key] or create(kind,row,key)
    if not record then continue end
    record.Row=row
+   record.Frame.LayoutOrder=if kind=='Weekly' then 4 else index
    local frame=record.Frame
    local progress=if row.Goal<100 then '('..row.Progress..' / '..row.Goal..')' else '('..math.round(row.Progress/row.Goal*100)..'%)'
    local quest=frame:FindFirstChild('Quest') or frame:FindFirstChild('QuestName')
@@ -130,7 +130,7 @@ render=function()
  end
  for key,record in cards do if not wanted[key] then destroy(record);cards[key]=nil end end
 end
-for _,parent in {daily,weekly,quests,achievements} do local template=parent:FindFirstChild('Template');if template then template.Visible=false end end
+for _,parent in {questCards,achievements} do local template=parent:FindFirstChild('Template');if template then template.Visible=false end end
 local dailyButton=if quests:IsA('GuiButton') then quests else button(quests:FindFirstChild('Button'))
 if dailyButton then connect(dailyButton.Activated,function() showPage(false) end) end
 connect(button(menu:WaitForChild('AchievementsButton')).Activated,function() showPage(true) end)
