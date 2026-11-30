@@ -1,3 +1,4 @@
+local QuestMetrics=require(game.ServerScriptService.Simulation.QuestMetrics)
 --// TOWER SERVER — optimised
 --// Key fixes vs original:
 --//  • FindTarget uses squared distance + cached MobSet (no GetChildren per call)
@@ -1187,6 +1188,7 @@ function tower.Upgrade(player, model)
 		-- Calculate first; commit only after all required data exists.
 		local newStats = TowerStats.GetStatsForLevel(getCanonicalTowerName(model), nextLevel, config)
 		cash.Value -= cost
+		QuestMetrics.Spend(player,cost)
 
 		local runtime = TowerRuntime.Get(model)
 		if not runtime then
@@ -2514,6 +2516,7 @@ function tower.Spawn(
 	-- ========================================================
 
 	cash.Value -= price
+	QuestMetrics.Spend(player,price)
 	newTower:SetAttribute("TowerLevel", 0)
 	newTower:SetAttribute("TotalSpent", rawPrice)
 
@@ -5177,6 +5180,7 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 	-- ========================================================
 
 	player.Cash.Value -= abilityCost.Value
+	QuestMetrics.Spend(player,abilityCost.Value)
 
 	canBuff.Value = "No"
 	abilityActive.Value = true

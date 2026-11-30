@@ -1,9 +1,8 @@
--- Starter quest pool; tune goals and rewards here. RequiredTowers filters eligibility.
+local Groups=require(script.Parent.QuestTowerGroups)
 return {
- Victories={QuestRequirement="Win matches",Difficulty="Average",Progress={Stat="Wins",Goal=7},Rewards={"Coins","Gems"},RewardInputs={700,70}},
- Enemies={QuestRequirement="Defeat enemies",Difficulty="Easy",Progress={Stat="Kills",Goal=700},Rewards={"Coins","Gems"},RewardInputs={700,70}},
- Play={QuestRequirement="Play minutes",Difficulty="Easy",Progress={Stat="Playtime",Goal=105},Rewards={"Coins","Gems"},RewardInputs={700,70}},
- Easy={QuestRequirement="Win Easy matches",Difficulty="Easy",Progress={Stat="EasyWins",Goal=7},Rewards={"Coins","Gems"},RewardInputs={700,70}},
- Normal={QuestRequirement="Win Normal matches",Difficulty="Average",Progress={Stat="NormalWins",Goal=7},Rewards={"Coins","Gems"},RewardInputs={700,70}},
- Hard={QuestRequirement="Win Hard matches",Difficulty="Hard",Progress={Stat="HardWins",Goal=7},Rewards={"Coins","Gems"},RewardInputs={700,70}},
+ _Revision=2,
+ WeeklyDamage={QuestRequirement="Deal 25,000,000 Damage in game",Difficulty="Hard",Progress={Stat="QuestStats.Damage",Goal=25000000},Rewards={"Coins","Gems"},RewardInputs={1000,150}},
+ WeeklySpend={QuestRequirement="Spend $40,000,000 in game",Difficulty="Hard",Progress={Stat="QuestStats.Spent",Goal=40000000},Rewards={"Coins","Gems"},RewardInputs={1450,85}},
+ Outskirts15={QuestRequirement="Triumph on Outskirts 15 Times",Difficulty="Ultra",Progress={Stat="QuestStats.OutskirtsWins",Goal=15},Rewards={"Coins","Gems"},RewardInputs={3500,300}},
+ IntermediateHard={QuestRequirement="Beat Hard mode with Intermediate Towers Only",Difficulty="Ultra",Progress={Stat="QuestStats.IntermediateHard",Goal=1},Rewards={"Coins","Gems"},RewardInputs={5000,500},RequiredAnyTowers=Groups.Intermediate},
 }

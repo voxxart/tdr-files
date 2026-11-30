@@ -45,7 +45,7 @@ local world={Info=info,Mobs={GetChildren=function() return {} end,ChildAdded=sig
 function world:WaitForChild(name) return self[name] end
 local events={}
 for _,name in {'SkipButton','SetTextTime','SkipWaveHide'} do events[name]={FireAllClients=function() end} end
-local dependencies={match=match}
+local dependencies={match=match,metrics={Begin=function() end,Finish=function() end}}
 local env=setmetatable({workspace=world,game={GetService=function(_,name) if name=='Players' then return players else assert(name=='ReplicatedStorage'); return {Events=events} end end},
  script={Parent={MatchService='match',WaveState='state'}},require=function(key) return assert(dependencies[key],key) end,
  task={spawn=function(fn) table.insert(tasks,{Co=coroutine.create(fn),Deadline=now}) end},warn=function(...) table.insert(failures,{...}) end},{__index=getfenv()})
@@ -70,7 +70,7 @@ end
 local starter={GameGui={Sounds={Countdown={Play=function() end}}}}
 local roundEnv=setmetatable({waveTiming={Easy={}},round=round,info=info,Match=match,Waves=Waves,Players=players,mob=mob,workspace=world,
  EventCurrency={BeginMatch=function() end,CompleteVictory=function() completed+=1 end},ServerStorage={Modes={FindFirstChild=function() return {WaveReward={Value=100},RewardMultiplier={Value=10}} end}},
- events=events,game={StarterGui=starter,GetService=function(_,name) if name=='Players' then return players end; assert(name=='BadgeService'); return {UserHasBadgeAsync=function() return true end} end}}, {__index=env})
+ events=events,game={ServerScriptService={Simulation={QuestMetrics="metrics"}},StarterGui=starter,GetService=function(_,name) if name=='Players' then return players end; assert(name=='BadgeService'); return {UserHasBadgeAsync=function() return true end} end}}, {__index=env})
 local init=assert(loadstring(sources.round)); setfenv(init,roundEnv); init()
 local function tick(dt)
  now+=dt*info.GameSpeed.Value

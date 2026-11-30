@@ -9,14 +9,15 @@ code=r'''
 local ModifierRewards=(function()
 '''+policy+r'''
 end)()
+local QuestMetrics={Commit=function() end}
 local QuestEngine={Ensure=function() end}
 local QuestCatalogs={}
 local os={time=function() return 0 end}
 local enabled={}
-local mods={GetChildren=function() return enabled end}
-local info={Wave={Value=5},Gamemode={Value='Easy'},Message={Value='GAME OVER'},DifficultyMultiplier={Value=1}}
+local mods={GetChildren=function() return enabled end,FindFirstChild=function() return nil end}
+local info={Modifiers=mods,Wave={Value=5},Gamemode={Value='Easy'},Message={Value='GAME OVER'},DifficultyMultiplier={Value=1}}
 function info:WaitForChild() return mods end
-local workspace={Info=info,Map={FindFirstChildOfClass=function() return {Name='Outskirts'} end}}
+local workspace={Info=info,Map={FindFirstChildOfClass=function() return {Name='Outskirts',FindFirstChild=function() return nil end} end}}
 local generation=1
 local Match={Capture=function() return generation end}
 local data={}

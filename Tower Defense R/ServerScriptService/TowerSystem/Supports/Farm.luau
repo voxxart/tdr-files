@@ -63,7 +63,9 @@ local function run(newTower, player)
 		local payout = math_round(cashValueObj.Value * getEcoDebuffMultiplier())
 
 		billboard.Cash.Text = "$" ..  Comma(tostring(math.round(payout * workspace.Info.Modifiers.GenerousFarms.FarmModifierBuff.Value)))
-		cash.Value += math.round(payout * workspace.Info.Modifiers.GenerousFarms.FarmModifierBuff.Value)
+		local earned=math.round(payout * workspace.Info.Modifiers.GenerousFarms.FarmModifierBuff.Value)
+		cash.Value += earned
+		require(game.ServerScriptService.Simulation.QuestMetrics).Economy(player,earned)
 
 		local cashSound = attachment:FindFirstChild("CashSound")
 		if cashSound then cashSound:Play() end

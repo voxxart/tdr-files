@@ -9,11 +9,16 @@ end
 Engine.Periods=require(script.Parent.QuestClock).Periods
 local function eligible(data,def)
  for _,tower in def.RequiredTowers or {} do if not table.find(data.OwnedTowers or {},tower) then return false end end
+ if def.RequiredAnyTowers then
+  local found=false
+  for _,tower in def.RequiredAnyTowers do if table.find(data.OwnedTowers or {},tower) then found=true;break end end
+  if not found then return false end
+ end
  return not def.MinLevel or (data.Level or 0)>=def.MinLevel
 end
 local function choose(data,defs,count,id,period,salt)
  local pool={}
- for name,def in defs do if eligible(data,def) then table.insert(pool,name) end end
+ for name,def in defs do if type(def)=='table' and eligible(data,def) then table.insert(pool,name) end end
  table.sort(pool)
  local seed=(math.abs(id)*48271+period*69621+salt)%2147483647
  local selected={}
@@ -33,8 +38,8 @@ function Engine.Ensure(data,id,now,catalogs)
  local changed=false
  for _,kind in {'Daily','Weekly'} do
   local period=if kind=='Daily' then daily else weekly
-  if not ledger[kind] or ledger[kind].Period~=period then
-   ledger[kind]={Period=period,Entries=choose(data,catalogs[kind],if kind=='Daily' then 3 else 1,id,period,if kind=='Daily' then 11 else 97)}
+  if not ledger[kind] or ledger[kind].Period~=period or ledger[kind].Revision~=(catalogs[kind]._Revision or 1) then
+   ledger[kind]={Period=period,Revision=catalogs[kind]._Revision or 1,Entries=choose(data,catalogs[kind],if kind=='Daily' then 3 else 1,id,period,if kind=='Daily' then 11 else 97)}
    changed=true
   end
  end

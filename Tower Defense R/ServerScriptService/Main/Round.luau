@@ -157,6 +157,7 @@ function round.StartGame()
 	end
 	info.Message.Value = ""
 	local generation = Match.Begin()
+	require(game.ServerScriptService.Simulation.QuestMetrics).Begin(generation,function(player) return _G.DataStore and _G.DataStore.GetPlayerData(player) end)
 	EventCurrency.BeginMatch(mode, generation)
 
 
@@ -195,6 +196,7 @@ function round.StartGame()
 
 		if info.GameRunning.Value and wave == waves then
 			EventCurrency.CompleteVictory(generation)
+			require(game.ServerScriptService.Simulation.QuestMetrics).Finish()
 			info.Message.Value = "VICTORY"
 			info.GameRunning.Value = false
 

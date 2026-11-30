@@ -15,6 +15,7 @@ local GetMedalStatus = ReplicatedStorage.Functions:WaitForChild("GetMedalStatus"
 local MatchRewards = require(game.ServerScriptService.Simulation.MatchRewards)
 local ModifierRewards = require(game.ServerScriptService.Simulation.ModifierRewards)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local QuestMetrics=require(game.ServerScriptService.Simulation.QuestMetrics)
 local data = {}
 local disconnectSaves = 0
 local EventWallet = require(game.ServerScriptService.EventCurrencySystem.Wallet)
@@ -456,6 +457,12 @@ local function saveData(player)
 	------------------------------------------------
 	-- APPLY DATA
 	------------------------------------------------
+	local mapObject=workspace.Map:FindFirstChildOfClass("Folder")
+	local mapDifficulty=mapObject and mapObject:FindFirstChild("Difficulty")
+	local reduced=info.Modifiers:FindFirstChild("Reduced Placement")
+	QuestMetrics.Commit(player,playerData,{Win=eligibleWin,Mode=difficulty,Map=mapName,
+	 HardMap=mapDifficulty and mapDifficulty.Value=="Hard",ReducedPlacement=reduced and reduced.Value==true,
+	 AnyModifier=#modifierPolicy.Enabled>0})
 	Exp = MatchRewards.ApplyXP(Exp)
 	playerData.Coins += Coins
 	playerData.Exp += Exp
