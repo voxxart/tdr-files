@@ -1,0 +1,23 @@
+-- Lifetime achievements. IDs preserve CompletedStandardQuests history.
+return {
+ ["LevelOneQuest"]={QuestRequirement="Reach level 10",Difficulty=1,Progress={Stat="Level",Goal=10},Rewards={"Coins"},RewardInputs={250}},
+ ["LevelTwoQuest"]={QuestRequirement="Reach level 25",Difficulty=1,Progress={Stat="Level",Goal=25},Rewards={"Coins","Gems"},RewardInputs={800,100}},
+ ["LevelThreeQuest"]={QuestRequirement="Reach level 50",Difficulty=1,Progress={Stat="Level",Goal=50},Rewards={"Coins","Gems"},RewardInputs={1500,350}},
+ ["LevelFourQuest"]={QuestRequirement="Reach level 75",Difficulty=1,Progress={Stat="Level",Goal=75},Rewards={"Coins","Gems"},RewardInputs={2000,500}},
+ ["LevelFiveQuest"]={QuestRequirement="Reach level 100",Difficulty=2,Progress={Stat="Level",Goal=100},Rewards={"Coins","Gems"},RewardInputs={2625,815}},
+ ["LevelSixQuest"]={QuestRequirement="Reach level 125",Difficulty=2,Progress={Stat="Level",Goal=125},Rewards={"Coins","Gems"},RewardInputs={3650,1475}},
+ ["LevelSevenQuest"]={QuestRequirement="Reach level 150",Difficulty=2,Progress={Stat="Level",Goal=150},Rewards={"Coins","Gems"},RewardInputs={12500,2000}},
+ ["LevelEightQuest"]={QuestRequirement="Reach level 200",Difficulty=2,Progress={Stat="Level",Goal=200},Rewards={"Coins","Gems"},RewardInputs={2000,4250}},
+ ["PlaytimeOneQuest"]={QuestRequirement="Play for 60 minutes",Difficulty=1,Progress={Stat="Playtime",Goal=60},Rewards={"Coins","Gems"},RewardInputs={69,5}},
+ ["PlaytimeTwoQuest"]={QuestRequirement="Play for 1440 minutes",Difficulty=2,Progress={Stat="Playtime",Goal=1440},Rewards={"Coins","Gems"},RewardInputs={400,100}},
+ ["PlaytimeThreeQuest"]={QuestRequirement="Play for 10080 minutes",Difficulty=3,Progress={Stat="Playtime",Goal=10080},Rewards={"Coins","Gems"},RewardInputs={1600,450}},
+ ["PlaytimeFourQuest"]={QuestRequirement="Play for 43200 minutes",Difficulty=3,Progress={Stat="Playtime",Goal=43200},Rewards={"Coins","Gems"},RewardInputs={5000,1400}},
+ ["PlaytimeFiveQuest"]={QuestRequirement="Play for 525600 minutes",Difficulty=3,Progress={Stat="Playtime",Goal=525600},Rewards={"Coins","Gems"},RewardInputs={100000,30000}},
+ ["EasyQuest"]={QuestRequirement="Win 1 Easy matches",Difficulty=1,Progress={Stat="EasyWins",Goal=1},Rewards={"Coins"},RewardInputs={300}},
+ ["NormalQuest"]={QuestRequirement="Win 1 Normal matches",Difficulty=1,Progress={Stat="NormalWins",Goal=1},Rewards={"Coins"},RewardInputs={525}},
+ ["HardQuest"]={QuestRequirement="Win 1 Hard matches",Difficulty=1,Progress={Stat="HardWins",Goal=1},Rewards={"Coins","Gems"},RewardInputs={875,180}},
+ ["DamageOneQuest"]={QuestRequirement="Defeat 1000 enemies",Difficulty=2,Progress={Stat="Kills",Goal=1000},Rewards={"Coins"},RewardInputs={275}},
+ ["DamageTwoQuest"]={QuestRequirement="Defeat 10000 enemies",Difficulty=3,Progress={Stat="Kills",Goal=10000},Rewards={"Coins"},RewardInputs={750}},
+ ["DamageThreeQuest"]={QuestRequirement="Defeat 100000 enemies",Difficulty=3,Progress={Stat="Kills",Goal=100000},Rewards={"Coins","Gems"},RewardInputs={2000,500}},
+ ["DamageFourQuest"]={QuestRequirement="Defeat 1000000 enemies",Difficulty=3,Progress={Stat="Kills",Goal=1000000},Rewards={"Coins","Gems"},RewardInputs={5000,950}},
+}

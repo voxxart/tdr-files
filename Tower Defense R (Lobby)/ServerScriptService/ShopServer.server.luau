@@ -7,6 +7,9 @@ local MAX_SELECTED_TOWERS = 6
 local CURRENT_UPDATE = "V.12.02.26"
 local showUpdateLog = ReplicatedStorage:WaitForChild("ShowUpdateLog")
 
+local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
+local QuestEngine=require(QuestModules.QuestEngine)
+local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local towers = require(ReplicatedStorage:WaitForChild("TowerShop"))
 local SkinModule = require(ReplicatedStorage:WaitForChild("SkinShop"))
@@ -305,6 +308,7 @@ local function LoadData(player)
 		playerData.EquippedFlairs = "Default"
 	end
 
+	QuestEngine.Ensure(playerData,player.UserId,os.time(),QuestCatalogs)
 	data[player.UserId] = playerData
 
 	-- Normalize BP rewards and apply flairs
@@ -366,7 +370,7 @@ end
 -- Robust SaveData
 local function SaveData(player)
 	local playerData = data[player.UserId]
-	if not playerData then return end
+	if not playerData then return false end
 
 	for attempt = 1, 3 do
 		local success, err = pcall(function()
@@ -388,13 +392,14 @@ local function SaveData(player)
 		end)
 		if success then
 			print("Data saved for "..player.Name)
-			return
+			return true
 		else
 			warn("Failed to save data for "..player.Name..": "..tostring(err))
 			task.wait(1)
 		end
 	end
 	warn("Could not save data for "..player.Name.." after multiple attempts")
+	return false
 end
 
 -- Player leaving
@@ -1015,30 +1020,7 @@ ReplicatedStorage.PurchaseQuest.OnServerInvoke = function(player, itemName)
 	return purchased == true
 end
 
-ReplicatedStorage.AwardStandardQuest.OnServerInvoke = function(player, quest, rewards)
-	local playerData = data[player.UserId]
-	if not playerData then return end
-	if table.find(playerData.CompletedStandardQuests, quest) then
-		return true
-	end
-
-	-- rewards is a table of { {currencyName, amount}, ... }
-	for _, reward in ipairs(rewards) do
-		local currencyName = reward[1]
-		local amount = reward[2]
-		if currencyName == "Gems" then
-			playerData.Gems += amount
-		elseif currencyName == "Coins" then
-			playerData.Coins += amount
-		end
-	end
-
-	table.insert(playerData.CompletedStandardQuests, quest)
-	ReplicatedStorage.Messages:FireClient(player, "Admin", "Quest Completed!")
-	SaveData(player)
-	return true
-end
-
+-- Standard achievements are now validated by QuestSystem.Service.
 
 ReplicatedStorage.GetPlayerProfile.OnServerInvoke = function(player, targetPlayer)
 	if not targetPlayer or not targetPlayer:IsA("Player") then
@@ -1239,3 +1221,5 @@ _G.ShopServer = {
 }
 
 
+
+require(script.Parent.QuestSystem.Service).Start(function(player) return data[player.UserId] end,SaveData)

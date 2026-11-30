@@ -3,6 +3,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
+local QuestEngine=require(QuestModules.QuestEngine)
+local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local events = ReplicatedStorage:WaitForChild("Events")
 
@@ -114,7 +117,8 @@ local function LoadData(player)
 
 		playerData.Losses = playerData.Losses or 0
 		playerData.ModifierWins = playerData.ModifierWins or {}
-		data[player.UserId] = playerData
+		QuestEngine.Ensure(playerData,player.UserId,os.time(),QuestCatalogs)
+	data[player.UserId] = playerData
 		EventWallet.Publish(player)
 		TimescalePurchase.Publish(player)
 	else
@@ -156,6 +160,7 @@ local function saveData(player)
 	------------------------------------------------
 	-- HARD LOCK (prevents double reward bug)
 	------------------------------------------------
+	QuestEngine.Ensure(playerData,player.UserId,os.time(),QuestCatalogs)
 	local generation = Match.Capture()
 	if rewardLock[player.UserId] == generation then return end
 	rewardLock[player.UserId] = generation

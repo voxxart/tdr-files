@@ -9,6 +9,9 @@ code=r'''
 local ModifierRewards=(function()
 '''+policy+r'''
 end)()
+local QuestEngine={Ensure=function() end}
+local QuestCatalogs={}
+local os={time=function() return 0 end}
 local enabled={}
 local mods={GetChildren=function() return enabled end}
 local info={Wave={Value=5},Gamemode={Value='Easy'},Message={Value='GAME OVER'},DifficultyMultiplier={Value=1}}

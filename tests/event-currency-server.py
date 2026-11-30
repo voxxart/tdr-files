@@ -29,7 +29,7 @@ local function add(parent,class,name) local n=node(class,name); n.Parent=parent;
 local vec
 vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z,Lerp=function(self,b,a) return vec(self.X+(b.X-self.X)*a,self.Y+(b.Y-self.Y)*a,self.Z+(b.Z-self.Z)*a) end,
  Dot=function(self,b) return self.X*b.X+self.Y*b.Y+self.Z*b.Z end},{__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end,__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end}) end
-local rep=node('Folder'); local gm=add(rep,'Folder','GameModules'); gm.EventCurrencyConfig='config'; gm.EventCurrencyAssets='assets'
+local rep=node('Folder'); local gm=add(rep,'Folder','GameModules'); gm.EventCurrencyConfig='config'; gm.EventCurrencyAssets='assets';gm.QuestEngine='quests';gm.DailyQuests='daily';gm.WeeklyQuests='weekly';gm.AchievementData='achievements'
 local events=add(rep,'Folder','Events'); add(events,'RemoteEvent','ExitGame')
 local functions=add(rep,'Folder','Functions'); add(functions,'RemoteFunction','GetMedalStatus'); add(functions,'RemoteFunction','GetData')
 events.ExitGame.OnServerEvent=signal()
@@ -54,7 +54,7 @@ local config={QuotasEnabled=false,Enabled=true,CurrencyKey='EventCurrency',DropC
 local profiles={[1]={Coins=100,EventCurrency=10},[2]={Coins=200}}
 local writes=0; local stored={}
 local db={GetAsync=function(_,id) return profiles[id] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
-local loaded={config=config,match=match,rewards={ApplyXP=function(amount) return amount end}}
+local loaded={quests={Ensure=function() end},daily={},weekly={},achievements={},config=config,match=match,rewards={ApplyXP=function(amount) return amount end}}
 local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers'},EventCurrencySystem={Wallet='wallet'}}}
 function game:GetService(key)
  if key=='ReplicatedStorage' then return rep elseif key=='Players' then return players elseif key=='RunService' then return {Heartbeat=beat,IsStudio=function() return true end}
