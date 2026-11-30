@@ -67,7 +67,13 @@ local function invoke(action,kind,id,period)
  if not alive then return end
  if ok and type(result)=='table' then
   if result.State then state=result.State;render() end
-  if action=='Claim' and result.Error then notification(result.Error) end
+  if action=='Claim' then
+   if result.Success==true then
+    local sounds=gui:FindFirstChild('Sounds')
+    local confetti=sounds and sounds:FindFirstChild('Confetti')
+    if confetti and confetti:IsA('Sound') then confetti:Play() end
+   elseif result.Error then notification(result.Error) end
+  end
  elseif action=='Claim' then notification('Unable to claim. Please try again.') end
 end
 local function container(kind)
