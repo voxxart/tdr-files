@@ -460,9 +460,15 @@ local function saveData(player)
 	local mapObject=workspace.Map:FindFirstChildOfClass("Folder")
 	local mapDifficulty=mapObject and mapObject:FindFirstChild("Difficulty")
 	local reduced=info.Modifiers:FindFirstChild("Reduced Placement")
+ local function activeModifier(name) local flag=info.Modifiers:FindFirstChild(name);return flag and flag.Value==true end
+ local base=mapObject and mapObject:FindFirstChild('Base')
+ local baseStats=base and base:FindFirstChild('EnemyStats')
+ local baseHealth=baseStats and baseStats:FindFirstChild('Health')
 	QuestMetrics.Commit(player,playerData,{Win=eligibleWin,Mode=difficulty,Map=mapName,
 	 HardMap=mapDifficulty and mapDifficulty.Value=="Hard",ReducedPlacement=reduced and reduced.Value==true,
-	 AnyModifier=#modifierPolicy.Enabled>0})
+	 AnyModifier=#modifierPolicy.Enabled>0,MapDifficulty=mapDifficulty and mapDifficulty.Value,
+ LastLife=activeModifier('Last Life'),DeathWish=activeModifier('Death Wish'),BuffedEnemies=activeModifier('Buffed Enemies'),
+ BaseHealth=baseHealth and baseHealth.Value})
 	Exp = MatchRewards.ApplyXP(Exp)
 	playerData.Coins += Coins
 	playerData.Exp += Exp

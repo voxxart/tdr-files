@@ -32,6 +32,8 @@ local math_round = math.round
 local math_sqrt  = math.sqrt
 
 local mine = {}
+local questHit
+function mine.BindQuestHit(callback) questHit=callback end
 local ActiveMines = {}
 RunService.Heartbeat:Connect(function(dt)
 	for model, entry in pairs(ActiveMines) do
@@ -238,6 +240,7 @@ function mine.Spawn(name, position, ownerTower, ownerConfig, currentMinesValue, 
 						-- mine still deals damage/cash — it just isn't tallied.
 						if ownerTotalDamage then
 							ownerTotalDamage.Value += dealt
+						if questHit then questHit(ownerConfig,mob,dealt) end
 						end
 
 						local killed = hp.Value <= 0 and mob:IsDescendantOf(Workspace)

@@ -355,6 +355,7 @@ local function run(newTower, player)
 			if not config:FindFirstChild("Stunned")
 				and not isCorruptedTower(newTower)
 				and (healingBase or not isCorruptedTower(target)) then
+				local before=healthValue.Value
 				healthValue.Value =
 					math_min(
 						healthValue.Value
@@ -362,6 +363,7 @@ local function run(newTower, player)
 
 						maxHealth.Value
 					)
+				if tower.QuestAdd then tower.QuestAdd(config,"Healing",math.max(0,healthValue.Value-before)) end
 			end
 
 			task_wait(

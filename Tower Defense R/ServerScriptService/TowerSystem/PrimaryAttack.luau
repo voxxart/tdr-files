@@ -3,6 +3,7 @@ local DirectDamage = require(script.Parent.DirectDamage)
 local Primary = {}
 function Primary.new(context)
 local tower, Towers = context.Tower, context.Towers
+if DirectDamage.BindQuestHit then DirectDamage.BindQuestHit(tower.QuestHit) end
 local isCorruptedTower, corruptionPrimaryAttack = context.IsCorrupted, context.CorruptionAttack
 local Info, MobsFolder = context.Info, context.MobsFolder
 local ReplicateEffectsEvent, animateTowerEvent = context.Effects, context.Animate

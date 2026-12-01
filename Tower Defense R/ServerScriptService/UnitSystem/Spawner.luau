@@ -53,6 +53,8 @@ function Spawner.Spawn(name, quantity, cooldown, healthMultiplier, speedMultipli
 			-- credit. ObjectValues do not create event connections, and this object
 			-- is destroyed automatically with the unit, so there is no cleanup leak.
 			local ownerConfig = ownerTower:FindFirstChild("Config")
+			local questOwner=ownerConfig and ownerConfig:FindFirstChild("Owner")
+			if questOwner then newunit:SetAttribute("QuestOwner",questOwner.Value) end
 			local totalDamage =
 				ownerConfig
 				and ownerConfig:FindFirstChild("TotalDamage")

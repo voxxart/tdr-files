@@ -436,9 +436,10 @@ function Module.Tick(newTower, data, now)
 							dmg
 					end
 
+					if tower.QuestHit then tower.QuestHit(config,target,dealt) end
 					if config:FindFirstChild("TotalDamage") then
 						config.TotalDamage.Value +=
-							dmg
+							dealt
 					end
 
 					if not (

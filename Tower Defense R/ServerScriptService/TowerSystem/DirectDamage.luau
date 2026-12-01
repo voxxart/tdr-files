@@ -1,6 +1,8 @@
 local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
 local Profiles = require(game.ReplicatedStorage.GameModules.CombatProfiles)
 local Damage = {}
+local questHit
+function Damage.BindQuestHit(callback) questHit=callback end
 function Damage.Apply(target, config, amount)
 	local stats = target:FindFirstChild('EnemyStats')
 	local health = stats and stats:FindFirstChild('Health')
@@ -21,10 +23,12 @@ function Damage.Apply(target, config, amount)
 	if shield and shield.Health.Value > 0 then
 		local actual = math.min(amount, shield.Health.Value)
 		shield.Health.Value = math.max(0, shield.Health.Value - amount)
+		if questHit then questHit(config,target,actual,kind) end
 		return false, actual
 	end
 	local actual = math.min(amount, health.Value)
 	health.Value = math.max(0, health.Value - amount)
+	if questHit then questHit(config,target,actual,kind) end
 	return true, actual
 end
 return Damage

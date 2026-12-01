@@ -77,19 +77,28 @@ return function(newTower, player, config, secondary)
 		elseif fr and config:FindFirstChild("WarMachine") then events.WarMachine.FireRockets:FireAllClients(newTower, target) end
 		if splash then tower.SecondarySplash(target, newTower)
 		else
-			local s = target:FindFirstChild("EnemyStats"); if s then s.Health.Value -= dmg end
+			local s = target:FindFirstChild("EnemyStats"); if s then
+   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
+   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
+  end
 		end
 	elseif attackType == "Laser" then
 		if head and target:FindFirstChild("Hitbox") then
 			Presentation:FireAllClients('Laser', head.Position, target.Hitbox.Position, 0.08)
 		end
-		local s = target:FindFirstChild("EnemyStats"); if s then s.Health.Value -= dmg end
+		local s = target:FindFirstChild("EnemyStats"); if s then
+   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
+   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
+  end
 	elseif attackType == "AOE" then
 		local center = newTower.PrimaryPart and newTower.PrimaryPart.Position
 		if center then
 			for mob in pairs(MobSet) do
 				local h = mob:FindFirstChild("Hitbox"); local s = mob:FindFirstChild("EnemyStats")
-				if h and s and (h.Position-center).Magnitude <= range then s.Health.Value -= dmg end
+				if h and s and (h.Position-center).Magnitude <= range then
+     local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value-=dmg
+     if tower.QuestHit then tower.QuestHit(config,mob,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
+    end
 			end
 		end
 		if head and ParticleFolder:FindFirstChild("Explosion") then
@@ -98,7 +107,10 @@ return function(newTower, player, config, secondary)
 			Debris:AddItem(fx, 2)
 		end
 	else
-		local s = target:FindFirstChild("EnemyStats"); if s then s.Health.Value -= dmg end
+		local s = target:FindFirstChild("EnemyStats"); if s then
+   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
+   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
+  end
 	end
 
 	if config:FindFirstChild("Flying") then tower.HeliFaceTarget(newTower, target)

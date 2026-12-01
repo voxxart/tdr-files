@@ -32,6 +32,7 @@ local TowerDeath = require(game.ServerScriptService.Main:WaitForChild("TowerDeat
 
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local EnemyService = {}
+local QuestMetrics=require(game.ServerScriptService.Simulation.QuestMetrics)
 
 local Settings = EnemyData.Settings
 local FLAGS = EnemyData.Flags
@@ -359,6 +360,7 @@ function EnemyService.Damage(runtimeOrModel, amount, damageType)
 	end
 
 	local dealt = EnemyDamage.Damage(runtime, amount)
+	if damageType=="Burn" and runtime.QuestBurnOwner then QuestMetrics.Hit(runtime.QuestBurnOwner,runtime.Model,dealt,"Burn");QuestMetrics.Add(runtime.QuestBurnOwner,"Damage",dealt) end
 
 	if runtime.Health <= 0 then
 		EnemyService.OnDeath(runtime)
@@ -418,6 +420,7 @@ function EnemyService.OnDeath(runtime)
 	-- Gameplay model dies NOW. Clients recreate an optional lightweight
 	-- death presentation from ReplicatedStorage, so dead enemies cannot
 	-- keep walking or remain targetable.
+	for _,player in Players:GetPlayers() do QuestMetrics.Add(player,'EnemyKills',1) end
 	EnemyService.Destroy(runtime, "Killed")
 end
 

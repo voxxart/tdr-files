@@ -29,8 +29,9 @@ local tower=node({Config=cfg})
 local sounds=0
 local stats=node({Health={Value=100},Lead={Value=true},LeadSound={Play=function() sounds+=1 end}})
 local enemy=node({EnemyStats=stats})
+local questCredit=0
 local animations=0
-local attack=Primary.new({Tower={Ammo=function() return true end,FaceTarget=function() end},Towers={},
+local attack=Primary.new({Tower={QuestHit=function(_,target,amount) assert(target==enemy);questCredit+=amount end,Ammo=function() return true end,FaceTarget=function() end},Towers={},
  IsCorrupted=function() return false end,Info=node(),MobsFolder={},Effects={},
  Animate={FireAllClients=function() animations+=1 end},GetPlayers=function() return {} end})
 attack(tower,nil,cfg,enemy)
@@ -50,6 +51,7 @@ stats.Defense=node({DefenseValue={Value=1}});attack(tower,nil,cfg,enemy)
 assert(stats.Health.Value==95 and cfg.TotalDamage.Value==24,'defense reduction not reflected')
 stats.Defense.DefenseValue.Value=10000;attack(tower,nil,cfg,enemy)
 assert(stats.Health.Value==95 and cfg.TotalDamage.Value==24,'zero-damage hit credited')
+assert(questCredit==24,'quest damage must match actual capped damage, excluding blocked hits')
 print('Tower damage credit: blocked lead/false detection, animations, invincibility, overkill, shields and reduced/zero damage passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

@@ -129,6 +129,11 @@ local function effectiveBuffMultiplier(raw)
 end
 
 local tower  = {}
+tower.QuestHit=QuestMetrics.Hit
+if MineMod.BindQuestHit then MineMod.BindQuestHit(QuestMetrics.Hit) end
+tower.QuestAdd=QuestMetrics.Add
+require(game.ServerScriptService.UnitSystem.Damage).BindQuestHit(QuestMetrics.Hit)
+require(game.ServerScriptService.UnitSystem.Damage).BindQuestUnit(QuestMetrics.UnitHit)
 local Towers = {}   -- [model] = data table
 
 function Comma(Amount)
@@ -2517,6 +2522,7 @@ function tower.Spawn(
 
 	cash.Value -= price
 	QuestMetrics.Spend(player,price)
+	QuestMetrics.Add(player,"Placements",1)
 	newTower:SetAttribute("TowerLevel", 0)
 	newTower:SetAttribute("TotalSpent", rawPrice)
 
@@ -3227,7 +3233,12 @@ function tower.Fire(newTower, target, duration, damage)
 	local bt = effects:FindFirstChild("BurnTime")
 	local fd = effects:FindFirstChild("FireDamage")
 	if not (bt and fd) then return end
-	if duration >= bt.Value then bt.Value = duration; fd.Value = damage end
+	if duration >= bt.Value then
+  bt.Value = duration; fd.Value = damage
+  local owner=newTower.Config:FindFirstChild('Owner')
+  if owner then effects:SetAttribute('QuestBurnOwner',owner.Value) end
+  if QuestMetrics and damage>0 and duration>0 and not target.EnemyStats:FindFirstChild('Invincible') and target.EnemyStats.Health.Value>0 and newTower.Config:FindFirstChild('Flamethrower') then QuestMetrics.Unique(newTower.Config,target,'Ignites') end
+ end
 end
 
 function tower.Bleed(newTower, target, duration, damage, stacks, timePerStack)
@@ -3319,10 +3330,12 @@ function tower.Splash(centerPos, towerModel, mobSnapshot)
 
 		local shield = stats:FindFirstChild("ShieldHealth")
 		if shield and shield.Health.Value > 0 then
+			if QuestMetrics then QuestMetrics.Hit(towerModel.Config,mob,math_min(dealt,shield.Health.Value)) end
 			shield.Health.Value -= dealt
 		else
 			stats.Health.Value -= dealt
-			if tdv then tdv.Value += dealt end
+			if QuestMetrics then QuestMetrics.Hit(towerModel.Config,mob,dealt) end
+		if tdv then tdv.Value += dealt end
 			if not stats:FindFirstChild("NoCash") then
 				for _, plr in ipairs(CachedPlayers) do
 					local c = plr:FindFirstChild("Cash")
@@ -3413,12 +3426,14 @@ function tower.Flamethrower(newTower, mobSnapshot)
 		local dealt  = math_min(adj, old)
 
 		local shield = stats:FindFirstChild("ShieldHealth")
+		local questActual=if shield and shield.Health.Value>0 then math_min(dealt,shield.Health.Value) else dealt
 		if shield and shield.Health.Value > 0 then
 			shield.Health.Value -= dealt
 		else
 			stats.Health.Value -= dealt
 		end
-		if tdv then tdv.Value += dealt end
+		if QuestMetrics then QuestMetrics.Hit(newTower.Config,mob,questActual,"Fire") end
+		if tdv then tdv.Value += questActual end
 
 		local noShield = not (shield and shield.Health.Value > 0)
 		if noShield and not stats:FindFirstChild("NoCash") then
@@ -3450,11 +3465,13 @@ function tower.AOE(targeted, obj, maxHits)
 		if hidden and hidden.Value and not detects("HiddenDetection") then continue end
 		if (hit.Position - obj.HumanoidRootPart.Position).Magnitude <= config.Range.Value then
 			local shield = stats:FindFirstChild("ShieldHealth")
+			local before=if shield and shield.Health.Value>0 then shield.Health.Value else health.Value
 			if shield and shield.Health.Value > 0 then
 				shield.Health.Value = math_max(0, shield.Health.Value - config.Damage.Value)
 			else
 				health.Value = math_max(0, health.Value - config.Damage.Value)
 			end
+			if QuestMetrics then QuestMetrics.Hit(config,mob,math_min(config.Damage.Value,before));QuestMetrics.Add(config,"Damage",math_min(config.Damage.Value,before)) end
 			count += 1
 		end
 	end
@@ -3779,9 +3796,11 @@ function tower.Shocker(targeted, towerModel, player)
 		if old <= 0 then return end
 		local dealt = math_min(dmg, old)
 		local shield = stats:FindFirstChild("ShieldHealth")
+		local questActual=if shield and shield.Health.Value>0 then math_min(dealt,shield.Health.Value) else dealt
 		if shield and shield.Health.Value > 0 then shield.Health.Value -= dealt
 		else stats.Health.Value -= dealt end
-		if tdv then tdv.Value += dealt end
+		if QuestMetrics then QuestMetrics.Hit(towerModel.Config,mob,questActual) end
+		if tdv then tdv.Value += questActual end
 
 		local effects = mob:FindFirstChild("Effects")
 		if effects then
@@ -3804,6 +3823,7 @@ function tower.Shocker(targeted, towerModel, player)
 				-- already stunned; once the mob effect system clears IsStunned,
 				-- this can be applied again normally.
 				bt.Value = StunTime.Value
+				if QuestMetrics then QuestMetrics.Unique(config,mob,"Stuns") end
 
 				local animator = mob:FindFirstChildOfClass("Animator")
 					or (mob:FindFirstChild("AnimationController")
@@ -3922,9 +3942,11 @@ function tower.SecondarySplash(targeted, obj)
 		local inv = targeted.EnemyStats:FindFirstChild("Invincible")
 		if not inv then
 			local sh = targeted.EnemyStats:FindFirstChild("ShieldHealth")
+			local questActual=math_min(damage,math_max(0,if sh and sh.Health.Value>0 then sh.Health.Value else targeted.EnemyStats.Health.Value))
 			if sh and sh.Health.Value > 0 then sh.Health.Value -= damage
 			else targeted.EnemyStats.Health.Value -= damage end
-			if tdv then tdv.Value += damage end
+			if QuestMetrics then QuestMetrics.Hit(obj.Config,targeted,questActual) end
+			if tdv then tdv.Value += questActual end
 		end
 	end
 
@@ -3943,9 +3965,11 @@ function tower.SecondarySplash(targeted, obj)
 		local expDef = stats:FindFirstChild("ExplosionDefense")
 		local fd     = expDef and math_round(damage / (1 + stats.ExplosionDefense.DefenseValue.Value)) or damage
 		local sh2    = stats:FindFirstChild("ShieldHealth")
+		local questActual=math_min(fd,math_max(0,if sh2 and sh2.Health.Value>0 then sh2.Health.Value else stats.Health.Value))
 		if sh2 and sh2.Health.Value > 0 then sh2.Health.Value -= fd
 		else stats.Health.Value -= fd end
-		if tdv then tdv.Value += damage end
+		if QuestMetrics then QuestMetrics.Hit(obj.Config,mob,questActual) end
+		if tdv then tdv.Value += questActual end
 	end
 end
 
@@ -4515,6 +4539,7 @@ function tower.ScramblerUnits(unit, player)
 
 					local dealt, dealtToHealth =
 						dealScramblerDamage(stats, damage.Value)
+					if QuestMetrics then QuestMetrics.UnitHit(parentConfig,enemy,dealt,true) end
 
 					if totalDamageValue and totalDamageValue.Parent and dealt > 0 then
 						totalDamageValue.Value += dealt
@@ -4988,7 +5013,9 @@ function tower.Shotgunner(config, player, newTower)
 			if dist > Range then continue end
 			local dot = pelletDir:Dot(toMob.Unit)
 			if math.acos(math_clamp(dot,-1,1)) <= halfSpread then
-				stats.Health.Value -= Damage; shotTotal += Damage
+				local questActual=math_min(Damage,math_max(0,stats.Health.Value))
+				stats.Health.Value -= Damage; shotTotal += questActual
+				if QuestMetrics then QuestMetrics.Hit(config,mob,questActual) end
 				local sh = stats:FindFirstChild("ShieldHealth")
 				if not (sh and sh.Health.Value > 0) then
 					if player and player:FindFirstChild("Cash") and not stats:FindFirstChild("NoCash") then
@@ -5071,6 +5098,7 @@ CommanderBuff.OnServerEvent:Connect(function(player, towerModel)
 		config.Buffs.FirerateBuffPercentage.Value = 32.5
 		config.CanBuff.Value   = "No"
 		config.ABILITYACTIVE.Value = true
+		QuestMetrics.Add(player,"Abilities",1)
 		task_wait(config.BuffLegnth.Value)
 		if head and head:FindFirstChild("Scream") and head.Scream:FindFirstChild("Scream") then
 			head.Scream.Scream.Enabled = false
@@ -5121,6 +5149,7 @@ events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 		config.DamageBuffs.DamageBuff.Value = 1.2
 		config.CanBuff.Value   = "No"
 		config.ABILITYACTIVE.Value = true
+		QuestMetrics.Add(player,"Abilities",1)
 		task_wait(config.BuffLegnth.Value)
 		if hrp and hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = false end
 		config.ABILITYACTIVE.Value = false
@@ -5184,6 +5213,7 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 
 	canBuff.Value = "No"
 	abilityActive.Value = true
+	QuestMetrics.Add(player,"Abilities",1)
 	
 	towerModel.HumanoidRootPart.Radio:Play()
 
@@ -5519,10 +5549,13 @@ local function performReaperSummon(player, towerModel, buttonName, summonAll)
 			end
 		end
 		tower.Error(player, "Failed to summon " .. spec.Unit .. ".")
-	elseif summonAll then
+	else
+		QuestMetrics.Add(player,"Abilities",1)
+		if summonAll then
 		-- Only successful MAX summons enter the 2-game-second casting state.
 		-- A single summon never interrupts normal attacks or animations.
 		startReaperCast(towerModel)
+		end
 	end
 	ReaperSpawnLocks[towerModel] = nil
 end
@@ -5674,6 +5707,7 @@ local function placeBounty(player, towerModel, mousePosition)
 	config.Damage.Value  = math_round(config.Damage.Value + config.Buffs.DamageIncrease.Value)
 	config.CanBuff.Value   = "No"
 	config.ABILITYACTIVE.Value = true
+		QuestMetrics.Add(player,"Abilities",1)
 	local generation = Match.Capture()
 	local duration = math.max(0, config.BuffLegnth.Value)
 	local cooldown = math.max(duration, config.BuffCooldown.Value * getAbilityCooldownMultiplier())
@@ -5704,7 +5738,7 @@ events.Missiles.SRBM.OnServerEvent:Connect(function(player, towerModel)
 	if not canUseTowerAbility(player, towerModel) then return end
 	local config = towerModel and towerModel:FindFirstChild("Config")
 	local hrp    = towerModel and towerModel:FindFirstChild("HumanoidRootPart")
-	if not config then return end
+	if not config or not config:FindFirstChild("CanBuff") or config.CanBuff.Value~="Yes" then return end
 
 	config.Settings.Status.Building.Value  = true
 	config.Settings.Status.Cooldown.Value  = false
@@ -5723,6 +5757,7 @@ events.Missiles.SRBM.OnServerEvent:Connect(function(player, towerModel)
 	local Sound     = hrp and hrp:FindFirstChild("Build")
 	local BuildTime = config.Settings.Missiles.SRBM.BuildTime.Value
 	config.CanBuff.Value = "No"; config.ABILITYACTIVE.Value = true
+		QuestMetrics.Add(player,"Abilities",1)
 
 	if Sound then
 		task_spawn(function()
@@ -5788,6 +5823,7 @@ if heliFolder then
 			local config = towerModel and towerModel:FindFirstChild("Config")
 			if not config then return end
 			config.CanBuff.Value = "No"; config.ABILITYACTIVE.Value = true
+		QuestMetrics.Add(player,"Abilities",1)
 			config.FlyingMode.Value = mode
 			task_wait(config.BuffLegnth.Value / getGameSpeed())
 			local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) / getGameSpeed() * getAbilityCooldownMultiplier()

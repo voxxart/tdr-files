@@ -12,7 +12,8 @@ end
 function Bridge.Poll(runtime,now)
  local burn,bleed,stun=runtime.LegacyBurn,runtime.LegacyBleed,runtime.LegacyStun
  if burn and burn.Parent and burn.Value>0 and runtime.LegacyBurnDamage then
-  Effects.ApplyBurn(runtime,burn.Value,runtime.LegacyBurnDamage.Value,now); burn.Value=0
+  if runtime.LegacyBurnDamage.Value>=runtime.BurnDamage then runtime.QuestBurnOwner=burn.Parent:GetAttribute("QuestBurnOwner") end
+  Effects.ApplyBurn(runtime,burn.Value,runtime.LegacyBurnDamage.Value,now);burn.Value=0
  end
  if bleed and bleed.Parent and bleed.Value>0 and runtime.LegacyBleedDamage and runtime.LegacyBleedMultiplier then
   Effects.ApplyBleed(runtime,bleed.Value,runtime.LegacyBleedDamage.Value,runtime.LegacyBleedMultiplier.Value,now); bleed.Value=0

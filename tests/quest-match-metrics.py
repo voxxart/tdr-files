@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 s=(root/'Tower Defense R/ServerScriptService/Simulation/QuestMetrics.luau').read_text()
-s=s.replace('local Groups=require(Rep.GameModules.QuestTowerGroups)',"local Groups={Starter={'Trooper'},Intermediate={'Operator'},Splash={'Demolitionist','Mortar'}}")
+s=s.replace('local Groups=require(Rep.GameModules.QuestTowerGroups)',"local Groups={Starter={'Trooper'},Intermediate={'Operator'},Splash={'Demolitionist','Mortar'},Eco={'Mob Farm'},Support={'Commander','Medic','Mob Farm'}}")
 code=r'''
 local function signal()
  local s={Listeners={}}
@@ -22,6 +22,7 @@ local Metrics=(function()
 end)()
 local function tower(name,player,initialDamage)
  local damage={Value=initialDamage or 0,Changed=signal()}
+ function damage:GetAttribute(key) return self[key] end
  function damage:GetPropertyChangedSignal() return self.Changed end
  local config={FindFirstChild=function(_,key) return if key=='TotalDamage' then damage elseif key=='Owner' then {Value=player.Name} else nil end}
  local model={Name=name,IsA=function() return true end,GetAttribute=function() return nil end,FindFirstChild=function(_,key) return if key=='Config' then config else nil end}
@@ -56,6 +57,27 @@ assert(not bad.QuestStats.SplashHard and bad.QuestStats.Spent==0,'mixed loadout 
 Metrics.Begin(3,function() return {SelectedTowers={'Mortar'}} end)
 local valid={};Metrics.Commit(p1,valid,{Win=true,Mode='Hard',Map='Outskirts'})
 assert(valid.QuestStats.SplashHard==1)
+Metrics.Begin(4,function() return {SelectedTowers={'Trooper'}} end)
+tower('Trooper',p1)
+Metrics.Add(p1,'Placements',150);Metrics.Add(p1,'Abilities',45);Metrics.Add(p1,'Healing',25000)
+local enemy={FindFirstChild=function(_,name) return if name=='IsBoss' then {} else nil end}
+Metrics.Unique(p1,enemy,'Stuns');Metrics.Unique(p1,enemy,'Stuns')
+Metrics.Unique(p1,enemy,'Ignites');Metrics.Unique(p1,enemy,'Ignites')
+Metrics.Hit(p1,enemy,123,'Burn');Metrics.UnitHit('First',enemy,100,false)
+local extended={}
+Metrics.Commit(p1,extended,{Win=true,Mode='Normal',Map='Coast Line',MapDifficulty='Nightmare',BaseHealth=1})
+assert(extended.QuestStats.Placements==150 and extended.QuestStats.Abilities==45 and extended.QuestStats.Healing==25000)
+assert(extended.QuestStats.Stuns==1 and extended.QuestStats.Ignites==1)
+assert(extended.QuestStats.BossDamage==223 and extended.QuestStats.BossFireDamage==123)
+assert(extended.QuestStats.UnitDamage==100 and extended.QuestStats.Damage==100)
+assert(extended.QuestStats.NormalOneHP==1 and extended.QuestStats.NightmareMap==1)
+local accumulated={}
+for match=5,7 do
+ Metrics.Begin(match,function() return {SelectedTowers={'Operator'}} end)
+ tower('Operator',p1)
+ Metrics.Commit(p1,accumulated,{Win=true,Mode='Hard',Map='Baseplate',LastLife=true})
+end
+assert(accumulated.QuestStats.IntermediateHard==3 and accumulated.QuestStats.BaseplateHard==3 and accumulated.QuestStats.BaseplateLastLife==3)
 print('Quest match metrics: spend/income thresholds, actual damage, inherited totals, sold cleanup, category/loadout wins, map separation, co-op snapshot and match reset passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

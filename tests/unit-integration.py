@@ -223,6 +223,15 @@ dualShot(false,nil,100)
 dualShot(true,nil,70)
 -- Unit origin bookkeeping always accompanies credited tower damage.
 assert(credit:GetAttribute('UnitDamage')==credit.Value)
+local orphanUnit=node({})
+orphanUnit:SetAttribute('QuestOwner','Player1')
+local orphanCredit=0
+modules.damage.BindQuestUnit(function(owner,target,amount,linked)
+ assert(owner=='Player1' and not linked)
+ orphanCredit+=amount
+end)
+modules.damage.Credit(orphanUnit,12,node({}))
+assert(orphanCredit==12,'units whose source tower is sold must retain quest ownership')
 print('Unit integration checks passed: shared movement, pause/speed, snapshot, match cleanup, path end, damage, shields, ram, ownership')
 '''
 with tempfile.TemporaryDirectory() as directory:

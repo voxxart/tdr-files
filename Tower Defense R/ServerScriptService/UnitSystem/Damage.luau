@@ -2,12 +2,15 @@ local Players = game:GetService('Players')
 local math_max, math_round = math.max, math.round
 local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
 local Damage = {}
+local questHit,questUnit
+function Damage.BindQuestUnit(callback) questUnit=callback end
+function Damage.BindQuestHit(callback) questHit=callback end
 local function creditCounter(counter, amount)
 	-- Record origin before changing TotalDamage, so soul listeners see it atomically.
 	counter:SetAttribute('UnitDamage', (counter:GetAttribute('UnitDamage') or 0) + amount)
 	counter.Value += amount
 end
-function Damage.Credit(newunit, damage)
+function Damage.Credit(newunit, damage, target, kind)
 	if not newunit or damage <= 0 then
 		return
 	end
@@ -19,11 +22,14 @@ function Damage.Credit(newunit, damage)
 	-- from causing the unit to credit the wrong object.
 	local damageLink = newunit:FindFirstChild("OwnerDamageValue")
 	local linkedDamage = damageLink and damageLink.Value
+ local questOwner=newunit.GetAttribute and newunit:GetAttribute('QuestOwner')
+ if questUnit and questOwner then questUnit(questOwner,target,damage,linkedDamage and linkedDamage.Parent~=nil,kind) end
 
 	if linkedDamage
 		and linkedDamage.Parent
 		and linkedDamage:IsA("ValueBase")
 	then
+		if questHit and target and not questOwner then questHit(linkedDamage.Parent,target,damage,kind) end
 		creditCounter(linkedDamage, damage)
 		return
 	end
@@ -46,6 +52,7 @@ function Damage.Credit(newunit, damage)
 		return
 	end
 
+	if questHit and target and not questOwner then questHit(config,target,damage,kind) end
 	creditCounter(totalDamage, damage)
 end
 
