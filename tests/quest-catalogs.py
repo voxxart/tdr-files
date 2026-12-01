@@ -11,6 +11,9 @@ local function load(key)
  loaded[key]=fn();return loaded[key]
 end
 local Daily,Weekly,Shop,Groups=load('daily'),load('weekly'),load('shop'),load('groups')
+assert(table.find(Groups.Eco,"Outlaw") and table.find(Groups.Eco,"Golden Outlaw") and table.find(Groups.Eco,"Mob Farm"))
+assert(table.find(Groups.Splash,"Mine Layer"))
+assert(table.find(Daily.Heal25000.RequiredAnyTowers,"Medic") and table.find(Daily.Heal25000.RequiredAnyTowers,"Tree"))
 local count=0
 for id,def in Daily do if type(def)=='table' then count+=1;assert((def.Progress.Stat:match('^QuestStats%.') or def.Progress.Stat=='Wins') and #def.Rewards==#def.RewardInputs,id) end end
 assert(count==33)

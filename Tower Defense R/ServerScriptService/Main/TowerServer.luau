@@ -4940,7 +4940,10 @@ function tower.Cowboy(config, player, newTower)
 	if not (Killcount and CurrentKills and CashReward) then return end
 	if CurrentKills.Value < Killcount.Value then return end  -- fast exit
 
-	if player and player:FindFirstChild("Cash") then player.Cash.Value += CashReward.Value end
+	if player and player:FindFirstChild("Cash") then
+		player.Cash.Value += CashReward.Value
+		QuestMetrics.Economy(player,CashReward.Value)
+	end
 	CurrentKills.Value = 0
 	local head = newTower:FindFirstChild("Head")
 	if head and head:FindFirstChild("Cash") then
@@ -5686,6 +5689,7 @@ local function placeBounty(player, towerModel, mousePosition)
 				fo:FireAllClients("Coin",0.5,1,target.Hitbox.Position,player)
 			end
 			Cash.Value += bounty
+			QuestMetrics.Economy(player,bounty)
 		end
 		if ActiveBounties[towerModel] then
 			if ActiveBounties[towerModel].billboard then ActiveBounties[towerModel].billboard:Destroy() end

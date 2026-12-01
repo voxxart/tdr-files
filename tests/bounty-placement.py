@@ -10,7 +10,7 @@ a=clientSource.index('UserInputService.InputBegan:Connect(function(input, proces
 b=clientSource.index('\n\tif processed then',a)
 qguard=clientSource[a:b]+'\nend)\n'
 code=r'''
-local QuestMetrics={Add=function() end}
+local QuestMetrics={Add=function() end,Economy=function() end}
 local function signal()
  local s={F={}}
  function s:Connect(fn) local c={Live=true};self.F[c]=fn;function c:Disconnect() self.Live=false end;return c end

@@ -70,6 +70,7 @@ local function run(newTower)
 				local d = p.Position - origin
 				if d:Dot(d) <= rangeSq then
 					hp.Value = math_min(v + healAmount.Value, mx.Value)
+					if tower.QuestAdd then tower.QuestAdd(config,"Healing",math_max(0,hp.Value-v)) end
 				end
 			end
 			task_wait(cooldown.Value)

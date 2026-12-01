@@ -31,7 +31,7 @@ return {
  BuffedEnemies={QuestRequirement="Triumph Normal mode or harder with the Buffed Enemies modifier",Difficulty="Hard",Progress={Stat="QuestStats.BuffedEnemiesWins",Goal=1},Rewards={"Coins","Gems"},RewardInputs={600,100}},
  Place150={QuestRequirement="Place 150 towers",Difficulty="Hard",Progress={Stat="QuestStats.Placements",Goal=150},Rewards={"Coins","Gems"},RewardInputs={300,0}},
  NoSupportHard={QuestRequirement="Triumph Hard mode without any support towers",Difficulty="Hard",Progress={Stat="QuestStats.NoSupportHard",Goal=1},Rewards={"Coins","Gems"},RewardInputs={715,110}},
- Heal25000={QuestRequirement="Heal 25,000 health with healing towers",Difficulty="Hard",Progress={Stat="QuestStats.Healing",Goal=25000},Rewards={"Coins","Gems"},RewardInputs={200,32},RequiredTowers={"Medic"}},
+ Heal25000={QuestRequirement="Heal 25,000 health with healing towers",Difficulty="Hard",Progress={Stat="QuestStats.Healing",Goal=25000},Rewards={"Coins","Gems"},RewardInputs={200,32},RequiredAnyTowers={"Medic","Tree"}},
  NightmareMap={QuestRequirement="Triumph on a nightmare difficulty map",Difficulty="Hard",Progress={Stat="QuestStats.NightmareMap",Goal=1},Rewards={"Coins","Gems"},RewardInputs={1000,200}},
  RetroEasy={QuestRequirement="Triumph Easy mode on Retro Path",Difficulty="Hard",Progress={Stat="QuestStats.RetroEasy",Goal=1},Rewards={"Coins","Gems"},RewardInputs={125,0}},
 }
