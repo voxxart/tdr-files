@@ -25,6 +25,7 @@ local EnemyEffects = require(script.Parent:WaitForChild("EnemyEffects"))
 local EnemyDamage = require(script.Parent:WaitForChild("EnemyDamage"))
 local LegacyEffects = require(script.Parent.LegacyEffects)
 local ProxyFactory = require(script.Parent.EnemyProxyFactory)
+local DeathReward = require(script.Parent.DeathReward)
 local EventCurrency = require(game.ServerScriptService.EventCurrencySystem.Service)
 local SyncCodec = require(ReplicatedStorage.GameModules.EnemySyncCodec)
 
@@ -406,6 +407,8 @@ function EnemyService.OnDeath(runtime)
 	then
 		runtime.HealthValue.Value = 0
 	end
+
+	DeathReward.Pay(runtime,runtimeCFrame(runtime).Position)
 
 	local stats = runtime.Stats
 	local radiusValue = stats and stats:FindFirstChild("ExplosionRadius")

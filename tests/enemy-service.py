@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
+paths={'reward':'ServerScriptService/EnemySystem/DeathReward.luau','service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -37,6 +37,7 @@ local function node(class,name)
  end
  function n:Destroy() self.Parent=nil; self.Destroyed=true end
  function n:FireAllClients(...) table.insert(self.Packets,table.pack(...)) end
+ function n:FireClient(...) table.insert(self.Packets,table.pack(...)) end
  return n
 end
 local function add(parent,class,name,value) local n=node(class,name); if value~=nil then n.Value=value end; n.Parent=parent; return n end
@@ -57,6 +58,7 @@ local templates=add(rep,'Folder','Mobs')
 local serial=0
 local function enemy(name)
  local model=node('Model',name)
+ local config=add(model,'Folder','Config');add(config,'IntValue','Reward',100)
  local stats=add(model,'Folder','EnemyStats')
  for key,value in {MaxHealth=100,Health=100,Speed=10,OrigSpeed=10,HipHeight=0} do add(stats,'NumberValue',key,value) end
  local root=add(model,'Part','HumanoidRootPart'); root.Size=vec(2,2,2); root.Position=vec(0,1,0); root.CFrame=frame(root.Position); model.PrimaryPart=root
@@ -69,16 +71,17 @@ local map=node('Folder','Map'); local base=add(map,'Model','Base'); local bs=add
 local path={Id=1,Length=100}
 local beat=signal(); function beat:Wait() coroutine.yield() end
 local kills={Value=0}
+local cash=node("IntValue","Cash");cash.Value=0
 local Match={Capture=function() return generation end,IsCurrent=function(g) return info.GameRunning.Value and g==generation end,Now=function() return now end,
  Wait=function(g) return info.GameRunning.Value and g==generation end,After=function() end}
 local data={Settings={LightweightEnemies={Synthetic=true},SpawnBudgetPerFrame=10000,ServerPositionHz=10,ClientSyncHz=5,AlphaMirrorHz=5,SyncPacketBytes=900,BurnTick=1,BleedTick=1},Enemies={},Flags={Hidden=1,Flying=2,Invincible=4,NoCash=8,Aggro=16,Lead=32,NoStun=64,InstaKill=128,FinalBoss=256}}
 local deps={metrics={Hit=function() end,Add=function() end},currency={TryDrop=function() return false end},data=data,match=Match,death={},paths={GetRandomPath=function() return path end,SampleCFrame=function(_,alpha) return frame(vec(alpha*100,0,0)) end}}
-local parent=node('Folder'); for key,value in {EnemyRuntime='runtime',EnemyPaths='paths',EnemyFlags='flags',EnemyEffects='effects',EnemyDamage='damage',LegacyEffects='bridge',EnemyProxyFactory='factory'} do parent[key]=value end
+local parent=node('Folder'); for key,value in {DeathReward='reward',EnemyRuntime='runtime',EnemyPaths='paths',EnemyFlags='flags',EnemyEffects='effects',EnemyDamage='damage',LegacyEffects='bridge',EnemyProxyFactory='factory'} do parent[key]=value end
 local main=node('Folder'); main.TowerDeath='death'
 local game={ServerScriptService={EventCurrencySystem={Service='currency'},Simulation={QuestMetrics='metrics',MatchService='match',SpatialIndex='index',TargetPolicy='policy'},EnemySystem={EnemyRuntime='runtime'},Main=main}}
 function game:GetService(name)
  if name=='CollectionService' then return {GetTags=function() return {} end} elseif name=='Workspace' then return world elseif name=='ReplicatedStorage' then return rep elseif name=='RunService' then return {Heartbeat=beat}
- elseif name=='Players' then return {GetPlayers=function() return {{FindFirstChild=function(_,key) if key=='Kills' then return kills end end}} end} else return {} end
+ elseif name=='Players' then return {GetPlayers=function() return {{FindFirstChild=function(_,key) if key=='Kills' then return kills elseif key=='Cash' then return cash end end}} end} else return {} end
 end
 local env=setmetatable({game=game,workspace=world,script={Parent=parent},Vector3={new=vec},CFrame={new=frame},
  Instance={new=function(class) local n=node(class); if class=='Part' then n.Position=vec(0,0,0) end; return n end},Enum={BulkMoveMode={FireCFrameChanged=1}},
@@ -120,6 +123,10 @@ step(0.6); assert(first.Alpha>stopped)
 -- Killing a runtime twice updates counts only once.
 local before=info.EnemyInGame.Value; service.Damage(first,100000); service.Destroy(first,'Killed')
 assert(info.EnemyInGame.Value==before-1 and runtime.GetById(first.Id)==nil and kills.Value==1)
+assert(cash.Value==100 and #events.Children.EnemyReward.Packets==1,'proxy reward lost or kill paid twice')
+service.OnDeath(first);assert(cash.Value==100)
+local escaped=runtime.GetActiveList()[1];escaped.Alpha=.99999;step(.1)
+assert(escaped.Cleaned and cash.Value==100 and #events.Children.EnemyReward.Packets==1,'base entry paid kill bonus')
 -- Remove the model externally; the simulation reclaims its runtime next frame.
 local external=runtime.GetActiveList()[1]; external.Model:Destroy(); step(0.01)
 assert(external.Cleaned)
