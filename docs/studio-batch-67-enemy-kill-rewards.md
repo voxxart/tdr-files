@@ -13,7 +13,7 @@ No Lobby scripts change. Remove/disable any older EnemyReward LocalScript if you
 
 ```text
 ReplicatedStorage.Mobs.<Enemy>
-  Config (Folder)
+  EnemyStats (Folder)
     Reward (IntValue) = 300
 ```
 
@@ -21,7 +21,7 @@ Reward is a total match-cash bonus, split equally among connected players with a
 
 Only EnemyService.OnDeath triggers payment, before the enemy model is removed. Reaching the base, external removal, despawning, and match cleanup do not pay. Reentrant death notifications cannot pay twice. Cash is server-owned; neither the popup nor a client request can grant money. The bonus is additional to existing hit/kill cash and bounties, and is not credited as eco-tower income. No saved Coins/Gems/EventCurrency are changed.
 
-Lightweight proxies copy just the optional Config.Reward metadata, preserving the existing small proxy design.
+Lightweight proxies already clone EnemyStats, so EnemyStats.Reward survives without creating a separate Config folder.
 
 ## Client assets and feedback
 
@@ -33,7 +33,7 @@ The server also uses the existing optional `Events.TowerEffects.FarmOrbs` Remote
 
 ## Validation
 
-- Actual EnemyService integration with 5,000 lightweight runtimes: reward metadata survives proxy cloning, a kill pays once, and base entry/external removal do not pay.
+- Actual EnemyService integration with 5,000 lightweight runtimes: EnemyStats.Reward survives proxy cloning, a kill pays once, and base entry/external removal do not pay.
 - Actual reward module: 100 / 3 equal split, duplicate calls, invalid/missing rewards, no eligible recipients, and recipient-only notifications.
 - Actual client popup: label/position, pop/fade, simultaneous-instance cap, expiry capacity release, and script teardown.
 

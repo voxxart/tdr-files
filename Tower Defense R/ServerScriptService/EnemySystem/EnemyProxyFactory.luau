@@ -32,13 +32,7 @@ function Factory.Clone(template)
  local root=part(template.PrimaryPart or template.HumanoidRootPart,'HumanoidRootPart'); root.Parent=proxy; proxy.PrimaryPart=root
  part(template.Hitbox,'Hitbox').Parent=proxy
  template.EnemyStats:Clone().Parent=proxy
- -- Preserve only the optional reward metadata, not extra rig/config instances.
- local config=template:FindFirstChild('Config')
- local reward=config and config:FindFirstChild('Reward')
- if reward and reward:IsA('IntValue') then
-  local folder=Instance.new('Folder');folder.Name='Config';folder.Parent=proxy
-  reward:Clone().Parent=folder
- end
+ -- EnemyStats.Reward is preserved with the stats clone above.
  for _,child in template:GetChildren() do
   if child:IsA('ValueBase') and not child:IsA('ObjectValue') then child:Clone().Parent=proxy end
  end

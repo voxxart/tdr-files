@@ -27,7 +27,7 @@ local Reward=(function()
 end)()
 local function enemy(amount,class)
  local value=node(class or 'IntValue');value.Value=amount
- return {Dead=true,Model=node('Model',{Config=node('Folder',{Reward=value})})}
+ return {Dead=true,Model=node('Model',{EnemyStats=node('Folder',{Reward=value})})}
 end
 local pos={}
 local r=enemy(100)

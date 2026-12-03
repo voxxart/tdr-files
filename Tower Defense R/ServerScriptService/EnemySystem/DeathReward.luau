@@ -9,8 +9,8 @@ local Reward={}
 function Reward.Pay(runtime,position)
  if not runtime or not runtime.Dead or runtime.Cleaned or runtime.DeathRewardPaid then return 0 end
  local model=runtime.Model
- local config=model and model:FindFirstChild('Config')
- local value=config and config:FindFirstChild('Reward')
+ local stats=model and model:FindFirstChild('EnemyStats')
+ local value=stats and stats:FindFirstChild('Reward')
  if not value or not value:IsA('IntValue') or value.Value<=0 then return 0 end
  local total=value.Value
  if total~=total or total==math.huge then return 0 end

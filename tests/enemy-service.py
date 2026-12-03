@@ -58,8 +58,7 @@ local templates=add(rep,'Folder','Mobs')
 local serial=0
 local function enemy(name)
  local model=node('Model',name)
- local config=add(model,'Folder','Config');add(config,'IntValue','Reward',100)
- local stats=add(model,'Folder','EnemyStats')
+ local stats=add(model,'Folder','EnemyStats');add(stats,'IntValue','Reward',100)
  for key,value in {MaxHealth=100,Health=100,Speed=10,OrigSpeed=10,HipHeight=0} do add(stats,'NumberValue',key,value) end
  local root=add(model,'Part','HumanoidRootPart'); root.Size=vec(2,2,2); root.Position=vec(0,1,0); root.CFrame=frame(root.Position); model.PrimaryPart=root
  local hit=add(model,'Part','Hitbox'); hit.Size=vec(1,1,1); hit.CFrame=frame(vec(0,1,0)); hit.Position=hit.CFrame.Position
