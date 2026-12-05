@@ -69,7 +69,7 @@ for id in catalog.Items do
    if not alive then return end
    if ok and type(result)=='table' then
     if result.State then state=result.State end
-    if result.Success then tokens[id]=nil;if not result.Duplicate then sound('PurchasedSuccessful') end
+    if result.Success then tokens[id]=nil;if not result.Duplicate then sound('Confetti') end
     elseif result.Error then showError(result.Error) end
    else showError('Unable to confirm purchase. Please retry.') end
    render()

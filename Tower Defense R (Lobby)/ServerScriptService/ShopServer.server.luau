@@ -10,8 +10,9 @@ local showUpdateLog = ReplicatedStorage:WaitForChild("ShowUpdateLog")
 local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
 local EventCurrencyConfig=require(QuestModules.EventCurrencyConfig)
+local SeasonShopCatalog=require(QuestModules.SeasonShopData)
 local function publishEventCurrency(player,playerData)
- local key=EventCurrencyConfig.CurrencyKey
+ local key=SeasonShopCatalog.CurrencyKey or EventCurrencyConfig.CurrencyKey
  if type(key)~='string' or key=='' then return end
  local amount=playerData[key]
  if amount==nil then amount=0 end

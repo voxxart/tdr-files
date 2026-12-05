@@ -2,6 +2,8 @@
 local player=game:GetService('Players').LocalPlayer
 local Rep=game:GetService('ReplicatedStorage')
 local Config=require(Rep:WaitForChild('GameModules'):WaitForChild('EventCurrencyConfig'))
+local season=Rep.GameModules:FindFirstChild('SeasonShopData')
+local currencyKey=if season then require(season).CurrencyKey else Config.CurrencyKey
 local gui=script:FindFirstAncestorWhichIsA('ScreenGui') or script.Parent
 local label,textChanged
 local alive=true
@@ -9,7 +11,7 @@ local function isText(object)
 	return object and (object:IsA('TextLabel') or object:IsA('TextButton') or object:IsA('TextBox'))
 end
 local function balanceText()
-	local value=if player:GetAttribute('EventCurrencyKey')==Config.CurrencyKey then player:GetAttribute('EventCurrencyBalance') else 0
+	local value=if player:GetAttribute('EventCurrencyKey')==currencyKey then player:GetAttribute('EventCurrencyBalance') else 0
 	if type(value)~='number' or value~=value or math.abs(value)==math.huge then value=0 end
 	return tostring(math.max(0,math.floor(value))):reverse():gsub('(%d%d%d)','%1,'):reverse():gsub('^,','')
 end
@@ -49,7 +51,7 @@ task.delay(10,function()
 	update()
 	if not label then
 		warn('EventCurrencyBalance: expected a TextLabel, TextButton, or TextBox at '..gui:GetFullName()..'.Settings.EventCurrency.Amount. Check the exact names and parenting.')
-	elseif player:GetAttribute('EventCurrencyKey')~=Config.CurrencyKey or type(player:GetAttribute('EventCurrencyBalance'))~='number' then
-		warn('EventCurrencyBalance: no server balance for CurrencyKey "'..tostring(Config.CurrencyKey)..'". Update Datastore and EventCurrencySystem.Wallet, and verify the saved field is numeric.')
+	elseif player:GetAttribute('EventCurrencyKey')~=currencyKey or type(player:GetAttribute('EventCurrencyBalance'))~='number' then
+		warn('EventCurrencyBalance: no server balance for CurrencyKey "'..tostring(currencyKey)..'". Update Datastore and EventCurrencySystem.Wallet, and verify the saved field is numeric.')
 	end
 end)

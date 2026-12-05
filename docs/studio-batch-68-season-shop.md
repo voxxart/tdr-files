@@ -49,3 +49,13 @@ Balance, grant and receipt save together through the existing ShopServer SaveDat
 Tests execute exact prices/grants, one-time ownership, repeat bundles, insufficient balance, a repeated token, replay after service reload, item/token mismatch, a yielding save with a concurrent request, and a failed-save retry without duplicate grants. UI tests cover all Owned/Sale gradients, permanent skin disable, repeatable bundle state, pending/busy state and SkinShop metadata.
 
 Studio-test existing skin ownership, all five buttons, insufficient CandyCanes, repeated Coins/Gems purchases, closing/reopening, reconnecting after purchase, and selecting/placing the purchased skins.
+
+## Confetti and currency display follow-up
+
+Lobby-only updates:
+
+- **Update LocalScript:** `SeasonShop` in the normal GUI/MainGUI.
+- **Update LocalScript:** `EventCurrencyBalance` in that same GUI (the repository source is named `EventCurrencyBalance.client.rbxl`, but it is plain script text).
+- **Update Script:** `ServerScriptService.ShopServer`.
+
+Confirmed purchases now play GUI.Sounds.Confetti (**Sound**) rather than PurchasedSuccessful. Duplicate receipt responses do not replay the success sound. ShopServer and the Lobby balance binding both select `SeasonShopData.CurrencyKey` (CandyCanes), so `GUI.Settings.EventCurrency.Amount` updates through the existing read-only EventCurrencyKey/EventCurrencyBalance attribute signals as soon as the server publishes the new balance. No extra polling, datastore calls or client-side currency mutation is added. Game-place drop settings and existing currency balances are not renamed or migrated.
