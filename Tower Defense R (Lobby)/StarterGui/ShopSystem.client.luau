@@ -189,6 +189,7 @@ local function refreshTopBars()
 	money.Label.Text            = Comma(playerData.Coins)
 	gui.Info.Gems.Label.Text    = Comma(playerData.Gems)
 	gui.Info.PVPWins.Label.Text = Comma(playerData.PVPWins)
+	gui.Settings.EventCurrency.Amount.Text    = Comma(playerData.CandyCanes)
 end
 
 -- ============================================================
@@ -2353,6 +2354,11 @@ end)
 gui.Buttons.Button.Index.Button.Activated:Connect(function()
 	playClick()
 	gui.MapIndex.Visible = not gui.MapIndex.Visible
+end)
+
+gui.Buttons.Button.Rewards.Button.Activated:Connect(function()
+	playClick()
+	gui.QuestMenu.Visible = not gui.QuestMenu.Visible
 end)
 
 gui.Buttons.Pass.Button.Activated:Connect(function()
