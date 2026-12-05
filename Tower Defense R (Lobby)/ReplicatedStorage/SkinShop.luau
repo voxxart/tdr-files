@@ -434,4 +434,16 @@ local SkinShop = {
 		},
 	},
 }
+-- Seasonal skins are listed for equipping, but purchased only through SeasonShop.
+local season=require(game.ReplicatedStorage.GameModules.SeasonShopData)
+for _,item in season.Items do
+ if item.Kind=="Skin" then
+  SkinShop[item.Tower]=SkinShop[item.Tower] or {}
+  if not SkinShop[item.Tower][item.Skin] then
+   SkinShop[item.Tower][item.Skin]={SkinName=item.Skin,OriginalTower=item.Tower,LayoutOrder=100,
+    ImageAsset="",Price=item.Price,Description="Available in the seasonal CandyCane shop",
+    LevelReq=false,LevelReqNum=0,GemTower=false,OnSale=false}
+  end
+ end
+end
 return SkinShop

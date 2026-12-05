@@ -1237,3 +1237,9 @@ _G.ShopServer = {
 
 
 require(script.Parent.QuestSystem.Service).Start(function(player) return data[player.UserId] end,SaveData)
+
+require(script.Parent.SeasonShopService).Start(function(player) return data[player.UserId] end,SaveData,function(player,playerData)
+ publishEventCurrency(player,playerData)
+ for _,key in {"CandyCanes","Coins","Gems"} do player:SetAttribute(key,playerData[key] or 0) end
+ ReplicatedStorage.Refresh:FireClient(player)
+end)
