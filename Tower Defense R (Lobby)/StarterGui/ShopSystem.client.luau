@@ -2380,6 +2380,11 @@ gui.Codes.Close.Activated:Connect(function()
 	gui.Codes.Visible = not gui.Codes.Visible
 end)
 
+gui.Play.Button.Activated:Connect(function()
+	playClick()
+	gui.Matchmaking.Visible = not gui.Matchmaking.Visible
+end)
+
 gui.Shop.Towers.Template.Buy.Buttons.Skins.Upgrade.Activated:Connect(function()
 	if ShopSkinArea.Visible then
 		closeSkinGrid()
