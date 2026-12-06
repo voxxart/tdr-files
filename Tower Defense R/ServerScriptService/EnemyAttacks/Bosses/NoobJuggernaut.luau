@@ -1,6 +1,7 @@
 -- Boss ability logic is isolated per entity; BossScope owns all delayed work.
 local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 return function(enemy)
 	local scope = Scope.new(enemy)
 	local task = scope.Task
@@ -25,6 +26,7 @@ return function(enemy)
 	local State = setmetatable({}, {__mode="k"}) -- [enemy] = {rng, nextT, data}
 
 	local REWARD_THRESHOLDS = {7000, 4250, 1000}
+	local TOWER_STUN_DURATION = 7
 
 	--------------------------------------------------------------------
 	-- HELPERS
@@ -198,7 +200,7 @@ return function(enemy)
 		s.nextT = Match.Now() + s.rng:NextNumber(minCd, maxCd)
 	end
 
-	local function damageTower(tower, amount)
+	local function damageTower(tower, amount, stunDuration)
 		if not isValidTower(tower) then return end
 		local hv = tower.Config.Health.HealthValue
 		hv.Value = math.max(0, hv.Value - amount)
@@ -208,6 +210,9 @@ return function(enemy)
 			local ownerPlayer = Players:FindFirstChild(ownerName)
 			AnimateTowerDeath:FireAllClients(tower, "TowerDeath", tower)
 			scope:KillTower(tower, ownerPlayer)
+		elseif stunDuration then
+			-- The tower owns expiry; killing/cancelling this boss cannot strand it.
+			StunLifetime.Apply(tower.Config, stunDuration)
 		end
 	end
 
@@ -249,7 +254,7 @@ return function(enemy)
 		MOB_MOD.FacePart(enemy, target.PrimaryPart, 5/gs())
 
 		-- main tower damage
-		damageTower(target, 15)
+		damageTower(target, 15, TOWER_STUN_DURATION)
 		applyDOT(target)
 
 		-- splash damage (front-only)
@@ -271,7 +276,7 @@ return function(enemy)
 
 				local angle = math.deg(math.acos(math.clamp(dot, -1, 1)))
 				if angle <= coneAngle then
-					damageTower(otherTower, 10)
+					damageTower(otherTower, 10, TOWER_STUN_DURATION)
 					applyDOT(otherTower)
 				end
 			end
