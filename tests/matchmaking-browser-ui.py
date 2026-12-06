@@ -62,6 +62,8 @@ function Methods:GetChildren() return table.clone(self.Children) end
 function Methods:GetDescendants() local result={} for _,child in self.Children do table.insert(result,child);for _,d in child:GetDescendants() do table.insert(result,d) end end return result end
 function Methods:GetPropertyChangedSignal(key) self.Signals[key]=self.Signals[key] or signal();return self.Signals[key] end
 function Methods:GetAttribute(name) return self.Props[name] end
+function Methods:SetAttribute(name,value) self.Props[name]=value end
+function Methods:IsDescendantOf(ancestor) local parent=self.Parent;while parent do if parent==ancestor then return true end;parent=parent.Parent end;return false end
 function Methods:GetAttributeChangedSignal(name) return self:GetPropertyChangedSignal(name) end
 function Methods:Clone()
  local copy=node(self.Name,self.ClassName)
@@ -149,5 +151,77 @@ local before=reads;advance(10);assert(reads==before and next(ui.Rows)==nil,'clos
 ui:Destroy();advance(5);assert(not ui.Alive)
 print('Lobby browser UI: exact hierarchy, capacity/two pages, compaction, stable card reuse, text/images, hover tween, full guards, filters/regions/error, code joining, reset, hidden polling and cleanup passed')
 '''
+integration=r'''
+-- Use the real main-controller join/leave transition with the real browser controller.
+local home=node('SelectionScreen','Frame',root)
+local create=node('MatchmakingMenu','Frame',root)
+local selection=node('Selection','Frame',create)
+local view=node('LobbyView','Frame',root);view.Visible=false
+local profileCard=node('PlayerProfileCard','Frame',root);profileCard.Visible=false
+local optionsView=node('Options','Frame',view);option(optionsView,'Start');option(optionsView,'Leave')
+local mapArea=node('MapInfo','Frame',view)
+node('MapImage','ImageLabel',mapArea)
+for _,name in {'MapName','Difficulty','Gamemode','RewardMultiplier'} do node(name,'TextLabel',mapArea) end
+node('Modifiers','Frame',mapArea)
+local slotsArea=node('PlayerArea','Frame',view)
+local template=node('Template','Frame',slotsArea);template.Visible=false
+local icon=node('PlayerIcon','ImageLabel',template);node('Close','ImageButton',icon);node('UIStroke','UIStroke',icon)
+node('Lvl','TextLabel',template);node('PlayerName','TextLabel',template);option(template,'Loadout')
+local empty=node('MissingPlayers','Frame',template);node('Text','TextLabel',empty)
+local slots={};local positions={{},{},{},{}}
+local lobby,busy,settings
+local closedVersions,closedOrder={},{}
+local codeVisible=false;local restoreProfile=false;local browser=ui
+local request={};local profileOpen={Fire=function() end}
+player.UserId=2
+local maps=Maps
+local connections={}
+local function connect(signal,fn) local c=signal:Connect(fn);table.insert(connections,c);return c end
+local function child(object,name) return object and object:FindFirstChild(name) end
+local function errorMessage(message) error(message) end
+local function kickMessage() end
+local Color3={fromRGB=function(...) return {...} end}
+local UDim2={fromScale=function(...) return {...} end}
+local function thumbnail(id,image) image.Image=tostring(id) end
+'''
+integration+=main[main.index('local function page(target)'):main.index('local function mark(object,selected)')]
+integration+=main[main.index('local function setDifficulty('):main.index('local function renderCreation()')]
+integration+=main[main.index('local renderLobby\n'):main.index('local function thumbnail(')]
+integration+=main[main.index('local function createSlot('):main.index('for key,choices in settingChoices do',main.index('renderLobby=function()'))]
+integration+=r'''
+local versions={}
+function request:InvokeServer(action,arg)
+ if action=='JoinPublic' then
+  local id=if arg=='2' then 'party-a' else 'party-b'
+  versions[id]=(versions[id] or -1)+2
+  local host=if id=='party-a' then 1 else 3
+  local snapshot={Id=id,Version=versions[id],Status='Open',HostId=host,
+   Settings={Map='Oasis',Mode='Normal',Size=if host==1 then 'Squad' else 'Duo',MaxPlayers=if host==1 then 4 else 2,Visibility='Public',Modifiers={}},
+   Members={{UserId=host,DisplayName='Host'..host,Level=7,Color={255,255,0}},{UserId=2,DisplayName='JoiningPlayer',Level=4,Color={20,30,40}}}}
+  apply({Lobby=snapshot}) -- membership push can arrive before the RPC reply
+  return {Lobby=snapshot}
+ elseif action=='Leave' then
+  apply({Closed=true,Id=lobby.Id,Version=lobby.Version+1})
+  return {Success=true}
+ end
+ error('unexpected action '..action)
+end
+ui.API.Invoke=invoke;ui.API.Home=function() page(home) end
+page(viewer)
+ui.Rows['2'].Interact.Activated:Fire()
+assert(lobby.Id=='party-a' and view.Visible and not viewer.Visible and #slots==4)
+local previous=slots[1]
+invoke('Leave');assert(lobby==nil and home.Visible and next(slots)==nil and previous.Frame.Dead)
+for _,connection in previous.Connections do assert(not connection.Connected) end
+page(viewer)
+ui.Rows['3'].Interact.Activated:Fire()
+assert(lobby.Id=='party-b' and view.Visible and not viewer.Visible and #slots==2,'joining another host after leaving must open LobbyView')
+assert(slots[1].Frame.PlayerName.Text=='Host3 (Host)' and slots[2].Frame.PlayerName.Text=='JoiningPlayer')
+invoke('Leave');page(viewer);ui.Rows['3'].Interact.Activated:Fire()
+assert(lobby.Id=='party-b' and lobby.Version==3 and view.Visible and not viewer.Visible,'returning to a previously left lobby must also open LobbyView')
+clearSlots()
+'''
+code=code.replace('ui:Destroy();advance(5);assert(not ui.Alive)',integration+'\nui:Destroy();advance(5);assert(not ui.Alive)')
+
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
  f.write(code);f.flush();subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True)

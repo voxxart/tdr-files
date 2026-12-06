@@ -61,7 +61,7 @@ function Service:Apply(record)
    if record.Status=='Closed' or not Party.Member(record,player.UserId) then
     self.Local[player.UserId]=nil;pcall(self.Release,self,player.UserId,record.Id)
     local removed=record.Removed and record.Removed[tostring(player.UserId)]
-    self.Update:FireClient(player,{Closed=true,Id=record.Id,Kicked=removed and removed.Reason=='Kicked'})
+    self.Update:FireClient(player,{Closed=true,Id=record.Id,Version=record.Version,Kicked=removed and removed.Reason=='Kicked'})
    else
     self.Update:FireClient(player,{Lobby=Party.Snapshot(record)})
     if record.Status=='Launching' then task.spawn(function() self:LaunchLocal(player,record) end) end

@@ -66,3 +66,11 @@ Public metadata indexes have the same short lease as the party records, renewed 
 Automated tests execute country mapping/fallback, session lookup caching, cross-server directory reads, private/solo/full/launch/stale exclusion, all filters, two-page bounds/compaction, stale-version protection and public metadata privacy. UI tests run the actual controller against the supplied hierarchy, including card reuse, hover tweens, page navigation, filter/region panels, code joining, full-row guards, reset behavior and cleanup. Party/client tests cover username registration, exact invalid-code errors, cross-server kicks, normal leave and late-state protection.
 
 Still verify in a published Roblox test experience: hosts in separate Lobby servers, region selection, actual private codes, full-party races, starting/disbanding while someone browses, kick messages with profile open, desktop/touch joins, and your grid dimensions on small screens. Local Luau tests cannot validate Roblox's live LocalizationService, MemoryStore quotas, or end-to-end teleport behavior.
+
+## Leave/join transition follow-up
+
+**Lobby only:** update `MainGUI.MatchmakingController` (**LocalScript**) and `ServerScriptService.Matchmaking.Service` (**ModuleScript**). No new objects or game-place updates are needed.
+
+On a new accepted membership, the client commits the new lobby before visibility callbacks run, rebuilds its player slots, explicitly opens LobbyView, and then resets the hidden browser. Slot hover/loadout/kick connections are disconnected when that membership ends, while normal roster updates continue reusing the current widgets.
+
+Close events now carry the party version. The client keeps a bounded history of closed versions rather than permanently blocking the last lobby ID: stale snapshots and late leave/kick events are ignored, but a server-accepted later rejoin works. Tests exercise the actual main/browser controllers through join → leave → different-host join, a smaller second party, repeated membership pushes/RPC replies, and rejoining the same party. They also check that an old close cannot close a newer membership and a late join reply cannot undo a kick.

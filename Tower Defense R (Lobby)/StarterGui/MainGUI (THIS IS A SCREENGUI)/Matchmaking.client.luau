@@ -16,7 +16,8 @@ local updates=Rep:WaitForChild('MatchmakingState')
 local profileCard=gui:WaitForChild('PlayerProfileCard')
 local profileOpen=gui:FindFirstChild('OpenMatchmakingProfile') or Instance.new('BindableEvent')
 profileOpen.Name='OpenMatchmakingProfile';profileOpen.Parent=gui
-local lobby,busy,settings,lastClosedId
+local lobby,busy,settings
+local closedVersions,closedOrder={},{}
 local browser
 local codeVisible=false
 local slots={}
@@ -155,13 +156,30 @@ local function reset()
  renderCreation()
 end
 local renderLobby
+local function clearSlots()
+ for _,entry in slots do
+  for _,connection in entry.Connections or {} do connection:Disconnect() end
+  entry.Frame:Destroy()
+ end
+ table.clear(slots)
+end
+local function rememberClosed(id,version)
+ if not id or (closedVersions[id] or -1)>=version then return end
+ closedVersions[id]=version;table.insert(closedOrder,{Id=id,Version=version})
+ if #closedOrder>64 then
+  local oldest=table.remove(closedOrder,1)
+  if closedVersions[oldest.Id]==oldest.Version then closedVersions[oldest.Id]=nil end
+ end
+end
 local function apply(result)
  if not result then return end
  if result.Error then errorMessage(result.Error) end
  if result.Closed then
-  lastClosedId=result.Id or (lobby and lobby.Id)
-  if not lobby or not result.Id or lobby.Id==result.Id then
-   lobby=nil;codeVisible=false;page(home)
+  local id=result.Id or (lobby and lobby.Id)
+  local version=result.Version or (lobby and lobby.Id==id and lobby.Version) or closedVersions[id] or 0
+  rememberClosed(id,version)
+  if (not lobby or not id or lobby.Id==id) and not (lobby and lobby.Version>version) then
+   lobby=nil;codeVisible=false;clearSlots();page(home)
    if result.Kicked then
     restoreProfile=false;profileCard.Visible=false;root.Visible=false
     kickMessage('You were kicked from the lobby.')
@@ -169,9 +187,18 @@ local function apply(result)
   end
  end
  if result.Lobby then
-  if result.Lobby.Id==lastClosedId or (lobby and lobby.Id==result.Lobby.Id and lobby.Version>result.Lobby.Version) then return end
-  if not lobby or lobby.Id~=result.Lobby.Id then codeVisible=false;if browser then browser:Reset() end end
-  lobby=result.Lobby;renderLobby();page(view)
+  local incoming=result.Lobby
+  if incoming.Version<=(closedVersions[incoming.Id] or -1)
+   or (lobby and lobby.Id==incoming.Id and lobby.Version>incoming.Version) then return end
+  local entering=not lobby or lobby.Id~=incoming.Id
+  -- Commit membership before visibility callbacks run or the browser destroys its cards.
+  lobby=incoming
+  if entering then
+   codeVisible=false;restoreProfile=false;profileCard.Visible=false;clearSlots()
+   root.Visible=true;page(view)
+   if browser then browser:Reset() end
+  end
+  renderLobby();page(view)
  end
 end
 local function invoke(action,arg)
@@ -193,23 +220,27 @@ end
 local function createSlot(index)
  local slot=template:Clone();slot.Name='Player'..index;slot.Position=positions[index];slot.Visible=true;slot.Parent=slotsArea
  local defaults={}
+ local slotConnections={}
+ local function slotConnect(signal,fn)
+  local connection=signal:Connect(fn);table.insert(slotConnections,connection);return connection
+ end
  for _,object in slot:GetDescendants() do if object:IsA('GuiObject') then defaults[object]=object.Visible end end
  local icon=slot:WaitForChild('PlayerIcon')
  local kick=icon:FindFirstChild('Close')
  local load=button(slot:FindFirstChild('Loadout') or slot:FindFirstChild('LoadoutButton'))
  if kick then
   kick.Visible=false
-  connect(icon.MouseEnter,function() kick.Visible=lobby~=nil and lobby.HostId==player.UserId and slot:GetAttribute('MemberUserId')~=nil and slot:GetAttribute('MemberUserId')~=player.UserId and lobby.Status=='Open' end)
-  connect(icon.MouseLeave,function() kick.Visible=false end)
-  connect(kick.Activated,function() local id=slot:GetAttribute('MemberUserId');if id then invoke('Kick',id) end end)
+  slotConnect(icon.MouseEnter,function() kick.Visible=lobby~=nil and lobby.HostId==player.UserId and slot:GetAttribute('MemberUserId')~=nil and slot:GetAttribute('MemberUserId')~=player.UserId and lobby.Status=='Open' end)
+  slotConnect(icon.MouseLeave,function() kick.Visible=false end)
+  slotConnect(kick.Activated,function() local id=slot:GetAttribute('MemberUserId');if id then invoke('Kick',id) end end)
  end
- if load then connect(load.Activated,function()
+ if load then slotConnect(load.Activated,function()
   local id=slot:GetAttribute('MemberUserId');if not id or not lobby then return end
   for _,member in lobby.Members do if member.UserId==id then
    restoreProfile=true;root.Visible=false;profileOpen:Fire(member);break
   end end
  end) end
- return {Frame=slot,Defaults=defaults,Icon=icon,Kick=kick}
+ return {Frame=slot,Defaults=defaults,Icon=icon,Kick=kick,Connections=slotConnections}
 end
 renderLobby=function()
  if not lobby then return end
@@ -288,7 +319,7 @@ connect(root:GetPropertyChangedSignal('Visible'),function()
 end)
 script.Destroying:Connect(function()
  for _,connection in connections do connection:Disconnect() end
- for _,entry in slots do entry.Frame:Destroy() end
+ clearSlots()
  if browser then browser:Destroy() end
 end)
 reset();page(home)
