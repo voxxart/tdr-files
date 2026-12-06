@@ -2336,7 +2336,7 @@ Buttons.Nametags.Button.Activated:Connect(function()
 	showShopSection("Nametags")
 end)
 
-gui.Buttons.Button.News.Button.Activated:Connect(function()
+gui.Buttons.Updates.Button.Activated:Connect(function()
 	playClick()
 	gui.News.Visible = not gui.News.Visible
 end)
@@ -2351,12 +2351,12 @@ gui.MapIndex.CloseArea.Button.Activated:Connect(function()
 	gui.MapIndex.Visible = not gui.MapIndex.Visible
 end)
 
-gui.Buttons.Button.Index.Button.Activated:Connect(function()
+gui.Buttons.Index.Button.Activated:Connect(function()
 	playClick()
 	gui.MapIndex.Visible = not gui.MapIndex.Visible
 end)
 
-gui.Buttons.Button.Rewards.Button.Activated:Connect(function()
+gui.Buttons.Quests.Button.Activated:Connect(function()
 	playClick()
 	gui.QuestMenu.Visible = not gui.QuestMenu.Visible
 end)
@@ -2370,7 +2370,7 @@ gui.SeasonShop.Main.Close.Activated:Connect(function()
 	gui.SeasonShop.Visible = not gui.SeasonShop.Visible
 end)
 
-gui.Buttons.Button.Codes.Button.Activated:Connect(function()
+gui.Buttons.Codes.Button.Activated:Connect(function()
 	playClick()
 	gui.Codes.Visible = not gui.Codes.Visible
 end)
