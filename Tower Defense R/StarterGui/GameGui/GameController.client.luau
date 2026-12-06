@@ -2627,28 +2627,59 @@ placedTowers.Changed:Connect(function()
 end)
 
 --MODIFIERS--
-workspace.Info.Modifiers["Half Cash"].Changed:Connect(function()
-	gui.Modifiers.HalfCash.Visible = workspace.Info.Modifiers["Half Cash"].Value
-end)
-workspace.Info.Modifiers["Double HP"].Changed:Connect(function()
-	gui.Modifiers.MoreHP.Visible = workspace.Info.Modifiers["Double HP"].Value
-end)
-workspace.Info.Modifiers["Death Wish"].Changed:Connect(function()
-	gui.Modifiers.DeathWish.Visible = workspace.Info.Modifiers["Death Wish"].Value
-end)
-workspace.Info.Modifiers["Reduced Placement"].Changed:Connect(function()
-	gui.Modifiers.ReducedPlacement.Visible = workspace.Info.Modifiers["Reduced Placement"].Value
-end)
-workspace.Info.Modifiers.NoWaveReward.Changed:Connect(function()
-	gui.Modifiers.NoWaveReward.Visible = workspace.Info.Modifiers.NoWaveReward.Value
-end)
-workspace.Info.Modifiers["Last Life"].Changed:Connect(function()
-	gui.Modifiers.LastLife.Visible = workspace.Info.Modifiers["Last Life"].Value
-end)
-
-workspace.Info.Modifiers["Generous Farms"].Changed:Connect(function()
-	gui.Modifiers.GenerousFarms.Visible = workspace.Info.Modifiers["Generous Farms"].Value
-end)
+do
+ local values=info:WaitForChild('Modifiers')
+ local indicators=gui:WaitForChild('Modifiers')
+ local valueConnections={}
+ local connections={}
+ local function normalize(name) return string.lower(name):gsub('[%W_]','') end
+ local aliases={morehp='doublehp'}
+ local known={halfcash=true,doublehp=true,deathwish=true,reducedplacement=true,
+  nowavereward=true,lastlife=true,generousfarms=true,morestartingcash=true,
+  extralives=true,inflation=true,cheaperupgrades=true,buffedenemies=true}
+ local function refresh()
+  local flags={}
+  for _,value in values:GetChildren() do
+   if value:IsA('BoolValue') then flags[normalize(value.Name)]=value end
+  end
+  local anyVisible=false
+  for _,indicator in indicators:GetChildren() do
+   if indicator:IsA('GuiObject') then
+    local name=normalize(indicator.Name)
+    if name=='expweekend' then
+     -- EXPWeekendIndicator owns this icon; include its state when showing the container.
+     anyVisible=anyVisible or info:GetAttribute('EXPWeekendActive')==true
+    else
+     local key=aliases[name] or name
+     local value=flags[key]
+     if value or known[key] then indicator.Visible=value~=nil and value.Value==true end
+     anyVisible=anyVisible or indicator.Visible
+    end
+   end
+  end
+  indicators.Visible=anyVisible
+ end
+ local function watch(value)
+  if value:IsA('BoolValue') and not valueConnections[value] then
+   valueConnections[value]=value:GetPropertyChangedSignal('Value'):Connect(refresh)
+  end
+ end
+ connections[#connections+1]=values.ChildAdded:Connect(function(value) watch(value);refresh() end)
+ connections[#connections+1]=values.ChildRemoved:Connect(function(value)
+  local connection=valueConnections[value]
+  if connection then connection:Disconnect();valueConnections[value]=nil end
+  refresh()
+ end)
+ connections[#connections+1]=indicators.ChildAdded:Connect(refresh)
+ connections[#connections+1]=info:GetAttributeChangedSignal('EXPWeekendActive'):Connect(refresh)
+ for _,value in values:GetChildren() do watch(value) end
+ -- Matchmaking may enable modifiers before this LocalScript starts.
+ refresh()
+ script.Destroying:Connect(function()
+  for _,connection in connections do connection:Disconnect() end
+  for _,connection in valueConnections do connection:Disconnect() end
+ end)
+end
 
 
 -- Settings UI is owned by SettingsController.

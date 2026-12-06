@@ -79,3 +79,9 @@ The size card named `Sqaud` now resolves to the server's canonical `Squad` (four
 Bindings recognize display names such as `Death Wish`, `Double HP`, `Generous Farms` and `Reduced Placement`, as well as compact IDs. Both Vote and Button controls are supported, including cards grouped inside another frame. Modifier highlights and LobbyView icons use the same lookup. `None` clears all selections.
 
 The available choices in the supplied screenshot are now recognized: Death Wish, Double HP, Extra Lives, Generous Farms, Inflation, Last Life, More Starting Cash, Reduced Placement and None (clear selection). Extra Lives uses its existing **-0.4** reward bonus. Attrition, Recession and Supercell are unimplemented placeholders, per the user's clarification; they are not selectable or accepted by the server. Their gameplay and reward values are left for their implementation.
+
+## In-game modifier icons follow-up
+
+**Game only:** update `StarterGui.GameGui.GameController` (**LocalScript**). No Lobby changes or new objects are required.
+
+The modifier display now reads current Workspace.Info.Modifiers BoolValues immediately, so matchmaking selections made before the LocalScript starts still show. It continues listening for value changes and handles late-added flags/icons and removed flags. Compact and spaced icon names are matched, including MoreHP → Double HP; Extra Lives, More Starting Cash, Inflation and other matching modifier icons are included. The container is shown when a badge is active, including the existing EXP-weekend badge. The existing EXPWeekendIndicator remains responsible for that badge's own visibility. No polling or server modifier/gameplay changes are added.
