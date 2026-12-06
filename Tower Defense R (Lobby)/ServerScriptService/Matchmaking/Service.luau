@@ -7,6 +7,7 @@ local Http=game:GetService('HttpService')
 local Rules=require(Rep.GameModules.MatchmakingConfig)
 local Maps=require(Rep.MapIndex)
 local Party=require(script.Parent.Party)
+local Browser=require(script.Parent.Browser)
 local Service={};Service.__index=Service
 local function equal(a,b)
  if type(a)~=type(b) then return false end
@@ -59,7 +60,8 @@ function Service:Apply(record)
   if self.Local[player.UserId]==record.Id then
    if record.Status=='Closed' or not Party.Member(record,player.UserId) then
     self.Local[player.UserId]=nil;pcall(self.Release,self,player.UserId,record.Id)
-    self.Update:FireClient(player,{Closed=true,Id=record.Id})
+    local removed=record.Removed and record.Removed[tostring(player.UserId)]
+    self.Update:FireClient(player,{Closed=true,Id=record.Id,Kicked=removed and removed.Reason=='Kicked'})
    else
     self.Update:FireClient(player,{Lobby=Party.Snapshot(record)})
     if record.Status=='Launching' then task.spawn(function() self:LaunchLocal(player,record) end) end
@@ -70,6 +72,7 @@ function Service:Apply(record)
  if not used then self.Cache[record.Id]=nil end
 end
 function Service:Notify(record,previous)
+ if self.Browser then pcall(self.Browser.Publish,self.Browser,record) end
  self:Apply(record)
  local servers={}
  for _,list in {record.Members,previous and previous.Members or {}} do for _,member in list do servers[member.Server]=true end end
@@ -80,10 +83,11 @@ end
 function Service:Create(player,input)
  if self.Local[player.UserId] then return nil,'Leave your current lobby first.' end
  local settings,message=Rules.Validate(input,Maps);if not settings then return nil,message end
+ local region=self.Browser and self.Browser:Region(player) or 'ANY'
  local member=self:Member(player)
  local id=Http:GenerateGUID(false)
  if not self:Claim(player.UserId,id) then return nil,'You are already in another lobby.' end
- local record={Id=id,HostId=player.UserId,HostServer=self.Server,Settings=settings,Members={member},Version=1,Status='Open',Created=os.time()}
+ local record={Id=id,Name=player.Name,Region=region,HostId=player.UserId,HostServer=self.Server,Settings=settings,Members={member},Version=1,Status='Open',Created=os.time()}
  member.Color={255,255,0}
  local ok,err=pcall(function()
   if settings.Visibility=='Private' then
@@ -104,22 +108,28 @@ function Service:Create(player,input)
  self.Local[player.UserId]=id;self:Notify(record)
  return Party.Snapshot(record)
 end
--- Used by the next lobby-browser phase; IDs are not private invite credentials.
+-- Public IDs cannot bypass private invite credentials or the atomic capacity check.
 function Service:Join(player,id,code)
  if self.Local[player.UserId] then return nil,'Leave your current lobby first.' end
  if code then
-  if type(code)~='string' or #code~=6 then return nil,'Invalid invite code.' end
+  if type(code)~='string' then return nil,'No lobbies found' end
+  code=code:match('^%s*(.-)%s*$')
+  if #code~=6 then return nil,'No lobbies found' end
   local entry=self.Codes:GetAsync(string.upper(code));id=entry and entry.Id
  end
- if type(id)~='string' or #id>80 then return nil,'Lobby not found.' end
+ if type(id)~='string' or #id>80 then return nil,if code then 'No lobbies found' else 'Lobby not found.' end
  local before=self.Parties:GetAsync(id)
- if not before or before.Status~='Open' then return nil,'Lobby is unavailable.' end
+ if not before or before.Status~='Open' then return nil,if code then 'No lobbies found' else 'Lobby is unavailable.' end
  if before.Settings.Visibility=='Private' and (not code or before.Code~=string.upper(code)) then return nil,'Use the private invite code.' end
  local member=self:Member(player)
  if not self:Claim(player.UserId,id) then return nil,'You are already in another lobby.' end
  local accepted,reason=false,nil
  local ok,record=pcall(self.Change,self,id,function(current) accepted,reason=Party.Join(current,member) end)
- if not ok or not accepted then pcall(self.Release,self,player.UserId,id);return nil,reason or 'Unable to join lobby.' end
+ if not ok or not accepted then
+  pcall(self.Release,self,player.UserId,id)
+  if ok and record and self.Browser then pcall(self.Browser.Publish,self.Browser,record) end
+  return nil,reason or 'Unable to join lobby.',{Id=id,Full=reason=='Lobby is full.'}
+ end
  self.Local[player.UserId]=id;self:Notify(record,before)
  return Party.Snapshot(record)
 end
@@ -243,6 +253,8 @@ function Service:Tick()
     end,Rules.LeaseSeconds)
    end
    if changed then self:Notify(record) elseif record.Version~=previousVersion then self:Apply(record) end
+   local host=Party.Member(record,record.HostId)
+   if self.Browser and host and host.Server==self.Server and not changed then pcall(self.Browser.Publish,self.Browser,record) end
    for _,player in Players:GetPlayers() do
     if self.Local[player.UserId]==id then
      if record.Status=='Closed' or not Party.Member(record,player.UserId) then self:Apply(record)
@@ -258,6 +270,7 @@ end
 function Service.Start(getData,saveData)
  local self=setmetatable({GetData=getData,SaveData=saveData,Server=game.JobId~='' and game.JobId or Http:GenerateGUID(false),
   Local={},Cache={},Teleporting={},Random=Random.new()},Service)
+ self.Browser=Browser.new()
  self.Parties=Memory:GetSortedMap(Rules.StoreName..'_Parties')
  self.Membership=Memory:GetHashMap(Rules.StoreName..'_Members')
  self.Codes=Memory:GetHashMap(Rules.StoreName..'_Codes')
@@ -268,6 +281,16 @@ function Service.Start(getData,saveData)
  end
  self.Update=remote('MatchmakingState','RemoteEvent')
  local request=remote('MatchmakingRequest','RemoteFunction')
+ local browse=remote('MatchmakingBrowse','RemoteFunction')
+ local browseBusy,browseLast={},{}
+ browse.OnServerInvoke=function(player,input)
+  if browseBusy[player] then return {RetryAfter=2} end
+  if browseLast[player] and os.clock()-browseLast[player]<2 then return {RetryAfter=2} end
+  browseBusy[player]=true;browseLast[player]=os.clock()
+  local ok,result=pcall(self.Browser.List,self.Browser,player,input)
+  browseBusy[player]=nil
+  return if ok then result else {Error='Unable to load lobbies. Please try again.'}
+ end
  local busy,last={},{}
  request.OnServerInvoke=function(player,action,arg)
   if busy[player] or (last[player] and os.clock()-last[player]<0.5) then return {Error='Please wait a moment.'} end
@@ -278,7 +301,7 @@ function Service.Start(getData,saveData)
     return {Lobby=id and self.Cache[id] and Party.Snapshot(self.Cache[id])}
    elseif action=='Create' then local lobby,err=self:Create(player,arg);return {Lobby=lobby,Error=err}
    elseif action=='JoinCode' then local lobby,err=self:Join(player,nil,arg);return {Lobby=lobby,Error=err}
-   elseif action=='JoinPublic' then local lobby,err=self:Join(player,arg);return {Lobby=lobby,Error=err}
+   elseif action=='JoinPublic' then local lobby,err,unavailable=self:Join(player,arg);return {Lobby=lobby,Error=err,Unavailable=unavailable}
    elseif action=='Leave' then local success,err=self:Leave(player);return {Success=success,Error=err}
    elseif action=='Kick' then
     if type(arg)~='number' then return {Error='Invalid member.'} end
@@ -305,10 +328,14 @@ function Service.Start(getData,saveData)
    local id=self.Local[player.UserId];local record=id and self.Cache[id]
    if record and record.Status=='Open' then pcall(self.Leave,self,player) end
    self.Local[player.UserId]=nil;self.Teleporting[player]=nil;busy[player]=nil;last[player]=nil
+   browseBusy[player]=nil;browseLast[player]=nil;self.Browser:Forget(player)
    local used=false;for _,other in self.Local do if other==id then used=true;break end end
    if id and not used then self.Cache[id]=nil end
   end)
  end)
+ local function loadRegion(player) task.spawn(function() self.Browser:Region(player) end) end
+ Players.PlayerAdded:Connect(loadRegion)
+ for _,player in Players:GetPlayers() do loadRegion(player) end
  Teleport.TeleportInitFailed:Connect(function(player,_,_,placeId,options)
   local attempt=self.Teleporting[player]
   if attempt and attempt.Ticket and options and options.ReservedServerAccessCode==attempt.Ticket.AccessCode and placeId==attempt.Ticket.PlaceId and attempt.Attempts<3 and os.clock()<attempt.Deadline then task.delay(3,attempt.Send) end

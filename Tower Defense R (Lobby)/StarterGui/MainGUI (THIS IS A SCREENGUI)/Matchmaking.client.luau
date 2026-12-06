@@ -17,6 +17,7 @@ local profileCard=gui:WaitForChild('PlayerProfileCard')
 local profileOpen=gui:FindFirstChild('OpenMatchmakingProfile') or Instance.new('BindableEvent')
 profileOpen.Name='OpenMatchmakingProfile';profileOpen.Parent=gui
 local lobby,busy,settings,lastClosedId
+local browser
 local codeVisible=false
 local slots={}
 local slotsArea=view:WaitForChild('PlayerArea')
@@ -46,6 +47,25 @@ local function errorMessage(message)
   task.delay(3,function() copy:Destroy() end)
  else warn(message) end
  local sound=child(child(gui,'Sounds'),'Error');if sound then sound:Play() end
+end
+local function kickMessage(message)
+ local area=gui:FindFirstChild('Messages')
+ if not area then errorMessage(message);return end
+ local source=area:FindFirstChild('Error') or area:FindFirstChild('Message') or area:FindFirstChild('Template')
+ local copy
+ if source and source:IsA('GuiObject') then
+  copy=source:Clone();text(copy,message)
+  for _,label in copy:GetDescendants() do
+   if label:IsA('TextLabel') then label.Text=message end
+  end
+ else
+  copy=Instance.new('TextLabel');copy.Name='MatchmakingError';copy.Size=UDim2.new(1,0,0,36)
+  copy.BackgroundTransparency=1;copy.TextColor3=Color3.fromRGB(255,80,80);copy.Font=Enum.Font.GothamBold
+  copy.TextScaled=true;copy.TextWrapped=true;copy.Text=message
+ end
+ copy.Visible=true;copy.Parent=area;area.Visible=true
+ local sound=child(child(gui,'Sounds'),'Error');if sound then sound:Play() end
+ task.delay(4,function() copy:Destroy() end)
 end
 local function page(target)
  for _,frame in {home,create,view} do frame.Visible=frame==target end
@@ -140,11 +160,17 @@ local function apply(result)
  if result.Error then errorMessage(result.Error) end
  if result.Closed then
   lastClosedId=result.Id or (lobby and lobby.Id)
-  if not lobby or not result.Id or lobby.Id==result.Id then lobby=nil;codeVisible=false;page(home) end
+  if not lobby or not result.Id or lobby.Id==result.Id then
+   lobby=nil;codeVisible=false;page(home)
+   if result.Kicked then
+    restoreProfile=false;profileCard.Visible=false;root.Visible=false
+    kickMessage('You were kicked from the lobby.')
+   end
+  end
  end
  if result.Lobby then
   if result.Lobby.Id==lastClosedId or (lobby and lobby.Id==result.Lobby.Id and lobby.Version>result.Lobby.Version) then return end
-  if not lobby or lobby.Id~=result.Lobby.Id then codeVisible=false end
+  if not lobby or lobby.Id~=result.Lobby.Id then codeVisible=false;if browser then browser:Reset() end end
   lobby=result.Lobby;renderLobby();page(view)
  end
 end
@@ -243,7 +269,8 @@ for _,choice in modifierChoices do
  end)
 end
 connect(button(home.Options.Create).Activated,function() reset();page(create) end)
-connect(button(home.Options.Lobbies).Activated,function() if viewer then page(viewer) end end)
+local homeOptions=home:FindFirstChild('Options') or root:WaitForChild('Options')
+connect(button(homeOptions.Lobbies).Activated,function() if viewer then page(viewer) end end)
 local back=child(child(home,'SecondaryOptions'),'Return')
 if button(back) then connect(button(back).Activated,function() root.Visible=false end) end
 connect(button(create.Options.Cancel).Activated,function() reset();page(home) end)
@@ -262,6 +289,11 @@ end)
 script.Destroying:Connect(function()
  for _,connection in connections do connection:Disconnect() end
  for _,entry in slots do entry.Frame:Destroy() end
+ if browser then browser:Destroy() end
 end)
 reset();page(home)
+if viewer then
+ browser=require(Rep.GameModules:WaitForChild('MatchmakingBrowserUI')).Start({Root=root,Viewer=viewer,Player=player,
+  Invoke=invoke,Home=function() page(home) end,Button=button,Text=text,Mark=mark,CollectChoices=collectChoices,Difficulty=setDifficulty})
+end
 task.spawn(function() invoke('Status') end)
