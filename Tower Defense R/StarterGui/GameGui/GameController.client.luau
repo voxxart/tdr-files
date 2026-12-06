@@ -2628,57 +2628,57 @@ end)
 
 --MODIFIERS--
 do
- local values=info:WaitForChild('Modifiers')
- local indicators=gui:WaitForChild('Modifiers')
- local valueConnections={}
- local connections={}
- local function normalize(name) return string.lower(name):gsub('[%W_]','') end
- local aliases={morehp='doublehp'}
- local known={halfcash=true,doublehp=true,deathwish=true,reducedplacement=true,
-  nowavereward=true,lastlife=true,generousfarms=true,morestartingcash=true,
-  extralives=true,inflation=true,cheaperupgrades=true,buffedenemies=true}
- local function refresh()
-  local flags={}
-  for _,value in values:GetChildren() do
-   if value:IsA('BoolValue') then flags[normalize(value.Name)]=value end
-  end
-  local anyVisible=false
-  for _,indicator in indicators:GetChildren() do
-   if indicator:IsA('GuiObject') then
-    local name=normalize(indicator.Name)
-    if name=='expweekend' then
-     -- EXPWeekendIndicator owns this icon; include its state when showing the container.
-     anyVisible=anyVisible or info:GetAttribute('EXPWeekendActive')==true
-    else
-     local key=aliases[name] or name
-     local value=flags[key]
-     if value or known[key] then indicator.Visible=value~=nil and value.Value==true end
-     anyVisible=anyVisible or indicator.Visible
-    end
-   end
-  end
-  indicators.Visible=anyVisible
- end
- local function watch(value)
-  if value:IsA('BoolValue') and not valueConnections[value] then
-   valueConnections[value]=value:GetPropertyChangedSignal('Value'):Connect(refresh)
-  end
- end
- connections[#connections+1]=values.ChildAdded:Connect(function(value) watch(value);refresh() end)
- connections[#connections+1]=values.ChildRemoved:Connect(function(value)
-  local connection=valueConnections[value]
-  if connection then connection:Disconnect();valueConnections[value]=nil end
-  refresh()
- end)
- connections[#connections+1]=indicators.ChildAdded:Connect(refresh)
- connections[#connections+1]=info:GetAttributeChangedSignal('EXPWeekendActive'):Connect(refresh)
- for _,value in values:GetChildren() do watch(value) end
- -- Matchmaking may enable modifiers before this LocalScript starts.
- refresh()
- script.Destroying:Connect(function()
-  for _,connection in connections do connection:Disconnect() end
-  for _,connection in valueConnections do connection:Disconnect() end
- end)
+	local values=info:WaitForChild('Modifiers')
+	local indicators=gui:WaitForChild('Modifiers')
+	local valueConnections={}
+	local connections={}
+	local function normalize(name) return string.lower(name):gsub('[%W_]','') end
+	local aliases={morehp='doublehp'}
+	local known={halfcash=true,doublehp=true,deathwish=true,reducedplacement=true,
+		nowavereward=true,lastlife=true,generousfarms=true,morestartingcash=true,
+		extralives=true,inflation=true,cheaperupgrades=true,buffedenemies=true}
+	local function refresh()
+		local flags={}
+		for _,value in values:GetChildren() do
+			if value:IsA('BoolValue') then flags[normalize(value.Name)]=value end
+		end
+		local anyVisible=false
+		for _,indicator in indicators:GetChildren() do
+			if indicator:IsA('GuiObject') then
+				local name=normalize(indicator.Name)
+				if name=='expweekend' then
+					-- EXPWeekendIndicator owns this icon; include its state when showing the container.
+					anyVisible=anyVisible or info:GetAttribute('EXPWeekendActive')==true
+				else
+					local key=aliases[name] or name
+					local value=flags[key]
+					if value or known[key] then indicator.Visible=value~=nil and value.Value==true end
+					anyVisible=anyVisible or indicator.Visible
+				end
+			end
+		end
+		indicators.Visible=anyVisible
+	end
+	local function watch(value)
+		if value:IsA('BoolValue') and not valueConnections[value] then
+			valueConnections[value]=value:GetPropertyChangedSignal('Value'):Connect(refresh)
+		end
+	end
+	connections[#connections+1]=values.ChildAdded:Connect(function(value) watch(value);refresh() end)
+	connections[#connections+1]=values.ChildRemoved:Connect(function(value)
+		local connection=valueConnections[value]
+		if connection then connection:Disconnect();valueConnections[value]=nil end
+		refresh()
+	end)
+	connections[#connections+1]=indicators.ChildAdded:Connect(refresh)
+	connections[#connections+1]=info:GetAttributeChangedSignal('EXPWeekendActive'):Connect(refresh)
+	for _,value in values:GetChildren() do watch(value) end
+	-- Matchmaking may enable modifiers before this LocalScript starts.
+	refresh()
+	script.Destroying:Connect(function()
+		for _,connection in connections do connection:Disconnect() end
+		for _,connection in valueConnections do connection:Disconnect() end
+	end)
 end
 
 
@@ -4248,10 +4248,10 @@ local function DisplayEndScreen(status)
 	local Multiplier = 1
 
 	local modifierBonus = {
-		["Double HP"] = 0.06,
-		["Last Life"] = 0.04,
-		["Reduced Placement"] = 0.02,
-		["Death Wish"] = 1,
+		["Double HP"] = 0.25,
+		["Last Life"] = 0.15,
+		["Reduced Placement"] = 0.08,
+		["Death Wish"] = 2,
 		["More Starting Cash"] = -0.3,
 		["Generous Farms"] = -0.65,
 		["Extra Lives"] = -0.4,
@@ -4283,44 +4283,44 @@ local function DisplayEndScreen(status)
 		return Coins, experience, victoryWins, gems, BP
 	end
 	if difficulty == "Easy" then
-		if wave <= 5 then
+		if wave <= 4 then
 			Coins, exp, wins, gems, BP = calculateRewards(
 				3 * modeBonus.Value,
 				0.75 * modeBonus.Value,
 				0,0,0
 			)
-		elseif wave <= 10 then
+		elseif wave <= 7 then
 			Coins, exp, wins, gems, BP = calculateRewards(
 				5 * modeBonus.Value,
 				1.25 * modeBonus.Value,
-				0,0,25
+				0,0,0
+			)
+		elseif wave <= 12 then
+			Coins, exp, wins, gems, BP = calculateRewards(
+				7 * modeBonus.Value,
+				1.25 * modeBonus.Value,
+				0,0,0
 			)
 		elseif wave <= 15 then
 			Coins, exp, wins, gems, BP = calculateRewards(
-				7 * modeBonus.Value,
-				2 * modeBonus.Value,
-				0,0,55
-			)
-		elseif wave <= 18 then
-			Coins, exp, wins, gems, BP = calculateRewards(
 				9 * modeBonus.Value,
-				2.75 * modeBonus.Value,
-				0,0,80
+				1.5 * modeBonus.Value,
+				0,0,0
 			)
-		elseif wave <= 20 then
+		elseif wave <= 16 then
 			Coins, exp, wins, gems, BP = calculateRewards(
 				11 * modeBonus.Value,
-				3.5 * modeBonus.Value,
-				0,0,95
+				2 * modeBonus.Value,
+				0,0,0
 			)
 		end
 
 		if isTriumph then
-			Coins = math.round(210 * modeBonus.Value * Multiplier)
+			Coins = math.round(275 * modeBonus.Value * Multiplier)
 			exp = math.round(75 * Multiplier * modeBonus.Value)
 			wins = 1
 			gems = math.round(20 * modeBonus.Value * Multiplier)
-			BP = 110
+			BP = 0
 		end
 
 
