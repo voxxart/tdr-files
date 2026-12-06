@@ -37,7 +37,7 @@ local button=function(value) return value end
 local lobby={Id='one',HostId=1,Status='Open',Code='ABC123',Settings={Map='Oasis',Mode='Normal',MaxPlayers=4,Visibility='Private',Modifiers={LastLife=true}},Members={{UserId=1,DisplayName='Host',Level=7,Color={1,2,3}},{UserId=2,DisplayName='Guest',Level=3,Color={10,20,30}}}}
 local codeVisible=false
 local renderLobby
-'''+extract('renderLobby=function()','for category,key in {Visibility=')+r'''
+'''+extract('renderLobby=function()','for key,choices in settingChoices do')+r'''
 renderLobby()
 assert(created==4 and slots[1].Frame.PlayerName.Text=='Host (Host)' and slots[1].Frame.Lvl.Text=='Lvl. 7')
 assert(slots[1].Icon.Stroke.Color[1]==255 and slots[1].Icon.Stroke.Color[2]==255 and slots[1].Icon.Stroke.Color[3]==0)
@@ -51,7 +51,7 @@ lobby.HostId=2;renderLobby();assert(not view.Options.Start.Visible)
 lobby.Status='Launching';renderLobby();assert(not view.Options.Leave.Active)
 lobby.Settings.MaxPlayers=1;lobby.Settings.Visibility='Public';renderLobby()
 assert(not slots[2].Frame.Visible and not view.PrivateLobbyCode.Visible)
-mapInfo(view.MapInfo,lobby.Settings,false);assert(view.MapInfo.Difficulty.Text=='Normal')
+mapInfo(view.MapInfo,lobby.Settings);assert(view.MapInfo.Difficulty.Text=='Very Easy')
 print('Matchmaking UI: stable slot clones, host/member colors, empty slot artwork, code visibility, host-only Start, launch lock and map/mode/reward labels passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

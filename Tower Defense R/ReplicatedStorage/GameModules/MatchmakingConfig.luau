@@ -7,6 +7,7 @@ local Config={
  Sizes={Solo=1,Duo=2,Trio=3,Squad=4},
  MapRewards={['Very Easy']=0.75,Easy=0.90,Normal=1,Hard=1.1,Insane=1.2,Nightmare=1.5},
  Modifiers={
+  ExtraLives={Name='Extra Lives',Bonus=-0.4},
   DeathWish={Name='Death Wish',Bonus=1},
   GenerousFarms={Name='Generous Farms',Bonus=-0.65},
   HalfCash={Name='Half Cash',Bonus=0},

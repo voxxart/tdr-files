@@ -39,7 +39,7 @@ Inside the existing MainGUI.Matchmaking Frame:
 - MatchmakingMenu.Settings.Visibility.Options has Public and Private; MaxPlayers.Options has Solo, Duo, Trio and Squad; Gamemode.Options has Casual, Easy, Normal and Hard. Each option contains Button. A separate white UIStroke named MatchmakingSelection marks the local selection.
 - MatchmakingMenu.MapInfo.ChooseMap.Button opens Selection.MapFrame. Each map-name frame contains Vote (a GuiButton, or a frame containing Button).
 - MatchmakingMenu.MapInfo.ModifierSelection.Button opens Selection.ModifierFrame. Modifier-name frames use Vote in the same way; multiple modifiers can be selected. Each selection closes Selection. Modifier IDs are the keys in MatchmakingConfig.Modifiers. Unknown options, including EXPWeekend, cannot be selected manually; the existing automatic XP-weekend system is retained.
-- MatchmakingMenu.MapInfo has MapImage, MapName, Difficulty and RewardMultiplier. The creation Difficulty text reflects the selected **gamemode**, with the selected map's difficulty gradient. LobbyView.MapInfo has separate Difficulty (**map difficulty**) and Gamemode labels.
+- MatchmakingMenu.MapInfo has MapImage, MapName, Difficulty and RewardMultiplier. Difficulty always shows the selected **map's difficulty**, with its corresponding gradient. LobbyView.MapInfo also has a separate Gamemode label.
 - MatchmakingMenu.Options.Cancel.Button resets to Public / Squad / Normal / first MapIndex.MapNames entry / no modifiers and returns home. Create.Button submits the settings.
 - LobbyView.MapInfo.Modifiers contains the named modifier frames and shows the enabled selections.
 - LobbyView.PlayerArea.Template contains PlayerIcon (ImageLabel with UIStroke and Close ImageButton), Lvl, PlayerName, Loadout (button or frame containing Button) and MissingPlayers. LoadoutButton is also accepted as a name.
@@ -69,3 +69,13 @@ The selected map must exist in ServerStorage.Maps and the mode in ServerStorage.
 Automated tests execute settings validation, map/modifier rewards, capacity, host permissions, private access, cross-server state/kicks/profile access, shared reservation launch, duplicate launch prevention, destination ticket/roster checks, data readiness, empty-slot artwork, colors, invite-code state and menu labels. The existing regression suite also passes.
 
 Live Roblox validation is still required: test private-code and public joins once the next UI phase is wired, members in two Lobby servers, host departure/kick, profile cards across servers, teleport retries, unavailable Casual, all installed modifiers and selected-map startup. Roblox TeleportService cannot be validated end to end with the local Luau runner; use a published test experience for actual cross-server launches.
+
+## Creation-menu binding fixes
+
+Update the Lobby **MatchmakingController LocalScript**, and the **MatchmakingConfig ModuleScript in both Lobby and game**. No other game scripts change in this follow-up.
+
+The size card named `Sqaud` now resolves to the server's canonical `Squad` (four players). `Squad` and `Squads` are also accepted UI names; the client always sends `Squad`. Difficulty displays the map difficulty regardless of the selected gamemode. The rewards label can be named `RewardMultiplier` or `RewardMutliplier`, and refreshes on map/modifier changes.
+
+Bindings recognize display names such as `Death Wish`, `Double HP`, `Generous Farms` and `Reduced Placement`, as well as compact IDs. Both Vote and Button controls are supported, including cards grouped inside another frame. Modifier highlights and LobbyView icons use the same lookup. `None` clears all selections.
+
+The available choices in the supplied screenshot are now recognized: Death Wish, Double HP, Extra Lives, Generous Farms, Inflation, Last Life, More Starting Cash, Reduced Placement and None (clear selection). Extra Lives uses its existing **-0.4** reward bonus. Attrition, Recession and Supercell are unimplemented placeholders, per the user's clarification; they are not selectable or accepted by the server. Their gameplay and reward values are left for their implementation.

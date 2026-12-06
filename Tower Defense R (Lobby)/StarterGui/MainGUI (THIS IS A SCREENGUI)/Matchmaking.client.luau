@@ -57,35 +57,77 @@ local function mark(object,selected)
  if not stroke then stroke=Instance.new('UIStroke');stroke.Name='MatchmakingSelection';stroke.Thickness=2;stroke.Color=Color3.fromRGB(255,255,255);stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Parent=object end
  stroke.Enabled=selected
 end
+-- Studio cards use both compact IDs and display names. Resolve them once when binding.
+local function normalize(name)
+ return string.lower(name):gsub('[%W_]','')
+end
+local function lookup(definitions)
+ local result={}
+ for id,definition in definitions do
+  result[normalize(id)]=id
+  if type(definition)=='table' and definition.Name then result[normalize(definition.Name)]=id end
+ end
+ return result
+end
+local sizeIds=lookup(rules.Sizes)
+sizeIds.squads='Squad';sizeIds.sqaud='Squad';sizeIds.sqauds='Squad'
+local settingIds={Size=sizeIds,Mode=lookup(rules.Modes),Visibility=lookup({Public=true,Private=true})}
+local modifierIds=lookup(rules.Modifiers)
+modifierIds.none='None'
+local function collectChoices(container,ids)
+ local choices,byOption={},{}
+ for _,control in container:GetDescendants() do
+  if not control:IsA('GuiButton') then continue end
+  local name=normalize(control.Name)
+  local score=if name=='vote' then 3 elseif name=='button' then 2 elseif ids[name] then 1 else 0
+  if score==0 then continue end
+  local option=control
+  while option and option~=container do
+   local id=ids[normalize(option.Name)]
+   if id then
+    local existing=byOption[option]
+    if not existing then
+     existing={Option=option,Button=control,Id=id,Score=score};byOption[option]=existing;table.insert(choices,existing)
+    elseif score>existing.Score then existing.Button=control;existing.Score=score end
+    break
+   end
+   option=option.Parent
+  end
+ end
+ return choices
+end
+local settingChoices={}
+for category,key in {Visibility='Visibility',MaxPlayers='Size',Gamemode='Mode'} do
+ settingChoices[key]=collectChoices(create.Settings[category].Options,settingIds[key])
+end
+local mapChoices=collectChoices(selection.MapFrame,lookup(maps.Maps))
+local modifierChoices=collectChoices(selection.ModifierFrame,modifierIds)
 local function setDifficulty(label,difficulty,display)
  text(label,display or difficulty)
  if label then for _,gradient in label:GetDescendants() do
   if gradient:IsA('UIGradient') then gradient.Enabled=gradient.Name==difficulty or gradient.Name==difficulty:gsub(' ','') end
  end end
 end
-local function mapInfo(area,current,isLobby)
+local function mapInfo(area,current)
  local data=maps.Maps[current.Map]
  if not data then return end
  local image=child(area,'MapImage');if image then image.Image=data.Image end
  text(child(area,'MapName'),current.Map)
- -- Creation has one difficulty label; it reflects the selected gamemode.
- -- LobbyView has separate map-difficulty and gamemode labels.
- setDifficulty(child(area,'Difficulty'),data.Difficulty,if isLobby then data.Difficulty else current.Mode)
+ setDifficulty(child(area,'Difficulty'),data.Difficulty)
  text(child(area,'Gamemode'),current.Mode)
- text(child(area,'RewardMultiplier'),string.format('%gx Rewards',rules.Reward(current,maps)))
+ text(child(area,'RewardMultiplier') or child(area,'RewardMutliplier'),string.format('%gx Rewards',rules.Reward(current,maps)))
  local modifiers=child(area,'Modifiers')
  if modifiers then for _,option in modifiers:GetChildren() do
-  if option:IsA('GuiObject') then option.Visible=current.Modifiers[option.Name]==true end
+  if option:IsA('GuiObject') then local id=modifierIds[normalize(option.Name)];option.Visible=id~=nil and current.Modifiers[id]==true end
  end end
 end
 local function renderCreation()
- for category,key in {Visibility='Visibility',MaxPlayers='Size',Gamemode='Mode'} do
-  local options=create.Settings[category].Options
-  for _,option in options:GetChildren() do if option:IsA('GuiObject') and button(option) then mark(option,settings[key]==option.Name) end end
+ for key,choices in settingChoices do
+  for _,choice in choices do mark(choice.Option,settings[key]==choice.Id) end
  end
- mapInfo(create.MapInfo,settings,false)
- for _,option in selection.ModifierFrame:GetChildren() do
-  if option:IsA('GuiObject') then mark(option,settings.Modifiers[option.Name]==true) end
+ mapInfo(create.MapInfo,settings)
+ for _,choice in modifierChoices do
+  mark(choice.Option,if choice.Id=='None' then next(settings.Modifiers)==nil else settings.Modifiers[choice.Id]==true)
  end
 end
 local function reset()
@@ -145,7 +187,7 @@ local function createSlot(index)
 end
 renderLobby=function()
  if not lobby then return end
- mapInfo(view.MapInfo,lobby.Settings,true)
+ mapInfo(view.MapInfo,lobby.Settings)
  local host=lobby.HostId==player.UserId
  local start=button(view.Options.Start);start.Visible=host;start.Active=host and lobby.Status=='Open'
  local leave=button(view.Options.Leave);leave.Active=lobby.Status=='Open'
@@ -179,10 +221,9 @@ renderLobby=function()
   if hidden then hidden.Visible=not codeVisible end;if shown then shown.Visible=codeVisible end
  end
 end
-for category,key in {Visibility='Visibility',MaxPlayers='Size',Gamemode='Mode'} do
- for _,option in create.Settings[category].Options:GetChildren() do
-  local control=button(option)
-  if option:IsA('GuiObject') and control then connect(control.Activated,function() settings[key]=option.Name;renderCreation() end) end
+for key,choices in settingChoices do
+ for _,choice in choices do
+  connect(choice.Button.Activated,function() settings[key]=choice.Id;renderCreation() end)
  end
 end
 local function openSelection(name)
@@ -191,19 +232,15 @@ local function openSelection(name)
 end
 connect(button(create.MapInfo.ChooseMap).Activated,function() openSelection('MapFrame') end)
 connect(button(create.MapInfo.ModifierSelection).Activated,function() openSelection('ModifierFrame') end)
-for _,option in selection.MapFrame:GetChildren() do
- local vote=option:FindFirstChild('Vote')
- if vote and maps.Maps[option.Name] then connect(button(vote).Activated,function() settings.Map=option.Name;selection.Visible=false;renderCreation() end) end
+for _,choice in mapChoices do
+ connect(choice.Button.Activated,function() settings.Map=choice.Id;selection.Visible=false;renderCreation() end)
 end
-for _,option in selection.ModifierFrame:GetChildren() do
- local vote=option:FindFirstChild('Vote')
- if vote then
-  local control=button(vote)
-  if rules.Modifiers[option.Name] then connect(control.Activated,function()
-   settings.Modifiers[option.Name]=if settings.Modifiers[option.Name] then nil else true
-   selection.Visible=false;renderCreation()
-  end) else control.Active=false end
- end
+for _,choice in modifierChoices do
+ connect(choice.Button.Activated,function()
+  if choice.Id=='None' then settings.Modifiers={}
+  else settings.Modifiers[choice.Id]=if settings.Modifiers[choice.Id] then nil else true end
+  selection.Visible=false;renderCreation()
+ end)
 end
 connect(button(home.Options.Create).Activated,function() reset();page(create) end)
 connect(button(home.Options.Lobbies).Activated,function() if viewer then page(viewer) end end)

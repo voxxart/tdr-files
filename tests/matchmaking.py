@@ -14,6 +14,7 @@ local function settings(size,visibility)
 end
 for size,count in Rules.Sizes do local result=Rules.Validate(settings(size),Maps);assert(result.MaxPlayers==count) end
 for _,field in {'Map','Mode','Size','Visibility'} do local input=settings();input[field]='forged';assert(not Rules.Validate(input,Maps)) end
+local extra=settings();extra.Modifiers={ExtraLives=true};assert(math.abs(Rules.Reward(Rules.Validate(extra,Maps),Maps)-.35)<1e-6)
 local input=settings();input.Modifiers={EXPWeekend=true};assert(not Rules.Validate(input,Maps))
 input.Modifiers={LastLife=false};assert(not Rules.Validate(input,Maps))
 input.Modifiers={DeathWish=true,LastLife=true};input.Map='Deadend Valley'
