@@ -154,6 +154,10 @@ function round.StartGame()
 		waves = 26
 	elseif mode == "Hard" then
 		waves = 32
+	elseif mode == "Casual" then
+		local definition=require(script.Parent:WaitForChild('CasualWaves'))
+		waves=definition.Count;round.GetCasual=definition.Spawn
+		assert(type(waves)=='number' and waves>0 and waves<math.huge and waves==math.floor(waves) and type(round.GetCasual)=='function','CasualWaves requires a positive integer Count and Spawn')
 	end
 	info.Message.Value = ""
 	local generation = Match.Begin()
@@ -178,7 +182,7 @@ function round.StartGame()
 		info.Wave.Value = wave
 		info.Message.Value = ""
 
-		local spawnWave=if mode=="Easy" then round.GetEasy elseif mode=="Normal" then round.GetNormal else round.GetHard
+		local spawnWave=if mode=="Easy" then round.GetEasy elseif mode=="Normal" then round.GetNormal elseif mode=="Casual" then round.GetCasual else round.GetHard
 		local currentWave=wave
 		local scopedMob={Spawn=function(...)
 			if Match.IsCurrent(generation) then return mob.Spawn(...) end
@@ -338,7 +342,8 @@ function round.StartGame()
 end
 
 function round.LoadMap()
-	local votedMap = round.ToggleVoting()
+	local admission=require(game.ServerScriptService.Simulation.MatchmakingAdmission).Get()
+	local votedMap = if admission then admission.Map else round.ToggleVoting()
 	local mapFolder = ServerStorage.Maps:FindFirstChild(votedMap)
 	if not mapFolder then
 		mapFolder = ServerStorage.Maps.Grassland
@@ -431,10 +436,12 @@ end
 
 
 function round.LoadMode()
-	local votedMode = round.ToggleVotingMode()
+	local admission=require(game.ServerScriptService.Simulation.MatchmakingAdmission).Get()
+	local votedMode = if admission then admission.Mode else round.ToggleVotingMode()
+	if admission then info.Gamemode.Value=votedMode end
 	local modeValue = ServerStorage.Modes:FindFirstChild(votedMode)
 	if not modeValue then
-		modeValue = ServerStorage.Maps.Easy
+		modeValue = ServerStorage.Modes.Easy
 	end
 
 	return modeValue.Name

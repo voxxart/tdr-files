@@ -4059,6 +4059,8 @@ local function DisplayEndScreen(status)
 	local map = workspace.Map:FindFirstChildOfClass("Folder").Name
 	local modeBonus = workspace.Info.DifficultyMultiplier
 	local modeBonusPerc = workspace.Info.DifficultyMultiplierPercent
+	local queuedMultiplier = info:GetAttribute("MatchmakingRewardMultiplier")
+	if type(queuedMultiplier) == "number" then modeBonus = {Value=1} end
 
 	------------------------------------------------
 	-- FIRST TIME MEDAL
@@ -4234,6 +4236,8 @@ local function DisplayEndScreen(status)
 		end
 	end
 
+	if type(queuedMultiplier) == "number" then Multiplier = math.max(0,queuedMultiplier) end
+
 	local Coins, exp, wins, gems, BP = 0, 0, 0,0, 0
 	local wave = info.Wave.Value
 	local isTriumph = status == "VICTORY"
@@ -4401,6 +4405,15 @@ local function DisplayEndScreen(status)
 	------------------------------------------------
 	-- FIRST TIME MEDAL REWARD BONUS
 	------------------------------------------------
+
+	if type(queuedMultiplier) == "number" then
+		if not isTriumph then
+			Coins = math.max(0,math.round(Coins * Multiplier))
+			exp = math.max(0,math.round(exp * Multiplier))
+			gems = math.max(0,math.round(gems * Multiplier))
+		end
+		BP = math.max(0,math.round(BP * Multiplier))
+	end
 
 	if isFirstTimeMedal then
 

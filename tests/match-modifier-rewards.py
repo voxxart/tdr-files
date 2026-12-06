@@ -17,6 +17,8 @@ local enabled={}
 local mods={GetChildren=function() return enabled end,FindFirstChild=function() return nil end}
 local info={Modifiers=mods,Wave={Value=5},Gamemode={Value='Easy'},Message={Value='GAME OVER'},DifficultyMultiplier={Value=1}}
 function info:WaitForChild() return mods end
+local queuedMultiplier
+function info:GetAttribute() return queuedMultiplier end
 local workspace={Info=info,Map={FindFirstChildOfClass=function() return {Name='Outskirts',FindFirstChild=function() return nil end} end}}
 local generation=1
 local Match={Capture=function() return generation end}
@@ -61,6 +63,9 @@ fresh('Hard',20,'GAME OVER',{'Generous Farms','Extra Lives'})
 saveData(player);assert(data[1].Coins==0 and data[1].Exp==0 and data[1].Pumpkins==0 and data[1].Losses==1)
 fresh('Normal',10,'',{})
 saveData(player);assert(data[1].Wins==0 and data[1].Losses==0,'mid-match exit is not an actual loss')
+fresh('Hard',32,'VICTORY',{'Last Life'})
+queuedMultiplier=1.54
+saveData(player);assert(data[1].Coins==2264,'queued rewards must add map and modifier bonuses, not multiply them')
 print('Match payouts: reductions at every stage, per-modifier wins, losses, medals, nonnegative rewards and once-per-match credit passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

@@ -175,6 +175,11 @@ local function saveData(player)
 	local isTriumph = info.Message.Value == "VICTORY"
 	local modeBonus = workspace.Info.DifficultyMultiplier
 	local modifierPolicy = ModifierRewards.Read(info:WaitForChild("Modifiers"))
+	local queuedMultiplier=info:GetAttribute("MatchmakingRewardMultiplier")
+	if type(queuedMultiplier)=="number" then
+		modeBonus={Value=1}
+		modifierPolicy.Multiplier=math.max(0,queuedMultiplier)
+	end
 	local eligibleWin = isTriumph and not modifierPolicy.Reducing
 	
 	------------------------------------------------

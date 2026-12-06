@@ -557,9 +557,12 @@ local function GetTowerDataKey(PlayerData)
 	local Skins =
 		PlayerData.SelectedSkins or {}
 
-	return table.concat(Towers, "|")
-		.. "||"
-		.. table.concat(Skins, "|")
+	local skinEntries = {}
+	for key, value in Skins do
+		table.insert(skinEntries, tostring(key) .. "=" .. tostring(value))
+	end
+	table.sort(skinEntries)
+	return table.concat(Towers, "|") .. "||" .. table.concat(skinEntries, "|")
 
 end
 
@@ -581,7 +584,7 @@ task.spawn(function()
 				pcall(function()
 
 					return GetPlayerProfile:InvokeServer(
-						selectedPlayer
+						if type(selectedPlayer)=="table" then selectedPlayer.UserId else selectedPlayer
 					)
 
 				end)
@@ -968,13 +971,14 @@ local function OpenPlayerProfile(
 		pcall(function()
 
 			return GetPlayerProfile:InvokeServer(
-				selectedPlayer
+				if type(selectedPlayer)=="table" then selectedPlayer.UserId else selectedPlayer
 			)
 
 		end)
 
 	if not success then
-
+		selectedPlayer = nil
+		ProfileCard.Visible = false
 		warn(
 			"Failed to get player profile:",
 			result
@@ -987,7 +991,8 @@ local function OpenPlayerProfile(
 	PlayerData = result
 
 	if not PlayerData then
-
+		selectedPlayer = nil
+		ProfileCard.Visible = false
 		warn(
 			"Failed to get player profile"
 		)
@@ -1216,4 +1221,10 @@ OpenMapIndexButton.Activated:Connect(function()
 	ProfileCard.PlayerMapIndex.Visible =
 		not ProfileCard.PlayerMapIndex.Visible
 
+end)
+-- Same profile card for party members, including members in another Lobby server.
+local partyProfile=GameGUI:FindFirstChild("OpenMatchmakingProfile") or Instance.new("BindableEvent")
+partyProfile.Name="OpenMatchmakingProfile";partyProfile.Parent=GameGUI
+partyProfile.Event:Connect(function(member)
+ if type(member)=="table" and type(member.UserId)=="number" then OpenPlayerProfile(member) end
 end)

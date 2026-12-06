@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local MAX_SELECTED_TOWERS = 6
+local matchmaking
 
 local CURRENT_UPDATE = "V.12.02.26"
 local showUpdateLog = ReplicatedStorage:WaitForChild("ShowUpdateLog")
@@ -1038,6 +1039,7 @@ end
 -- Standard achievements are now validated by QuestSystem.Service.
 
 ReplicatedStorage.GetPlayerProfile.OnServerInvoke = function(player, targetPlayer)
+	if type(targetPlayer)=="number" then return matchmaking and matchmaking:GetProfile(player,targetPlayer) end
 	if not targetPlayer or not targetPlayer:IsA("Player") then
 		return nil
 	end
@@ -1244,3 +1246,5 @@ require(script.Parent.SeasonShopService).Start(function(player) return data[play
  for _,key in {"CandyCanes","Coins","Gems"} do player:SetAttribute(key,playerData[key] or 0) end
  ReplicatedStorage.Refresh:FireClient(player)
 end)
+
+matchmaking=require(script.Parent.Matchmaking.Service).Start(function(player) return data[player.UserId] end,SaveData)
