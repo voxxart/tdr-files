@@ -167,12 +167,21 @@ local function run(newTower)
 			shieldedTowers[t] = data
 
 			-- The global stun system calls this BEFORE a stun is applied.
-			data.consumeCallback = function(_reason)
+			data.consumeCallback = function(reason)
 				if shieldedTowers[t] ~= data then
 					return
 				end
 
-				removeShield(t)
+				if reason == "Stun" then
+					-- Some attacks add their stun before writing damage. Stop blocking
+					-- new stuns now, but retain HP protection for the rest of this hit.
+					-- The registry has already retired this callback's stun protection.
+					task_defer(function()
+						if shieldedTowers[t] == data then removeShield(t) end
+					end)
+				else
+					removeShield(t)
+				end
 			end
 
 			registerTowerStunShield(t, data.consumeCallback)
@@ -211,7 +220,10 @@ local function run(newTower)
 
 					-- Damage is fully absorbed; consuming the shield happens
 					-- only AFTER HP has been restored.
-					consumeTowerStunShields(t, "Damage")
+					if not consumeTowerStunShields(t, "Damage") then
+						-- A stun-first hit already unregistered this shield.
+						removeShield(t)
+					end
 				else
 					d.lastHP = hp.Value
 				end

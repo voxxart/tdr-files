@@ -203,6 +203,8 @@ local TowerRegenStates = setmetatable({}, { __mode = "k" })
 -- It is also used by the HP protection path so shielded damage is treated as
 -- blocked damage rather than real tower damage.
 -- ============================================================
+local clearTowerStun
+local ShieldDamageStunGuards = setmetatable({}, {__mode="k"})
 local ActiveTowerStunShields = setmetatable({}, { __mode = "k" })
 
 local function registerTowerStunShield(towerModel, consumeCallback)
@@ -236,6 +238,14 @@ end
 
 local function hasActiveTowerStunShield(towerModel)
 	local bucket = ActiveTowerStunShields[towerModel]
+	if bucket then for _, active in pairs(bucket) do if active then return true end end end
+	return false
+end
+
+local function hasTowerShieldDamageProtection(towerModel)
+	-- A stun-first hit retires stun protection immediately but keeps damage
+	-- protection until the hit finishes or its following damage is absorbed.
+	local bucket = ActiveTowerStunShields[towerModel]
 	return bucket ~= nil and next(bucket) ~= nil
 end
 
@@ -247,14 +257,21 @@ local function consumeTowerStunShields(towerModel, reason)
 
 	-- Copy first because each callback unregisters itself while being consumed.
 	local callbacks = {}
-	for callback in pairs(bucket) do
-		callbacks[#callbacks + 1] = callback
+	for callback, active in pairs(bucket) do
+		if reason ~= "Stun" or active then callbacks[#callbacks + 1] = callback end
 	end
 
 	if #callbacks == 0 then
-		ActiveTowerStunShields[towerModel] = nil
+		if next(bucket) == nil then ActiveTowerStunShields[towerModel] = nil end
 		return false
 	end
+	if reason == "Stun" then
+		for _, callback in ipairs(callbacks) do bucket[callback] = false end
+	end
+
+	-- A shield break cleanses the tower, including stuns predating the shield.
+	-- Damage-first attacks can add their stun immediately after the HP callback.
+	if clearTowerStun then clearTowerStun(towerModel, reason) end
 
 	for _, callback in ipairs(callbacks) do
 		local ok, err = pcall(callback, reason)
@@ -328,7 +345,7 @@ local function registerTowerRegen(towerModel)
 			-- Tree stun shields restore blocked damage immediately, so a hit
 			-- absorbed by one should not restart passive regen either.
 			if currentHealth < previousHealth then
-				if not hasActiveTowerStunShield(towerModel) then
+				if not hasTowerShieldDamageProtection(towerModel) then
 					state.LastDamage = os_clock()
 				end
 			end
@@ -3600,20 +3617,44 @@ local function publishStunDeadline(config,state)
 	config:SetAttribute("StunnedUntil",deadline)
 	return deadline
 end
+clearTowerStun = function(towerModel, reason)
+ local config=towerModel and towerModel:FindFirstChild("Config")
+ if not config or not config.Parent then return end
+ if reason=="Damage" then
+  -- Cover only this damage dispatch, not a timed immunity after the shield is gone.
+  local guard={};ShieldDamageStunGuards[config]=guard
+  task_defer(function()
+   if ShieldDamageStunGuards[config]==guard then ShieldDamageStunGuards[config]=nil end
+  end)
+ end
+ clearStunNow(config)
+ -- Clear owned visuals even if the tower only had a stale marker/attribute.
+ local head=getHeadPart(towerModel)
+ if head and head.Parent then pcall(destroyOurFx,head) end
+end
+local function discardBlockedStun(config,marker)
+ local state=StunState[config]
+ if state then
+  state.Markers[marker]=nil
+  if not publishStunDeadline(config,state) then clearStunNow(config,true) end
+ else config:SetAttribute("StunnedUntil",nil) end
+ task_defer(function()
+  local current=StunState[config]
+  -- Do not erase a later, unshielded refresh that reused this same Instance.
+  if marker.Parent==config and not (current and current.Markers[marker]) then pcall(marker.Destroy,marker) end
+ end)
+end
 local function startOrRefreshStun(towerModel,config,marker)
 	if not towerModel.Parent or not config.Parent or marker.Parent~=config then return end
 	local value=marker.Value
 	local duration=if type(value)=="number" and value==value and math.abs(value)~=math_huge then math_max(0,value/safeGameSpeed()) else 0
+	if ShieldDamageStunGuards[config] then
+		discardBlockedStun(config,marker)
+		return
+	end
 	if duration>0 and hasActiveTowerStunShield(towerModel) then
 		consumeTowerStunShields(towerModel,"Stun")
-		-- Remove only this blocked marker after dispatch; do not erase a newer,
-		-- unshielded stun that may arrive before the deferred callback runs.
-		local state=StunState[config]
-		if state then
-			state.Markers[marker]=nil
-			if not publishStunDeadline(config,state) then clearStunNow(config,true) end
-		else config:SetAttribute("StunnedUntil",nil) end
-		task_defer(function() if marker.Parent==config then pcall(marker.Destroy,marker) end end)
+		discardBlockedStun(config,marker)
 		return
 	end
 	local state=StunState[config]
@@ -3650,6 +3691,7 @@ local function hookTowerForStun(towerModel)
 	end))
 	table.insert(hook.Connections,config.Destroying:Connect(function()
 		clearStunNow(config,true)
+		ShieldDamageStunGuards[config]=nil
 		for _,connection in hook.Markers do connection:Disconnect() end
 		for _,connection in hook.Connections do connection:Disconnect() end
 		StunHooks[config]=nil
