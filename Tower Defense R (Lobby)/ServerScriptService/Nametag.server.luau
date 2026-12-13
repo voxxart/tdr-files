@@ -83,7 +83,42 @@ local CustomFlairFonts = {
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
+	
+	Sunset = Font.new(
+		"rbxasset://fonts/families/Montserrat.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
+	
+	Midnight = Font.new(
+		"rbxasset://fonts/families/Montserrat.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
+	
+	Lava = Font.new(
+		"rbxasset://fonts/families/Montserrat.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
+	
+	Electric = Font.new(
+		"rbxasset://fonts/families/Montserrat.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
+	
+	Botanical = Font.new(
+		"rbxasset://fonts/families/Kalam.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
 
+	Frozen = Font.new(
+		"rbxasset://fonts/families/Comic.json",
+		Enum.FontWeight.SemiBold,
+		Enum.FontStyle.Normal
+	),
 
 	Doombringer = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
@@ -159,6 +194,18 @@ local CustomStrokeColors = {
 	QATESTER = Color3.fromRGB(29, 0, 43),
 
 	Noobicus = Color3.fromRGB(68, 68, 68),
+	
+	Sunset = Color3.fromRGB(66, 22, 66),
+	
+	Midnight = Color3.fromRGB(42,0,126),
+	
+	Lava = Color3.fromRGB(42,0,126),
+	
+	Botanical = Color3.fromRGB(0,47,0),
+	
+	Frozen = Color3.fromRGB(0,74,111),
+	
+	Electric = Color3.fromRGB(44,44,0),
 
 	Doombringer = Color3.fromRGB(86, 0, 0),
 
