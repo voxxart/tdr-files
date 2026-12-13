@@ -90,7 +90,7 @@ local Nametags = {
 		ProductId = 0,
 	},
 	Sunset = {
-		Effect = {Type="Wave",Speed=0.28,Amplitude=2.6,Wavelength=14},
+		--[[Effect = {Type="Wave",Speed=0.5,Amplitude=2.6,Wavelength=28},]]--
 		Tag = "Sunset",
 		DisplayName = "Sunset",
 		Desc = "Simple nametag that recolors your displayname.",
@@ -120,7 +120,7 @@ local Nametags = {
 		Price = 6400,
 		ProductId = 0,
 	},
-	
+
 	Electric = {
 		Tag = "Electric",
 		DisplayName = "Electric",
@@ -131,7 +131,7 @@ local Nametags = {
 		Price = 10000,
 		ProductId = 0,
 	},
-	
+
 	Frozen = {
 		Tag = "Frozen",
 		DisplayName = "Frozen",
@@ -172,6 +172,17 @@ local Nametags = {
 		Price = 0,
 		ProductId = 0,
 	},
+	HiddenWave = {
+		Effect = {Type="Glitch",Interval=3.2,Duration=1,Amplitude=3.2,Bands=7},
+		Tag = "HiddenWave",
+		DisplayName = "HiddenWave",
+		Desc = "Earned from triumphing ??? wave",
+		PurchaseType = "Exclusive",
+		ImgID = "",
+		Order = 50,
+		Price = 0,
+		ProductId = 0,
+	},
 	QATESTER = {
 		Tag = "Qa-Tester",
 		DisplayName = "QATESTER",
@@ -183,7 +194,6 @@ local Nametags = {
 		ProductId = 0,
 	},
 	Developer = {
-		Effect = {Type="Glitch",Interval=3.2,Duration=0.45,Amplitude=3.2,Bands=7},
 		Tag = "Developer",
 		DisplayName = "Developer",
 		Desc = "Nametag showing your role in the development of TDR!",
