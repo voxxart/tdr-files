@@ -15,18 +15,20 @@ local V={}
 V.__index=function(v,key) if key=='Magnitude' then return math.sqrt(v.X*v.X+v.Y*v.Y+v.Z*v.Z) end end
 V.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Z=a.Z-b.Z},V) end
 local function vec(x,y,z) return setmetatable({X=x,Y=y,Z=z or 0},V) end
-local UDim2={fromOffset=function(x,y) return {X={Scale=0,Offset=x},Y={Scale=0,Offset=y}} end,
+local UDim2={new=function(xs,xo,ys,yo) return {X={Scale=xs,Offset=xo},Y={Scale=ys,Offset=yo}} end,fromOffset=function(x,y) return {X={Scale=0,Offset=x},Y={Scale=0,Offset=y}} end,
  fromScale=function(x,y) return {X={Scale=x,Offset=0},Y={Scale=y,Offset=0}} end}
 local Color3={fromRGB=function(r,g,b) return {R=r,G=g,B=b} end}
-local Enum={AutomaticSize={None='None'}}
+local Enum={AutomaticSize={None='None'},TextXAlignment={Left='Left',Right='Right',Center='Center'},TextYAlignment={Top='Top',Bottom='Bottom',Center='Center'}}
 local Methods={}
 local function node(class,name,parent)
- local n={Props={ClassName=class,Name=name or class,Text='DISPLAY NAME',FontFace={},TextSize=18,TextScaled=true,TextWrapped=false,
+ local n={Props={ClassName=class,Name=name or class,Text='DISPLAY NAME',FontFace={Family='Mock',Weight='SemiBold',Style='Normal'},TextSize=18,TextScaled=true,TextWrapped=false,
  TextTruncate='None',TextXAlignment='Center',TextYAlignment='Center',TextColor3=Color3.fromRGB(255,255,255),TextStrokeColor3={},
  LineHeight=1,RichText=false,MaxVisibleGraphemes=-1,TextTransparency=0,TextStrokeTransparency=.4,ClipsDescendants=false,
  ZIndex=2,Visible=true,Enabled=true,AbsolutePosition=vec(40,40),AbsoluteSize=vec(200,30),Position=UDim2.fromOffset(0,0),Rotation=0,
- AutomaticSize='None',Transparency=0},Children={},Attributes={},Signals={},Changed=signal(),ChildAdded=signal(),ChildRemoved=signal(),Destroying=signal()}
- setmetatable(n,{__index=function(self,key) return Methods[key] or self.Props[key] end,__newindex=function(self,key,value)
+ AutomaticSize='None',Transparency=0,TextBounds=vec(120,22)},Children={},Attributes={},Signals={},Changed=signal(),ChildAdded=signal(),ChildRemoved=signal(),Destroying=signal()}
+ setmetatable(n,{__index=function(self,key)
+  if key=='ContentText' then return if self.Props.RichText then self.Props.Text:gsub('<[^>]->','') else self.Props.Text end
+  return Methods[key] or self.Props[key] end,__newindex=function(self,key,value)
   local previous=self.Props[key];if previous==value then return end
   if key=='Parent' then
    if previous then for i,child in previous.Children do if child==self then table.remove(previous.Children,i);break end end end
@@ -44,6 +46,7 @@ function Methods:IsA(kind)
 end
 function Methods:GetChildren() return table.clone(self.Children) end
 function Methods:FindFirstChild(name) for _,child in self.Children do if child.Name==name then return child end end end
+function Methods:FindFirstChildWhichIsA(kind) for _,child in self.Children do if child:IsA(kind) then return child end end end
 function Methods:WaitForChild(name) return assert(self:FindFirstChild(name),'missing '..name) end
 function Methods:IsDescendantOf(ancestor) local current=self.Parent;while current do if current==ancestor then return true end;current=current.Parent end;return false end
 function Methods:GetAttribute(key) return self.Attributes[key] end
@@ -58,6 +61,34 @@ end
 function Methods:Destroy()
  self.Destroying:Fire();for _,child in self:GetChildren() do child:Destroy() end;self.Parent=nil
 end
+local nativeUtf8=utf8
+local utf8=setmetatable({},{__index=nativeUtf8})
+if not utf8.graphemes then
+ function utf8.graphemes(text)
+  local starts={}
+  for position,point in nativeUtf8.codes(text) do
+   if not (point>=0x300 and point<=0x36f or point>=0xfe00 and point<=0xfe0f) then table.insert(starts,position) end
+  end
+  local index=0
+  return function() index+=1;if starts[index] then return starts[index],(starts[index+1] or #text+1)-1 end end
+ end
+end
+local requests=0;local failMetrics=false;local yieldMetrics=false;local pendingThread
+local task={spawn=function(fn)
+ local thread=coroutine.create(fn);local ok,err=coroutine.resume(thread);assert(ok,err)
+ if coroutine.status(thread)~='dead' then pendingThread=thread end
+end,wait=function() coroutine.yield() end}
+local textService={GetTextBoundsAsync=function(_,params)
+ requests+=1
+ if failMetrics then error('font unavailable') end
+ if yieldMetrics then coroutine.yield() end
+ local width=0
+ for first,last in utf8.graphemes(params.Text) do
+  local glyph=params.Text:sub(first,last)
+  width+=if glyph=='W' then 100 elseif glyph=='I' then 35 elseif glyph==' ' then 32 else 65
+ end
+ return vec(width,100)
+end}
 local render=signal()
 local camera={CFrame={Position=vec(0,0,0)},ViewportSize=vec(1000,800),WorldToViewportPoint=function() return vec(500,400,10),true end}
 local game=node('DataModel','game')
@@ -70,7 +101,7 @@ function collection:GetInstanceRemovedSignal() return self.Removed end
 function collection:GetTagged() local result={} for label in self.Tagged do table.insert(result,label) end return result end
 function collection:AddTag(label) if not self.Tagged[label] then self.Tagged[label]=true;self.Added:Fire(label) end end
 function collection:RemoveTag(label) if self.Tagged[label] then self.Tagged[label]=nil;self.Removed:Fire(label) end end
-function game:GetService(name) return ({RunService={RenderStepped=render},Workspace=workspace,ReplicatedStorage=rep,CollectionService=collection})[name] end
+function game:GetService(name) return ({RunService={RenderStepped=render},Workspace=workspace,ReplicatedStorage=rep,CollectionService=collection,TextService=textService})[name] end
 local Instance={new=function(class) return node(class) end}
 local require=function(value) return value.Export or value end
 local script={Parent={Nametags=Definitions}}
@@ -86,35 +117,76 @@ node('LocalScript','DoNotCloneScript',stroke)
 local originalPosition=sunset.Position;local originalFont=sunset.FontFace
 Effects.Bind(sunset,'Sunset')
 local main=sunset:FindFirstChild('LobbyNametagText')
-assert(main and main.Visible and main.FontFace==originalFont and main.Text==sunset.Text)
+local fragments=sunset:FindFirstChild('LobbyNametagFragments')
+local function slices(root,prefix)
+ local list={}
+ for _,child in root:GetChildren() do if child.Name:sub(1,#prefix)==prefix then table.insert(list,child) end end
+ table.sort(list,function(a,b) return tonumber(a.Name:sub(#prefix+1))<tonumber(b.Name:sub(#prefix+1)) end)
+ return list
+end
+local letters=slices(fragments,'WaveLetter')
+assert(#letters==12 and not main.Visible and main.FontFace==originalFont and main.Text==sunset.Text)
 assert(sunset.TextTransparency==1 and sunset.TextStrokeTransparency==1 and stroke.Transparency==1)
 assert(main:FindFirstChild('Sunset').Color==gradient.Color and main:FindFirstChild('UIStroke').Transparency==0)
 assert(not main:FindFirstChild('UIStroke'):FindFirstChild('DoNotCloneScript'))
-local moved=false
-for i=1,30 do render:Fire(1/30);if math.abs(main.Position.Y.Offset)>.1 then moved=true end;assert(math.abs(main.Position.Y.Offset)<=1.8 and math.abs(main.Rotation)<=.35) end
-assert(moved and sunset.Position==originalPosition and sunset.Rotation==0,'wave must not fight layout-managed source positioning')
-sunset.Text='🌅 SUNSET <b>TRIAL</b>';sunset.RichText=true;assert(main.Text==sunset.Text and main.RichText)
-local changedColor={Name='Changed'};gradient.Color=changedColor;assert(main:FindFirstChild('Sunset').Color==changedColor)
+local margin=Definitions.Sunset.Effect.Amplitude+2
+assert(letters[1].Position.Y.Offset~=letters[2].Position.Y.Offset,'letters need independent wave phases')
+local previous=letters[1].Position.Y.Offset
+local measureCount=requests
+for i=1,30 do
+ render:Fire(1/30)
+ local offset=letters[1].Position.Y.Offset
+ assert(math.abs(offset+margin)<=2.6 and math.abs(offset-previous)<.3,'wave should move smoothly with the slower cycle')
+ previous=offset
+end
+assert(requests==measureCount and sunset.Position==originalPosition and sunset.Rotation==0)
+for _,holder in letters do
+ local glyph=holder:FindFirstChild('Text')
+ assert(glyph.Text==sunset.Text and glyph.FontFace==originalFont and holder.ClipsDescendants)
+ assert(math.abs(glyph.Size.X.Scale*holder.Size.X.Scale-1)<.000001,'each letter slice must keep native full-text font/gradient geometry')
+end
+local saved=letters[1];sunset.AbsoluteSize=vec(400,60);sunset.TextBounds=vec(240,44);render:Fire(1/30)
+assert(slices(fragments,'WaveLetter')[1]==saved and requests==measureCount,'resize should reuse clips and cached font metrics')
+sunset.Text='🌅 SUNSET <b>TRIAL</b>';sunset.RichText=true;render:Fire(1/30)
+assert(main.Text==sunset.Text and main.RichText)
+local changedColor={Name='Changed'};gradient.Color=changedColor
+assert(main:FindFirstChild('Sunset').Color==changedColor)
+for _,holder in slices(fragments,'WaveLetter') do assert(holder:FindFirstChild('Text'):FindFirstChild('Sunset').Color==changedColor) end
 stroke.Transparency=.25;assert(stroke.Transparency==1 and main:FindFirstChild('UIStroke').Transparency==.25)
-strokeGradient.Enabled=false;assert(not main:FindFirstChild('UIStroke'):FindFirstChild('SunsetStroke').Enabled)
+strokeGradient.Enabled=false;assert(not main:FindFirstChild('UIStroke'):FindFirstChild('SunsetStroke'))
 local extra=node('UIGradient','Extra',sunset);extra.Enabled=false
-assert(main:FindFirstChild('Extra') and main:FindFirstChild('UIStroke').Transparency==.25)
+assert(not main:FindFirstChild('Extra') and main:FindFirstChild('UIStroke').Transparency==.25)
+local unicode=node('TextLabel','Unicode',shop);unicode.Text='Aé🌅B';unicode.TextBounds=vec(120,30)
+Effects.Bind(unicode,'Sunset')
+assert(#slices(unicode:FindFirstChild('LobbyNametagFragments'),'WaveLetter')==4,'Unicode combining sequences must stay together')
+Effects.Unbind(unicode)
 local developer=node('TextLabel','DeveloperPreview',shop)
 Effects.Bind(developer,'Developer');Effects.Bind(developer,'Developer')
-assert(render:Count()==1 and #developer:GetChildren()==3,'use one animator and no duplicate effect layers')
-local devMain=developer:FindFirstChild('LobbyNametagText');local left=developer:FindFirstChild('LobbyNametagCyan')
-local bursts,rest,run,maxRun=0,0,0,0
+local devRoot=developer:FindFirstChild('LobbyNametagFragments')
+local bands=slices(devRoot,'GlitchBand');local noise=slices(devRoot,'LobbyStatic')
+assert(render:Count()==1 and #bands==7 and #noise==14,'static should use bounded, reusable band/noise pools')
+local devMain=developer:FindFirstChild('LobbyNametagText');local left=devRoot:FindFirstChild('LobbyNametagCyan')
+local bursts,restCount,run,maxRun=0,0,0,0
+local torn,staticChanged=false,false;local lastStatic
+local pool=bands[1];measureCount=requests
 for i=1,120 do
  render:Fire(1/30)
- assert(devMain.Visible and devMain.TextTransparency==0,'glitch must keep the name readable')
- if left.Visible then bursts+=1;run+=1;maxRun=math.max(maxRun,run) else rest+=1;run=0 end
+ if left.Visible then
+  bursts+=1;run+=1;maxRun=math.max(maxRun,run)
+  assert(not devMain.Visible and bands[1].Visible and noise[1].Visible and bands[1]:FindFirstChild('Text').TextTransparency==0)
+  torn=torn or bands[1].Position.X.Offset~=bands[2].Position.X.Offset
+  if lastStatic and noise[1].Position~=lastStatic then staticChanged=true end
+  lastStatic=noise[1].Position
+ else restCount+=1;run=0;assert(devMain.Visible and not bands[1].Visible and not noise[1].Visible) end
 end
-assert(bursts>0 and rest>bursts and maxRun<=7,'glitch must be brief and occasional')
+assert(bursts>0 and restCount>bursts and maxRun>=10 and maxRun<=25 and torn and staticChanged,'static burst needs longer distortion, moving scan lines, and readable rest periods')
+assert(slices(devRoot,'GlitchBand')[1]==pool and #slices(devRoot,'LobbyStatic')==14 and requests==measureCount)
 shop.Visible=false
 for i=1,6 do render:Fire(1/30) end
 local still=main.Position
 for i=1,10 do render:Fire(1/30) end
-assert(main.Position==still and main.Visible and main.Position.Y.Offset==0 and not left.Visible,'hidden previews must rest without repeated animation writes')
+assert(main.Position==still and main.Visible and main.Position.Y.Offset==0 and not left.Visible)
+for _,holder in slices(fragments,'WaveLetter') do assert(not holder.Visible) end
 shop.Visible=true
 local anchor=node('Attachment','TitlesAtt',workspace);anchor.WorldPosition=vec(0,0,20)
 local billboard=node('BillboardGui','TitlesGui',anchor);billboard.MaxDistance=500
@@ -124,9 +196,21 @@ local overheadText=overhead:FindFirstChild('LobbyNametagText')
 for i=1,6 do render:Fire(1/30) end
 anchor.WorldPosition=vec(0,0,300)
 for i=1,6 do render:Fire(1/30) end
-assert(overheadText.Visible and overheadText.Position.Y.Offset==0,'distance culling must stop effects without hiding the nametag')
+assert(overheadText.Visible,'distance culling must leave a readable static name')
+-- Failed/unfinished font requests keep the native full name visible and cannot resurrect destroyed labels.
+failMetrics=true
+local failed=node('TextLabel','FailedFont',shop);failed.Text='FONT FAIL'
+Effects.Bind(failed,'Sunset');assert(failed:FindFirstChild('LobbyNametagText').Visible)
+measureCount=requests;for i=1,8 do render:Fire(1/30) end;assert(requests==measureCount)
+Effects.Unbind(failed);failMetrics=false
+yieldMetrics=true
+local pending=node('TextLabel','Pending',shop);pending.Text='ASYNC FONT'
+Effects.Bind(pending,'Sunset');assert(pendingThread and pending:FindFirstChild('LobbyNametagText').Visible)
+pending:Destroy();yieldMetrics=false
+local ok,err=coroutine.resume(pendingThread);assert(ok,err)
+assert(not pending:FindFirstChild('LobbyNametagFragments'))
 Effects.Bind(developer,'Default');assert(not developer:FindFirstChild('LobbyNametagText') and developer.TextTransparency==0 and developer.TextStrokeTransparency==.4)
-Effects.Unbind(sunset);assert(sunset.TextTransparency==0 and stroke.Transparency==.25 and not sunset:FindFirstChild('LobbyNametagText'))
+Effects.Unbind(sunset);assert(sunset.TextTransparency==0 and stroke.Transparency==.25 and not sunset:FindFirstChild('LobbyNametagFragments'))
 Effects.Unbind(overhead);assert(render:Count()==0)
 -- CollectionService bootstrap handles already-tagged labels, preview tags and flair changes.
 local dn=node('TextLabel','DisplayName',billboard);local rank=node('TextLabel','Rank',billboard)
@@ -144,7 +228,7 @@ local script=node('LocalScript','NametagEffects')
 '''+(base/'StarterPlayerScripts/NametagEffects.client.luau').read_text()+r'''
 assert(dn:FindFirstChild('LobbyNametagText'))
 rank.Visible=true;publish('Developer')
-assert(dn:FindFirstChild('LobbyNametagCyan') and rank:FindFirstChild('LobbyNametagCyan') and render:Count()==1)
+assert(dn:FindFirstChild('LobbyNametagFragments'):FindFirstChild('LobbyNametagCyan') and rank:FindFirstChild('LobbyNametagFragments'):FindFirstChild('LobbyNametagCyan') and render:Count()==1)
 local preview=node('TextLabel','NametagDisplay',shop)
 local function publishPreview(tagKey)
  local definition=Definitions[tagKey];local nametagDisplay=preview
@@ -159,7 +243,7 @@ preview:Destroy();assert(render:Count()==0,'destroyed shop cards must release th
 publish('Sunset');assert(render:Count()==1)
 script.Destroying:Fire();assert(render:Count()==0 and dn.TextTransparency==0)
 assert(Definitions.Sunset.Price==3500 and Definitions.Developer.PurchaseType=='Exclusive' and not Definitions.Default.Effect)
-print('Lobby nametag effects: wave/glitch bounds, readable bursts, gradients/fonts/Unicode, one animator, hidden/distant rest, tag switching, previews, respawn/destruction cleanup and unchanged access/pricing passed')
+print('Lobby nametag effects: per-grapheme wave, cached/async font metrics, static slicing/noise, readable bursts, gradients/fonts/Unicode, one animator, hidden/distant rest, tag switching, previews, respawn/destruction cleanup and unchanged access/pricing passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
  f.write(code);f.flush();subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True)
