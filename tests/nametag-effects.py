@@ -1,9 +1,13 @@
 """Execute Lobby nametag cosmetics, shared animation, style synchronization and tag discovery."""
 from pathlib import Path
-import subprocess,tempfile
+import subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[1];base=root/'Tower Defense R (Lobby)'
+effectBase = root/'Tower Defense R' if '--game' in sys.argv else base
 def mod(path):return '(function()\n'+path.read_text()+'\nend)()'
-code='local Definitions='+mod(base/'ReplicatedStorage/GameModules/Nametags.luau')+r'''
+code='local Definitions='+mod(effectBase/'ReplicatedStorage/GameModules/Nametags.luau')+r'''
+-- Isolate animator scenarios from the user's live cosmetic choices.
+Definitions.Sunset.Effect={Type="Wave",Speed=0.28,Amplitude=2.6,Wavelength=14}
+Definitions.Developer.Effect={Type="Glitch",Interval=3.2,Duration=0.45,Amplitude=3.2,Bands=7}
 local function signal()
  local s={Connections={}}
  function s:Connect(fn) local c={Connected=true,Fn=fn,Disconnect=function(self) self.Connected=false end};table.insert(self.Connections,c);return c end
@@ -105,7 +109,7 @@ function game:GetService(name) return ({RunService={RenderStepped=render},Worksp
 local Instance={new=function(class) return node(class) end}
 local require=function(value) return value.Export or value end
 local script={Parent={Nametags=Definitions}}
-local Effects='''+mod(base/'ReplicatedStorage/GameModules/NametagEffects.luau')+r'''
+local Effects='''+mod(effectBase/'ReplicatedStorage/GameModules/NametagEffects.luau')+r'''
 effectsModule.Export=Effects
 local screen=node('ScreenGui','MainGUI',game)
 local shop=node('Frame','Shop',screen)
@@ -181,6 +185,11 @@ for i=1,120 do
 end
 assert(bursts>0 and restCount>bursts and maxRun>=10 and maxRun<=25 and torn and staticChanged,'static burst needs longer distortion, moving scan lines, and readable rest periods')
 assert(slices(devRoot,'GlitchBand')[1]==pool and #slices(devRoot,'LobbyStatic')==14 and requests==measureCount)
+-- Game ghost changes must flow into every active text layer, including while animating.
+developer.TextTransparency=.65
+assert(developer.TextTransparency==1 and devMain.TextTransparency==.65 and bands[1]:FindFirstChild('Text').TextTransparency==.65)
+developer.TextTransparency=0
+assert(devMain.TextTransparency==0)
 shop.Visible=false
 for i=1,6 do render:Fire(1/30) end
 local still=main.Position
@@ -225,7 +234,7 @@ end
 publish('Sunset')
 assert(collection.Tagged[dn] and not collection.Tagged[rank])
 local script=node('LocalScript','NametagEffects')
-'''+(base/'StarterPlayerScripts/NametagEffects.client.luau').read_text()+r'''
+'''+(effectBase/('StarterPlayer/StarterPlayerScripts/NametagEffects.client.luau' if effectBase != base else 'StarterPlayerScripts/NametagEffects.client.luau')).read_text()+r'''
 assert(dn:FindFirstChild('LobbyNametagText'))
 rank.Visible=true;publish('Developer')
 assert(dn:FindFirstChild('LobbyNametagFragments'):FindFirstChild('LobbyNametagCyan') and rank:FindFirstChild('LobbyNametagFragments'):FindFirstChild('LobbyNametagCyan') and render:Count()==1)
