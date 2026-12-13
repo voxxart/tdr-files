@@ -1437,7 +1437,7 @@ end
 -- ============================================================
 
 local NewTowersList = {
-	"Motor Pool",
+	"",
 }
 
 local function buildTowerButton(tower, hasAprilBadge)
