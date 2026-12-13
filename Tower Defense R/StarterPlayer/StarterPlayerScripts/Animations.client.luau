@@ -369,7 +369,7 @@ local function getTowerSecondaryAttackSound(tower)
 		local AviatorPlane = tower:FindFirstChild("UpgradeModels")["0"]:FindFirstChild("Plane").MainBody
 		sound = AviatorPlane:FindFirstChild("Secondary")
 	else
-		hrp:FindFirstChild("Secondary")
+		sound = hrp and hrp:FindFirstChild("Secondary")
 	end
 	if sound and sound:IsA("Sound") then
 		return sound
@@ -401,57 +401,27 @@ local function playTowerSound(sound, resetTime)
 end
 
 --------------------------------------------------------------------
--- FLAMETHROWER STATE (already good; keep + minor micro-opts)
+-- FLAMETHROWER STATE (upgrade-safe sound/emitter cleanup)
 --------------------------------------------------------------------
-local FlameState = setmetatable({}, { __mode = "k" })
+local Flames = require(ReplicatedStorage.GameModules:WaitForChild("FlamethrowerPresentation")).new(
+	function() return gameSpeed end,
+	function()
+		if not Info then return true end
+		local running = Info:FindFirstChild("GameRunning")
+		local message = Info:FindFirstChild("Message")
+		return (not running or running.Value) and (not message or (message.Value ~= "VICTORY" and message.Value ~= "GAME OVER"))
+	end
+)
+script.Destroying:Connect(function() Flames:Destroy() end)
 
 local function visualTowerEffect(tower, effect, target)
-	if effect ~= "FireFlame" then return end
-	if not tower or not tower.Parent then return end
-
+	if effect ~= "FireFlame" or not tower then return end
 	local tool = tower:FindFirstChild("Weapon")
-	local root = tower:FindFirstChild("HumanoidRootPart")
-	if not tool or not root then return end
-
-	local flameSound = getTowerPrimaryAttackSound(tower)
-	local handle = tool:FindFirstChild("Handle")
-	if not flameSound or not handle then return end
-
-	local fireAttachment = handle:FindFirstChild("Fire")
-	local fireEffect = fireAttachment and fireAttachment:FindFirstChild("Fire")
-	if not fireEffect then return end
-
-	local durationLocal = 0.75 / math.max(gameSpeed, 0.01)
-
-	local state = FlameState[tower]
-	if not state then
-		state = { stopping = false, stopAt = 0, fireEffect = fireEffect, flameSound = flameSound }
-		FlameState[tower] = state
-	else
-		state.fireEffect = fireEffect
-		state.flameSound = flameSound
-	end
-
-	state.stopAt = os.clock() + durationLocal
-	if state.stopping then return end
-
-	state.stopping = true
-	fireEffect.Enabled = true
-	if not flameSound.IsPlaying then flameSound:Play() end
-
-	task.spawn(function()
-		while tower and tower.Parent and FlameState[tower] == state do
-			local remaining = state.stopAt - os.clock()
-			if remaining <= 0 then break end
-			task.wait(remaining < 0.1 and remaining or 0.1)
-		end
-
-		if state.fireEffect then state.fireEffect.Enabled = false end
-		if state.flameSound and state.flameSound.IsPlaying then state.flameSound:Stop() end
-
-		state.stopping = false
-		FlameState[tower] = nil
-	end)
+	local handle = tool and tool:FindFirstChild("Handle")
+	local attachment = handle and handle:FindFirstChild("Fire")
+	local emitter = attachment and attachment:FindFirstChild("Fire")
+	local sound = tower.Parent and getTowerPrimaryAttackSound(tower)
+	Flames:Pulse(tower, sound, emitter)
 end
 
 

@@ -51,6 +51,10 @@ return function(newTower, player, config, targetOverride)
 
 	local dmg = config:FindFirstChild("Damage") and config.Damage.Value
 
+	-- Cone damage must face the newly selected unburned target this shot.
+	local flame = config:FindFirstChild("Flamethrower") ~= nil
+	if flame then tower.FaceTarget(newTower, target, 0) end
+
 	-- Take a single mob snapshot for functions that iterate all mobs
 	local mobSnapshot = nil
 
@@ -164,7 +168,7 @@ return function(newTower, player, config, targetOverride)
 	if config:FindFirstChild("Flying") then
 		tower.HeliFaceTarget(newTower, target)
 	elseif config:FindFirstChild("Aviator") then
-	else
+	elseif not flame then
 		tower.FaceTarget(newTower, target, 0)
 	end
 	if not animated then animateTowerEvent:FireAllClients(newTower, "Attack", target) end

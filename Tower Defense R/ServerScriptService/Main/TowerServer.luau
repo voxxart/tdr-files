@@ -3427,12 +3427,19 @@ function tower.Flamethrower(newTower, mobSnapshot)
 		local stats = mob:FindFirstChild("EnemyStats")
 		if not (hit and stats) then continue end
 		if stats:FindFirstChild("Invincible") then continue end
+		local detectable = true
+		for _, flagName in {"Hidden", "Flying", "Lead"} do
+			local flag = stats:FindFirstChild(flagName)
+			local detection = cfg:FindFirstChild(flagName .. "Detection")
+			if flag and flag.Value and not (detection and detection.Value) then detectable = false; break end
+		end
+		if not detectable then continue end
 
 		local dir  = hit.Position - origin
 		local dist = dir.Magnitude
 		if dist > rng then continue end
 
-		local dot   = forward:Dot(dir.Unit)
+		local dot   = if dist > 0.001 then forward:Dot(dir.Unit) else 1
 		local theta = math.acos(math_clamp(dot, -1, 1))
 		if theta > half then continue end
 

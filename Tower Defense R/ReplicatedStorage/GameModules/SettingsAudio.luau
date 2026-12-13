@@ -1,6 +1,32 @@
 local SoundService=game:GetService('SoundService')
 local BossMixer=require(script.Parent.BossMusicMixer)
 local Audio={}; Audio.__index=Audio
+local function restoreSpatial(sound,spatial)
+ if not spatial then return end
+ sound.RollOffMode=spatial.Mode
+ sound.RollOffMinDistance=spatial.Min
+ sound.RollOffMaxDistance=spatial.Max
+end
+function Audio:IsTowerSound(sound)
+ local parent=sound.Parent
+ if not parent or not (parent:IsA('BasePart') or parent:IsA('Attachment')) then return false end
+ local current=parent
+ while current and current.Parent~=self.World do current=current.Parent end
+ return current and (current.Name=='Towers' or current.Name=='Units' or current.Name=='Visual') or false
+end
+function Audio:SpatialMix(sound,category,spatial)
+ if category=='Towers' and self:IsTowerSound(sound) then
+  spatial=spatial or {Mode=sound.RollOffMode,Min=sound.RollOffMinDistance,Max=sound.RollOffMaxDistance}
+  -- Camera listeners sit well above the map. Default inverse rolloff makes a
+  -- single nearby tower almost inaudible before the volume slider is applied.
+  sound.RollOffMode=Enum.RollOffMode.Linear
+  sound.RollOffMinDistance=50
+  sound.RollOffMaxDistance=350
+  return spatial
+ end
+ restoreSpatial(sound,spatial)
+ return nil
+end
 function Audio.new(world)
  local self=setmetatable({World=world,Groups={},SceneGroups={},Sounds=setmetatable({}, {__mode='k'}),Routes={},SourceByRoute={},RouteCount=0,Roots={},Connections={}},Audio)
  self.Folder=Instance.new('SoundGroup'); self.Folder.Name='LocalSettingsAudio'; self.Folder.Parent=SoundService
@@ -8,6 +34,9 @@ function Audio.new(world)
   local group=Instance.new('SoundGroup'); group.Name=key; group.Parent=self.Folder; self.Groups[key]=group; self.SourceByRoute[group]=false; self.Routes[key]={}
   local scene=Instance.new('SoundGroup'); scene.Name='SceneGain'; scene.Parent=group; self.SceneGroups[key]=scene; self.SourceByRoute[scene]=false
  end
+ local compressor=Instance.new('CompressorSoundEffect'); compressor.Name='TowerCrowdControl'
+ compressor.Threshold=-12; compressor.Ratio=4; compressor.Attack=0.1; compressor.Release=0.2; compressor.GainMakeup=0
+ compressor.Parent=self.SceneGroups.Towers
  local function added(object)
   if object:IsA('Sound') then self:Attach(object)
   elseif ({Towers=true,Mobs=true,Units=true,Visual=true,Music=true,Ambience=true,Ambient=true})[object.Name] then self:WatchRoot(object) end
@@ -26,6 +55,7 @@ function Audio:Release(sound)
  local record=self.Sounds[sound]; if not record then return end
  self.Sounds[sound]=nil
  if record.Connection then record.Connection:Disconnect() end
+ restoreSpatial(sound,record.Spatial)
  sound.SoundGroup=record.Group
  if record.Fader then self.SourceByRoute[record.Fader]=nil; record.Fader:Destroy() end
 end
@@ -90,13 +120,15 @@ function Audio:Attach(sound)
  local category=self:Category(sound)
  local record=self.Sounds[sound]
  if not category then if record then self:Release(sound) end; return end
+ local spatial=self:SpatialMix(sound,category,record and record.Spatial)
+ if record then record.Spatial=spatial end
  if record and record.Category==category and sound.SoundGroup==record.Route then return end
  local original=sound.SoundGroup
  if record and original==record.Route then original=record.Group end
  if self.SourceByRoute[original]~=nil then original=self.SourceByRoute[original] or nil end
  if record and record.Connection then record.Connection:Disconnect() end
  local fader=record and record.Fader
- record={Group=original,Category=category,BaseRoute=self:Route(original,category),Fader=fader}
+ record={Group=original,Category=category,BaseRoute=self:Route(original,category),Fader=fader,Spatial=spatial}
  record.Route=record.BaseRoute
  if fader then fader.Parent=record.BaseRoute; record.Route=fader; self.SourceByRoute[fader]=original or false end
  self.Sounds[sound]=record
@@ -132,7 +164,7 @@ function Audio:Destroy()
  for _,connection in self.Connections do connection:Disconnect() end
  for sound,original in self.Sounds do
   if original.Connection then original.Connection:Disconnect() end
-  if sound.Parent then sound.SoundGroup=original.Group end
+  if sound.Parent then sound.SoundGroup=original.Group; restoreSpatial(sound,original.Spatial) end
  end
  self.Folder:Destroy(); table.clear(self.Sounds); table.clear(self.Connections); table.clear(self.Routes)
 end
