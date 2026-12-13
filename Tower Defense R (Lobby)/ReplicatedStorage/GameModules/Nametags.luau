@@ -90,6 +90,7 @@ local Nametags = {
 		ProductId = 0,
 	},
 	Sunset = {
+		Effect = {Type="Wave",Speed=1.1,Amplitude=1.8,Rotation=0.35},
 		Tag = "Sunset",
 		DisplayName = "Sunset",
 		Desc = "Simple nametag that recolors your displayname.",
@@ -182,6 +183,7 @@ local Nametags = {
 		ProductId = 0,
 	},
 	Developer = {
+		Effect = {Type="Glitch",Interval=3,Duration=0.1,Amplitude=1.4},
 		Tag = "Developer",
 		DisplayName = "Developer",
 		Desc = "Nametag showing your role in the development of TDR!",

@@ -1,6 +1,8 @@
 --// SERVICES
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local NametagDefinitions = require(ReplicatedStorage.GameModules:WaitForChild("Nametags"))
 
 --// REMOTES / ASSETS
 local NametagEvent = ReplicatedStorage.Events:WaitForChild("Nametag")
@@ -1203,6 +1205,17 @@ local function applyFlair(plr, flair, data)
 
 		rank.Text="Toxic Injection"
 
+	end
+
+	-- Replicate only the selected cosmetic key; the Lobby client animates locally.
+	local definition=NametagDefinitions[flair]
+	for _,label in {dn,rank} do
+		label:SetAttribute("LobbyNametagKey",flair)
+		if definition and definition.Effect and label.Visible then
+			CollectionService:AddTag(label,"LobbyNametagEffect")
+		else
+			CollectionService:RemoveTag(label,"LobbyNametagEffect")
+		end
 	end
 end
 

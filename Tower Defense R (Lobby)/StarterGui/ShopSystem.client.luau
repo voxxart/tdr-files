@@ -17,6 +17,7 @@ local MarketPlaceService = game:GetService("MarketplaceService")
 local BadgeService       = game:GetService("BadgeService")
 local TweenService       = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 
 local towers        = require(ReplicatedStorage:WaitForChild("TowerShop"))
 local SkinModule    = require(ReplicatedStorage:WaitForChild("SkinShop"))
@@ -728,6 +729,10 @@ local function buildNametagCard(tagKey, definition)
 		if child:IsA("UIGradient") then
 			child.Enabled = (child.Name == gradientName)
 		end
+	end
+	if definition.Effect then
+		nametagDisplay:SetAttribute("LobbyNametagKey",tagKey)
+		CollectionService:AddTag(nametagDisplay,"LobbyNametagEffect")
 	end
 	local state = {
 		card = card,
