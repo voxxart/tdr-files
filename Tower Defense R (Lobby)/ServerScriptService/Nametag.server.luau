@@ -64,7 +64,7 @@ local CustomFlairFonts = {
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	HiddenWave = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
 		Enum.FontWeight.SemiBold,
@@ -85,31 +85,31 @@ local CustomFlairFonts = {
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	Sunset = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	Midnight = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	Lava = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	Electric = Font.new(
 		"rbxasset://fonts/families/Montserrat.json",
 		Enum.FontWeight.SemiBold,
 		Enum.FontStyle.Normal
 	),
-	
+
 	Botanical = Font.new(
 		"rbxasset://fonts/families/Kalam.json",
 		Enum.FontWeight.SemiBold,
@@ -190,29 +190,29 @@ local DefaultStrokeColor = Color3.fromRGB(0,0,0)
 local CustomStrokeColors = {
 
 	Developer = Color3.fromRGB(29, 0, 43),
-	
+
 	HiddenWave = Color3.fromRGB(29, 0, 43),
 
 	QATESTER = Color3.fromRGB(29, 0, 43),
 
 	Noobicus = Color3.fromRGB(68, 68, 68),
-	
+
 	Sunset = Color3.fromRGB(66, 22, 66),
-	
+
 	Midnight = Color3.fromRGB(42,0,126),
-	
+
 	Lava = Color3.fromRGB(42,0,126),
-	
+
 	Botanical = Color3.fromRGB(0,47,0),
-	
+
 	Frozen = Color3.fromRGB(0,74,111),
-	
+
 	Electric = Color3.fromRGB(44,44,0),
 
 	Doombringer = Color3.fromRGB(86, 0, 0),
 
 	Swordmaster = Color3.fromRGB(73, 0, 109),
-	
+
 	Gunslinger = Color3.fromRGB(52,35,0),
 
 	Fallen = Color3.fromRGB(0,0,127),
@@ -224,9 +224,9 @@ local CustomStrokeColors = {
 	HARDCORE = Color3.fromRGB(33,0,0),
 
 	Patriotic = Color3.fromRGB(70,0,0),
-	
+
 	EarlyTester = Color3.fromRGB(0,0,0),
-	
+
 	Hallow26 = Color3.fromRGB(52, 35, 0),
 
 	Colon3 = Color3.fromRGB(91,61,0),
@@ -253,7 +253,7 @@ local RankStyles = {
 
 		StrokeColor = Color3.fromRGB(0, 0, 0),
 	},
-	
+
 	Hallow26 = {
 		Text = "< Hallow Slayer >",
 
@@ -269,7 +269,7 @@ local RankStyles = {
 
 		StrokeColor = Color3.fromRGB(52, 35, 0),
 	},
-	
+
 	HiddenWave = {
 		Text = "< ??? >",
 
@@ -285,7 +285,7 @@ local RankStyles = {
 
 		StrokeColor = Color3.fromRGB(0, 0, 0),
 	},
-	
+
 	EarlyTester = {
 		Text = "< Early Beta >",
 
@@ -301,7 +301,7 @@ local RankStyles = {
 
 		StrokeColor = Color3.fromRGB(0, 0, 0),
 	},
-	
+
 	Retro = {
 		Text = "< Retro Player >",
 
@@ -330,7 +330,7 @@ local RankStyles = {
 
 		StrokeColor = Color3.fromRGB(35,52,52),
 	},
-	
+
 	Colon3 = {
 		Text = ":3",
 
@@ -1121,7 +1121,7 @@ local function applyFlair(plr, flair, data)
 	elseif flair == "Hallow26" then
 
 		rank.Text = "< Hallow Slayer >"
-		
+
 	elseif flair == "HiddenWave" then
 
 		rank.Text = "< ??? >"
