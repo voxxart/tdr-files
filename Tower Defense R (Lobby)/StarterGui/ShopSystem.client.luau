@@ -3,12 +3,12 @@
 --  Tower & Skin shop UI — optimised
 --
 --  Fixes vs prior version:
---    • Tower grid button viewports refresh when a skin is equipped/unequipped
+--    • Tower grid button icons refresh when a skin is equipped/unequipped
 --    • SkinName labels are stored per-panel (not on the shared Template node)
 --    • _purchaseState keys namespaced to avoid tower/skin name collisions
 --    • LoadSkins early-return now still hides stale detail panels
 --    • setPurchaseTextFor / setPurchaseTextForSkin only touch the right panel type
---    • refreshViewportForTower() replaces the WorldModel child cleanly
+--    • refreshViewportForTower() updates the grid icon and open detail preview
 -- ============================================================
 
 local ReplicatedStorage  = game:GetService("ReplicatedStorage")
@@ -20,6 +20,7 @@ local UIS = game:GetService("UserInputService")
 
 local towers        = require(ReplicatedStorage:WaitForChild("TowerShop"))
 local SkinModule    = require(ReplicatedStorage:WaitForChild("SkinShop"))
+local TowerIcons    = require(ReplicatedStorage.GameModules:WaitForChild("TowerIcons"))
 local NametagModule = require(ReplicatedStorage.GameModules:WaitForChild("Nametags"))
 local TowerRepo     = ReplicatedStorage:WaitForChild("TowerViewport")
 
@@ -42,6 +43,9 @@ local Buttons          = gui.Shop.Buttons
 local ShopTemplate     = itemFrameShop.Towers.Template        -- detail panel template
 local TowerTemplate    = itemsFrame.Template           -- tower grid button template
 local SkinBtnTemplate  = SkinitemsFrame.Template       -- skin grid button template
+-- Tower cards use Icon; remove the legacy preview before cloning the template.
+local oldTowerPreview = TowerTemplate:FindFirstChild("ViewportFrame")
+if oldTowerPreview then oldTowerPreview:Destroy() end
 local ShopSkinArea     = gui.Shop.Towers.SkinArea
 local ShopTowerArea    = gui.Shop.Towers.TowerArea
 local ShopTemplateBtns = gui.Shop.Towers.Template.Buy.Buttons
@@ -978,12 +982,33 @@ local function swapViewportModel(viewportFrame, srcModel, angleYDeg)
 end
 
 -- ============================================================
---  Viewport refresh after equip/unequip
---    • Refreshes the tower grid button thumbnail
---    • Refreshes the open detail panel viewport (if it's open)
+--  Tower grid icons and detail preview refresh after equip/unequip
 -- ============================================================
 
+local function refreshTowerButtonIcon(btn, towerName)
+	local icon = btn:FindFirstChild("Icon")
+	if not icon or not (icon:IsA("ImageLabel") or icon:IsA("ImageButton")) then return end
+
+	local icons = TowerIcons[towerName] or {}
+	local iconData
+	for skinKey, skin in pairs(SkinModule[towerName] or {}) do
+		if isSkinSelected(skinKey) or (skin.SkinName and isSkinSelected(skin.SkinName)) then
+			iconData = icons[skinKey] or icons[skin.SkinName]
+			break
+		end
+	end
+	local id = iconData and iconData.IconID
+	if not id or id == "" then id = icons[towerName] and icons[towerName].IconID end
+	if not id or id == "" then id = towers[towerName] and towers[towerName].ImageAsset end
+	id = tostring(id or "")
+	icon.Image = if id:match("^%d+$") then "rbxassetid://" .. id else id
+	icon.Visible = true
+end
+
 local function refreshViewportForTower(towerName)
+	local btn = _towerButtons[towerName]
+	if btn then refreshTowerButtonIcon(btn, towerName) end
+
 	local towerRepo = TowerRepo:FindFirstChild(towerName)
 	if not towerRepo then return end
 
@@ -996,14 +1021,6 @@ local function refreshViewportForTower(towerName)
 	local src = (equippedSkinKey and towerRepo:FindFirstChild(equippedSkinKey))
 		or towerRepo:FindFirstChild(towerName)
 	if not src then return end
-
-	-- Grid button viewport
-	local btn = _towerButtons[towerName]
-	if btn then
-		task.spawn(function()
-			swapViewportModel(btn.ViewportFrame, src, -172)
-		end)
-	end
 
 	-- Detail panel viewport (tower)
 	local panel = _detailPanels["tower:" .. towerName]
@@ -1161,7 +1178,7 @@ local function interactItem(towerName)
 	refreshTopBars()
 	-- Reconcile the optimistic indicator with authoritative server data.
 	refreshAllTowerEquippedStrokes()
-	-- Keep viewport in sync with equipped state
+	-- Keep the grid icon and open preview in sync with equipped state
 	refreshViewportForTower(towerName)
 end
 
@@ -1192,8 +1209,7 @@ local function interactSkin(towerName, skinName)
 		end
 	end
 
-	-- Refresh the tower grid button + open detail viewport so the model
-	-- reflects the newly equipped / unequipped skin.
+	-- Refresh the grid icon and open detail preview for the selected skin.
 	refreshViewportForTower(towerName)
 end
 
@@ -1207,6 +1223,7 @@ updateUI.OnClientEvent:Connect(function(newData)
 	playerData = newData
 	refreshTopBars()
 	refreshAllTowerEquippedStrokes()
+	for towerName, btn in pairs(_towerButtons) do refreshTowerButtonIcon(btn, towerName) end
 	refreshAllNametagCards()
 	refreshContractCards()
 
@@ -1445,6 +1462,7 @@ local function buildTowerButton(tower, hasAprilBadge)
 	btn.Name           = tower.Name
 	btn.TowerName.Text = tower.Name
 	btn.Image          = tower.ImageAsset
+	refreshTowerButtonIcon(btn, tower.Name)
 	btn.LayoutOrder    = tonumber(tower.LayoutOrder)
 
 	--[[btn.UIStroke.Hardcore.Enabled  = false]]--
@@ -1472,25 +1490,11 @@ local function buildTowerButton(tower, hasAprilBadge)
 	end
 	btn.Visible = visible
 
-	local towerRepo = TowerRepo:WaitForChild(tower.Name)
-
 	btn.Parent = itemsFrame:FindFirstChild(tower.ShopLayout)
-
-	-- Build thumbnail viewport concurrently; honours currently-equipped skin
-	task.spawn(function()
-		local equippedSkin = nil
-		for skinKey in pairs(SkinModule[tower.Name] or {}) do
-			if isSkinSelected(skinKey) then equippedSkin = skinKey; break end
-		end
-		local src = (equippedSkin and towerRepo:FindFirstChild(equippedSkin))
-			or towerRepo:FindFirstChild(tower.Name)
-		if src then
-			swapViewportModel(btn.ViewportFrame, src, -172)
-		end
-	end)
 
 	btn.Activated:Connect(function()
 		playClick()
+		local towerRepo = TowerRepo:FindFirstChild(tower.Name)
 
 		local panelKey = "tower:" .. tower.Name
 
@@ -1525,6 +1529,7 @@ local function buildTowerButton(tower, hasAprilBadge)
 
 			-- Detail viewport
 			task.spawn(function()
+				if not towerRepo then return end
 				local src = towerRepo:FindFirstChild(tower.Name)
 				if src then
 					swapViewportModel(panel.Viewport.ViewportFrame, src, -220)
@@ -1573,6 +1578,7 @@ local function buildTowerButton(tower, hasAprilBadge)
 
 		-- Refresh detail panel viewport to match currently-equipped skin
 		task.spawn(function()
+			if not towerRepo then return end
 			local equippedSkin = nil
 			for skinKey in pairs(SkinModule[tower.Name] or {}) do
 				if isSkinSelected(skinKey) then equippedSkin = skinKey; break end
@@ -1605,6 +1611,7 @@ local function refreshTowerButtonStates(hasAprilBadge)
 	for _, tower in pairs(towers) do
 		local btn = _towerButtons[tower.Name]
 		if not btn then continue end
+		refreshTowerButtonIcon(btn, tower.Name)
 
 		if tower.LevelReq and playerData.Level < tower.LevelReqNum and not ownsTower(tower.Name) then
 			btn.Active = false
