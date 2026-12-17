@@ -34,10 +34,10 @@ local function elapsed()
 	return time.Minutes.Value * 60 + time.Seconds.Value
 end
 
-local function colorPart(current, part, color)
+local function colorPart(current, part, color, duration)
 	if not part:IsA('BasePart') then return end
 	if current.Colors[part] == nil then current.Colors[part] = part.Color end
-	local tween = TweenService:Create(part, TweenInfo.new(2), {Color = color})
+	local tween = TweenService:Create(part, TweenInfo.new(duration or 2), {Color = color})
 	table.insert(current.Tweens, tween)
 	tween:Play()
 end
@@ -152,7 +152,7 @@ function Service.TryStart()
 	local share = math.floor(Rules.CashPool / #recipients)
 	for _, cash in recipients do cash.Value += share end
 	for _, part in current.Map:GetDescendants() do
-		if part.Name == 'Grass' then colorPart(current, part, Color3.fromRGB(56, 23, 23)) end
+		if part.Name == 'Grass' then colorPart(current, part, Color3.fromRGB(56, 23, 23), 3) end
 	end
 	announce(true)
 	return true

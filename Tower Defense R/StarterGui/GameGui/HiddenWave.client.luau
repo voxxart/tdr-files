@@ -35,7 +35,7 @@ local function refresh()
 		frame += 1
 		label.Text = frames[frame % #frames + 1]
 		label.Position = original.Position + UDim2.fromOffset(math.random(-2, 2), math.random(-1, 1))
-		label.TextColor3 = if frame % 5 == 0 then Color3.fromRGB(0, 255, 255) else Color3.fromRGB(255, 50, 50)
+		label.TextColor3 = if frame % 5 == 0 then Color3.fromRGB(170, 0, 255) else Color3.fromRGB(255, 50, 50)
 	end)
 end
 

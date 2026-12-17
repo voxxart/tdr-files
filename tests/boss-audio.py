@@ -22,6 +22,7 @@ local valor=node('Sound','Valor',hard); valor.Volume=2
 local sword=node('Sound','DuelOfCalamity',hard); sword.Volume=2
 local noob=node('Sound','Noobicus',music); noob.Volume=2
 local doom=node('Sound','Endbringer',music); doom.Volume=2
+local hiddenTrack=node('Sound','HiddenWave',music);hiddenTrack.Volume=1.4
 local soundService=node('SoundService'); local rep=node('Folder'); local modules=node('Folder','GameModules',rep)
 for key,name in {hidden='HiddenWaveRules',config='BossMusicConfig',mixer='BossMusicMixer',audio='SettingsAudio'} do local m=node('ModuleScript',name,modules); m.Key=key end
 local warnings={}; local deferred={}; local loaded={}; local serverDestroy=signal()
@@ -96,12 +97,17 @@ restart('Hard',20); local losing=spawn('Plague Doctor'); step(4)
 info.Message.Value='GAME OVER'; info.GameRunning.Value=false
 local before=encoded; losing.EnemyStats.Health.Value=0; step(5)
 near(gain(rain),0); assert(not plague.IsPlaying and encoded==before,'late death callbacks must not revive ambience')
--- A secret continuation marks its boss and must not restart Swordmaster's theme.
+-- The secret continuation uses its own theme and honors the Music slider/final boss lifecycle.
 restart('Hard',32);step(4)
 info:SetAttribute('WaveActive',false);step(4)
 info:SetAttribute('HiddenWaveStarted',true);wave('Hard',33);step(4)
-assert(not sword.IsPlaying and snapshot().Track=='','secret continuation restarted the wave-32 track')
+assert(not sword.IsPlaying and hiddenTrack.IsPlaying and snapshot().Track=='HiddenWave','secret continuation selected the wrong theme')
+near(gain(hiddenTrack),.14)
+local calls=hiddenTrack.PlayCalls
 local secret=spawn('DOOM MK.X');assert(secret:FindFirstChild('IsBoss'))
+step(1);assert(hiddenTrack.PlayCalls==calls,'boss appearance must not restart the secret wave theme')
+audio:Set('Music',50);near(gain(hiddenTrack),.7)
+secret:SetAttribute('Dead',true);step(4);assert(not hiddenTrack.IsPlaying and not sword.IsPlaying)
 info.Message.Value='GAME OVER';info.GameRunning.Value=false;step(4)
 -- A late client/controller immediately honors a captured ambience lock.
 local captured

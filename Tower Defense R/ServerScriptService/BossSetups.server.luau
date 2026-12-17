@@ -14,7 +14,13 @@ local ended=not hasRun
 local terminalHold=false
 local lastTrack,lastMuted,lastFinal,lastTerminal,lastWave
 local startedAt=0
-local function mode() return Config.Modes[info.Gamemode.Value] end
+local function mode()
+ local definition=Config.Modes[info.Gamemode.Value]
+ if definition and definition.HiddenWave and info:GetAttribute('HiddenWaveStarted')==true and info.Wave.Value==HiddenRules.Wave then
+  return definition.HiddenWave
+ end
+ return definition
+end
 local function exists(path)
  local object=workspace:FindFirstChild('Music')
  for _,part in string.split(path,'.') do object=object and object:FindFirstChild(part) end
@@ -86,8 +92,7 @@ local function waveChanged()
  clear(); currentWave=info.Wave.Value
  local definition=mode()
  finalHold=finalHold or (definition~=nil and currentWave>=definition.FinalWave)
- -- Extending Hard mode must not restart Swordmaster's music for the secret boss.
- finalStopped=info:GetAttribute('HiddenWaveStarted')==true and currentWave==HiddenRules.Wave
+ finalStopped=false
  if not ended then publish() end
 end
 local function terminal()

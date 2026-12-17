@@ -51,7 +51,14 @@ for _=1,4 do remote.OnClientEvent:Fire(true) end
 assert(workers()==1,'duplicate activation cannot create extra workers')
 render:Fire(.05);assert(label.Text=='Wave 32','text work is throttled')
 render:Fire(.05);assert(label.Text~='Wave 32' and label.TextColor3~=originalColor)
-for _=1,20 do render:Fire(.1) end
+local purple=false
+for _=1,20 do
+ render:Fire(.1)
+ local color=label.TextColor3
+ if color.R==170 and color.G==0 and color.B==255 then purple=true end
+ assert(not (color.R==0 and color.G==255 and color.B==255),'glitch must not flash cyan')
+end
+assert(purple,'alternate glitch color should be purple')
 remote.OnClientEvent:Fire('Error','Not enough cash')
 assert(#debris==1 and debris[1].Message.Text=='Not enough cash' and debris[1].Visible and errorSound.IsPlaying)
 info.Message.Value='GAME OVER'

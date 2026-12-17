@@ -33,6 +33,19 @@ assert(timing.Hard[32].Duration==5999)
 -- Scoped spawn dispatch must also work for the actual wave definitions.
 local scoped=0
 round.GetHard(1,{}, {Spawn=function() scoped+=1 end}); assert(scoped==1)
+-- Secret wave reuses every wave-28 group and adds exactly one unmultiplied boss.
+local wave28,wave33={},{}
+local function capture(destination)
+ return {Spawn=function(...) table.insert(destination,table.pack(...)) end}
+end
+local map={}
+round.GetHard(28,map,capture(wave28));round.GetHard(33,map,capture(wave33))
+assert(#wave28==8 and #wave33==#wave28+1)
+for i,group in wave28 do
+ for argument=1,6 do assert(wave33[i][argument]==group[argument],'secret escort differs from authored wave 28') end
+end
+local boss=wave33[#wave33]
+assert(boss[1]=='DOOM MK.X' and boss[2]==1 and boss[7].NoMultiply==true)
 print('Actual wave definitions passed: '..waves..' waves, '..groups..' enemy groups, '..quantity..' authored enemies, original timing examples and scoped dispatch')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:

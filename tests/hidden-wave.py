@@ -25,6 +25,7 @@ local function vec(x,y,z) return setmetatable({X=x,Y=y or 0,Z=z or 0},{__sub=fun
 local world=node('Workspace');local info=add(world,'Folder','Info')
 for name,value in {GameRunning=false,GameSpeed=1,Message='',Wave=0,Timer='',Min=0,Sec=5,SkipTime=1,VoteSkipValue=0,Gamemode='Hard'} do add(info,'Value',name,value) end
 info:SetAttribute('WaveDurationSeconds',5)
+add(info,'BoolValue','ForceNextWaveInstant',false)
 local time=add(info,'Folder','TotalGameTime');add(time,'Value','Minutes',0);add(time,'Value','Seconds',0)
 local modifiers=add(info,'Folder','Modifiers');add(modifiers,'BoolValue','Last Life',true)
 add(modifiers,'BoolValue','Death Wish',false);add(modifiers,'BoolValue','NoWaveReward',false)
@@ -71,8 +72,8 @@ local lighting=node('Lighting');local game={ReplicatedStorage=rep,Lighting=light
  ServerScriptService={Simulation={QuestMetrics='metrics'}},StarterGui={GameGui={Sounds={Countdown={Play=function() end}}}}}
 function game:GetService(name)
  if name=='Players' then return players elseif name=='ReplicatedStorage' then return rep
- elseif name=='TweenService' then return {Create=function(_,part,_,goal)
-  local t={Play=function() for key,value in goal do part[key]=value end end,Cancel=function(self) self.Cancelled=true end}
+ elseif name=='TweenService' then return {Create=function(_,part,timing,goal)
+  local t={Part=part,Duration=timing.Time,Play=function() for key,value in goal do part[key]=value end end,Cancel=function(self) self.Cancelled=true end}
   table.insert(tweens,t);return t
  end}
  elseif name=='BadgeService' then return {UserHasBadgeAsync=function() return false end,AwardBadge=function(_,id,badge) table.insert(badges,{id,badge}) end}
@@ -81,7 +82,7 @@ function game:GetService(name)
 end
 local loaded={match=Match,metrics={Begin=function() end,Finish=function() end}}
 local env=setmetatable({game=game,workspace=world,Players=players,info=info,events=events,
- script={Parent={MatchService='match',WaveState='state'}},Instance={new=node},TweenInfo={new=function() return {} end},
+ script={Parent={MatchService='match',WaveState='state'}},Instance={new=node},TweenInfo={new=function(seconds) return {Time=seconds} end},
  Color3={fromRGB=function(r,g,b) return {R=r,G=g,B=b} end,new=function(...) return {...} end},
  os={clock=function() return wall end},warn=function(text) table.insert(warnings,text) end,print=function() end,
  task={spawn=spawn}},{__index=getfenv()})
@@ -91,7 +92,7 @@ local function load(key)
 end
 env.require=function(module) return load(if type(module)=='table' then module.Key else module) end
 local Rules=load('rules');local Hidden=load('hidden');local Waves=load('waves')
-local runtimes={};local map;local prompt;local statue;local grass
+local runtimes={};local runtimeList={};local map;local prompt;local statue;local grass
 local function makeMap(name)
  local old=maps:GetChildren();for _,m in old do m.Parent=nil end
  map=add(maps,'Folder',name or 'Valley')
@@ -105,7 +106,7 @@ function mob.Spawn(name,count,delay,_,_,spawnMap)
  if name=='DOOM MK.X' then if not Match.Wait(generation,delay) then return end end
  for _=1,count do
   local m=add(mobs,'Model',name);local stats=add(m,'Folder','EnemyStats');add(stats,'Value','Health',100)
-  local runtime={Name=name,Map=spawnMap,Model=m};runtimes[name]=runtime
+  local runtime={Name=name,Map=spawnMap,Model=m};runtimes[name]=runtime;table.insert(runtimeList,runtime)
  end
 end
 local round={LoadMap=function() return map end,LoadMode=function() return 'Hard' end}
@@ -144,7 +145,7 @@ end
 local function begin(options)
  info.GameRunning.Value=false;info.Message.Value='';info.Wave.Value=0;info.GameSpeed.Value=1
  for _,m in mobs:GetChildren() do m.Parent=nil end
- runtimes={};badges={};victories=0;packets={};warnings={};startWall=options and options.Seconds or 0
+ runtimes={};runtimeList={};badges={};victories=0;packets={};warnings={};startWall=options and options.Seconds or 0
  makeMap(options and options.Map)
  modifiers['Last Life'].Value=not options or options.LastLife~=false
  for _,p in roster do p.Cash.Value=200000;p.Character.HumanoidRootPart.Position=vec(0);p.Character.Humanoid.Health=100 end
@@ -154,6 +155,14 @@ end
 local function kill(name,reachedBase)
  local r=assert(runtimes[name]);r.Dead=true;r.ReachedBase=reachedBase
  Hidden.RecordKill(r);r.Model.Parent=nil;runtimes[name]=nil
+end
+local function clearEscorts()
+ for _,r in runtimeList do
+  if r.Name~='DOOM MK.X' and r.Model.Parent==mobs then
+   r.Dead=true;Hidden.RecordKill(r);r.Model.Parent=nil
+   if runtimes[r.Name]==r then runtimes[r.Name]=nil end
+  end
+ end
 end
 local function bought() prompt.Triggered:Fire(roster[1]);assert(roster[1].Cash.Value==100000 and not prompt.Enabled) end
 local function hiddenBadge()
@@ -168,17 +177,29 @@ roster[1].Cash.Value=200000;tick(.6);bought()
 prompt.Triggered:Fire(roster[2]);assert(roster[2].Cash.Value==200000,'concurrent/duplicate purchases cannot debit another player')
 assert(statue.Color.R==255 and statue.Color.G==0 and info:GetAttribute('HiddenWaveArmed'))
 kill('Swordmaster');tick(.1);assert(info.Wave.Value==32 and info.GameRunning.Value,'escort must still be cleared')
-kill('Escort');untilTrue(function() return info.Wave.Value==33 end)
+info.ForceNextWaveInstant.Value=true
+kill('Escort');local clearedAt=now
+untilTrue(function() return info:GetAttribute('HiddenWaveStarted') end)
+assert(info.Wave.Value==32 and info.Timer.Value=='00:05' and not Waves.State.Active and not info.ForceNextWaveInstant.Value,'secret transition enters a five-second countdown even with an instant-wave request')
+info.GameSpeed.Value=0;local stoppedAt=now;for _=1,5 do tick(.1) end
+assert(now==stoppedAt and info.Wave.Value==32,'intermission freezes during pause')
+info.GameSpeed.Value=1;untilTrue(function() return info.Wave.Value==33 end)
+assert(now-clearedAt>=5 and now-clearedAt<5.5,'wave 33 must wait five game seconds')
 assert(info.GameRunning.Value and info.Message.Value~='VICTORY' and victories==0 and hiddenBadge()==0)
 assert(roster[1].Cash.Value==850000 and roster[2].Cash.Value==950000,'exactly one evenly divided 1.5m cash pool')
 assert(info.Min.Value==100 and info.Sec.Value==0 and Waves.State.Final and not Waves.State.Open,'secret timer overrides general fixture duration')
 assert(grass.Color.R==56 and grass.Color.G==23 and grass.Color.B==23)
+local grassDuration,statueDuration
+for _,t in tweens do if t.Part==grass then grassDuration=t.Duration elseif t.Part==statue then statueDuration=t.Duration end end
+assert(grassDuration==3 and statueDuration==2,'grass fade is three seconds while statue timing is retained')
 assert(not modifiers['Death Wish'].Value,'lighting must not activate Death Wish combat/economy rules')
 assert(not Hidden.TryStart());local paid=roster[1].Cash.Value
 tick(.3);assert(info.GameRunning.Value and Waves.Pending>0,'queued DOOM spawn cannot cause an empty-wave victory')
 untilTrue(function() return runtimes['DOOM MK.X']~=nil end)
 local paused=now;info.GameSpeed.Value=0;for _=1,5 do tick(.1) end;assert(now==paused and info.GameRunning.Value)
-info.GameSpeed.Value=1;kill('DOOM MK.X');untilTrue(function() return info.Message.Value=='VICTORY' end)
+info.GameSpeed.Value=1;kill('DOOM MK.X');tick(.1)
+assert(info.GameRunning.Value and victories==0,'all wave-28 escorts must also be cleared')
+clearEscorts();untilTrue(function() return info.Message.Value=='VICTORY' end)
 assert(info:GetAttribute('HiddenWaveWon') and victories==1 and hiddenBadge()==2 and roster[1].Cash.Value==paid)
 
 begin();bought();kill('Swordmaster');kill('Escort');untilTrue(function() return info.Wave.Value==33 end)
@@ -203,7 +224,7 @@ assert(info.Wave.Value==32 and hiddenBadge()==0,'expired/unpurchased prompt yiel
 
 -- No victory/badge if the secret boss leaves the map without being killed.
 begin();bought();kill('Swordmaster');kill('Escort');untilTrue(function() return runtimes['DOOM MK.X']~=nil end)
-kill('DOOM MK.X',true);untilTrue(function() return info.Message.Value=='GAME OVER' end)
+kill('DOOM MK.X',true);clearEscorts();untilTrue(function() return info.Message.Value=='GAME OVER' end)
 assert(not info:GetAttribute('HiddenWaveWon') and hiddenBadge()==0)
 
 begin();bought();info.GameRunning.Value=false
@@ -218,6 +239,13 @@ doom.Parent=nil;begin();assert(not prompt.Enabled and #warnings==1)
 prompt.Triggered:Fire(roster[1]);assert(roster[1].Cash.Value==200000)
 kill('Swordmaster');kill('Escort');untilTrue(function() return info.Message.Value=='VICTORY' end)
 assert(info.Wave.Value==32 and hiddenBadge()==0);doom.Parent=templates
+
+-- Cancelling a secret intermission must not alter the replacement match.
+begin();bought();kill('Swordmaster');kill('Escort')
+untilTrue(function() return info:GetAttribute('HiddenWaveStarted') end)
+assert(info.Wave.Value==32 and info.Timer.Value=='00:05')
+info.GameRunning.Value=false;begin();tick(2)
+assert(prompt.Enabled and not info:GetAttribute('HiddenWaveStarted') and not runtimes['DOOM MK.X'])
 
 -- Cash is one fixed pool for solo, trio and squad too.
 local originalRoster=table.clone(roster)

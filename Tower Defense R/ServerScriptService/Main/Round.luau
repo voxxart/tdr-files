@@ -210,6 +210,18 @@ function round.StartGame()
 			-- Numeric for-loops capture their limit; this while-loop can extend the match.
 			-- The secret cash pool replaces the ordinary wave-32 intermission bonus.
 			waves = HiddenRules.Wave
+			events.SkipWaveHide:FireAllClients()
+			local instant = info:FindFirstChild("ForceNextWaveInstant")
+			if instant then instant.Value = false end
+			for remaining = 5, 1, -1 do
+				info.Timer.Value = string.format("00:%02d", remaining)
+				if not Match.Wait(generation, 1) then return end
+				info.Message.Value = ""
+				game.StarterGui.GameGui.Sounds.Countdown:Play()
+				task.spawn(function()
+					if Match.IsCurrent(generation) then mob.ArrowSpawn("Arrow",4,0.05,1,1,map) end
+				end)
+			end
 		elseif info.GameRunning.Value and wave == waves then
 			local hiddenVictory = HiddenWave.Complete()
 			if wave == HiddenRules.Wave and info:GetAttribute('HiddenWaveStarted') == true and not hiddenVictory then
@@ -1102,6 +1114,7 @@ function round.GetHard(wave, map, spawnMob)
 		mob.Spawn("Volent", 1,0.1 ,1,1 , map)
 		mob.Spawn("Dark Knight", 20,1 ,0.45,1.25 , map)
 	elseif wave == 33 then
+		round.GetHard(28, map, mob)
 		mob.Spawn("DOOM MK.X", 1, 1, 1, 1, map, {NoMultiply=true})
 	end
 end
