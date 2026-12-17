@@ -19,6 +19,7 @@ profileOpen.Name='OpenMatchmakingProfile';profileOpen.Parent=gui
 local lobby,busy,settings
 local closedVersions,closedOrder={},{}
 local browser
+local noticeController
 local codeVisible=false
 local slots={}
 local slotsArea=view:WaitForChild('PlayerArea')
@@ -180,6 +181,7 @@ local function apply(result)
   rememberClosed(id,version)
   if (not lobby or not id or lobby.Id==id) and not (lobby and lobby.Version>version) then
    lobby=nil;codeVisible=false;clearSlots();page(home)
+   if noticeController then noticeController:Update(nil) end
    if result.Kicked then
     restoreProfile=false;profileCard.Visible=false;root.Visible=false
     kickMessage('You were kicked from the lobby.')
@@ -277,6 +279,7 @@ renderLobby=function()
   local hidden=state and state:FindFirstChild('Hidden',true);local shown=state and state:FindFirstChild('Visible',true)
   if hidden then hidden.Visible=not codeVisible end;if shown then shown.Visible=codeVisible end
  end
+ if noticeController then noticeController:Update(lobby) end
 end
 for key,choices in settingChoices do
  for _,choice in choices do
@@ -307,7 +310,13 @@ if button(back) then connect(button(back).Activated,function() root.Visible=fals
 connect(button(create.Options.Cancel).Activated,function() reset();page(home) end)
 connect(button(create.Options.Create).Activated,function() invoke('Create',settings) end)
 connect(button(view.Options.Leave).Activated,function() invoke('Leave') end)
-connect(button(view.Options.Start).Activated,function() invoke('Start') end)
+connect(button(view.Options.Start).Activated,function()
+ if busy or not lobby or lobby.HostId~=player.UserId or lobby.Status~='Open' then return end
+ local id=lobby.Id
+ if noticeController then noticeController:SetPending(id,true) end
+ local result=invoke('Start')
+ if noticeController then noticeController:SetPending(id,result~=nil and result.Success==true) end
+end)
 local state=child(child(view,'PrivateLobbyCode'),'StateChange')
 if button(state) then connect(button(state).Activated,function() codeVisible=not codeVisible;renderLobby() end) end
 connect(updates.OnClientEvent,apply)
@@ -321,10 +330,17 @@ script.Destroying:Connect(function()
  for _,connection in connections do connection:Disconnect() end
  clearSlots()
  if browser then browser:Destroy() end
+ if noticeController then noticeController:Destroy() end
 end)
 reset();page(home)
 if viewer then
  browser=require(Rep.GameModules:WaitForChild('MatchmakingBrowserUI')).Start({Root=root,Viewer=viewer,Player=player,
   Invoke=invoke,Home=function() page(home) end,Button=button,Text=text,Mark=mark,CollectChoices=collectChoices,Difficulty=setDifficulty})
 end
+noticeController=require(Rep.GameModules:WaitForChild('MatchmakingNoticeUI')).Start({Gui=gui,Root=root,Start=view.Options.Start,
+ Player=player,Rules=rules,Maps=maps,Text=text,Button=button,Difficulty=setDifficulty,Open=function()
+  if not lobby then return end
+  restoreProfile=false;profileCard.Visible=false;root.Visible=true;page(view)
+ end})
+noticeController:Update(lobby)
 task.spawn(function() invoke('Status') end)
