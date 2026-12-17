@@ -22,9 +22,9 @@ local waveTiming={
 		[10]={Duration=85,SkipRemaining=70},
 		[11]={Duration=85,SkipRemaining=70},
 		[12]={Duration=85,SkipRemaining=70},
-		[13]={Duration=180,SkipRemaining=165},
-		[14]={Duration=145,SkipRemaining=175},
-		[15]={Duration=145,SkipRemaining=175},
+		[13]={Duration=190,SkipRemaining=165},
+		[14]={Duration=215,SkipRemaining=175},
+		[15]={Duration=240,SkipRemaining=175},
 		[16]={Duration=6000,SkipRemaining=175},
 	},
 	Normal={
@@ -110,32 +110,32 @@ local ModifierVotes = {}
 local LobbyVoteState=require(game.ServerScriptService.Simulation.LobbyVoteState)
 local lobbyVote
 local function lobbyRemote(name,class)
- local object=events:FindFirstChild(name)
- if not object then object=Instance.new(class);object.Name=name;object.Parent=events end
- assert(object:IsA(class),name..' has the wrong class')
- return object
+	local object=events:FindFirstChild(name)
+	if not object then object=Instance.new(class);object.Name=name;object.Parent=events end
+	assert(object:IsA(class),name..' has the wrong class')
+	return object
 end
 local lobbyUpdate=lobbyRemote('LobbyVoteState','RemoteEvent')
 local lobbyReady=lobbyRemote('LobbyVoteReady','RemoteEvent')
 local lobbySnapshot=lobbyRemote('LobbyVoteSnapshot','RemoteFunction')
 local snapshotRequests=setmetatable({}, {__mode='k'})
 local function publishLobby()
- if lobbyVote then lobbyUpdate:FireAllClients(lobbyVote:Snapshot(os.clock())) end
+	if lobbyVote then lobbyUpdate:FireAllClients(lobbyVote:Snapshot(os.clock())) end
 end
 lobbySnapshot.OnServerInvoke=function(player)
- local now=os.clock()
- if snapshotRequests[player] and now-snapshotRequests[player]<1 then return nil end
- snapshotRequests[player]=now
- return lobbyVote and lobbyVote:Snapshot(now)
+	local now=os.clock()
+	if snapshotRequests[player] and now-snapshotRequests[player]<1 then return nil end
+	snapshotRequests[player]=now
+	return lobbyVote and lobbyVote:Snapshot(now)
 end
 lobbyReady.OnServerEvent:Connect(function(player)
- if lobbyVote and lobbyVote:ReadyUp(player.UserId,os.clock()) then publishLobby() end
+	if lobbyVote and lobbyVote:ReadyUp(player.UserId,os.clock()) then publishLobby() end
 end)
 Players.PlayerAdded:Connect(function(player)
- if lobbyVote and lobbyVote:Join(player.UserId,os.clock()) then publishLobby() end
+	if lobbyVote and lobbyVote:Join(player.UserId,os.clock()) then publishLobby() end
 end)
 Players.PlayerRemoving:Connect(function(player)
- if lobbyVote then lobbyVote:Leave(player.UserId,os.clock());publishLobby() end
+	if lobbyVote then lobbyVote:Leave(player.UserId,os.clock());publishLobby() end
 end)
 
 
@@ -612,10 +612,10 @@ end
 
 
 function round.ProcessVote(player, vote)
- if lobbyVote and lobbyVote:Vote(player.UserId,'Map',vote,os.clock()) then
-  events.UpdateVoteCount:FireAllClients(votes)
-  publishLobby()
- end
+	if lobbyVote and lobbyVote:Vote(player.UserId,'Map',vote,os.clock()) then
+		events.UpdateVoteCount:FireAllClients(votes)
+		publishLobby()
+	end
 end
 events:WaitForChild("VoteForMap").OnServerEvent:Connect(round.ProcessVote)
 
@@ -636,10 +636,10 @@ end
 events:WaitForChild("VoteForMode").OnServerEvent:Connect(round.ProcessModeVote)
 
 function round.ProcessModifierVote(player, vote)
- if lobbyVote and lobbyVote:Vote(player.UserId,'Modifier',vote,os.clock()) then
-  events.UpdateModifierVoteCount:FireAllClients(ModifierVotes)
-  publishLobby()
- end
+	if lobbyVote and lobbyVote:Vote(player.UserId,'Modifier',vote,os.clock()) then
+		events.UpdateModifierVoteCount:FireAllClients(ModifierVotes)
+		publishLobby()
+	end
 end
 events:WaitForChild("VoteForModifier").OnServerEvent:Connect(round.ProcessModifierVote)
 
@@ -692,29 +692,37 @@ function round.GetEasy(wave, map, spawnMob)
 		mob.Spawn("Armored Noob", 11, 0.28, 1, 1, map)
 		mob.Spawn("Noob Soldier", 1, 1.25, 1, 1, map)
 		mob.Spawn("Armored Noob", 10, 0.28, 1, 1, map)
+		mob.Spawn("Noob Soldier", 1, 1.25, 0.5, 1, map)
 	elseif wave == 9 then
 		mob.Spawn("Energetic Noob", 10, 0.28, 1, 1.69, map)
 		mob.Spawn("Noob", 12, 0.28, 1, 1, map)
 		mob.Spawn("Armored Noob", 20, 0.28, 1, 1, map)
+		mob.Spawn("Noob Soldier", 1, 1.25, 1.75, 0.8, map)
 	elseif wave == 10 then
-		mob.Spawn("Aviator Noob", 5, 0.28, 1, 1, map)
+		mob.Spawn("Aviator Noob", 5, 0.28, 0.5, 1, map)
 		mob.Spawn("Energetic Noob", 8, 0.28, 1, 2, map)
 		mob.Spawn("Armored Noob", 13, 0.28, 3.5, 0.8, map)
+		mob.Spawn("Noob Soldier", 1, 1.25, 1, 1, map)
 	elseif wave == 11 then
-		mob.Spawn("Noob Soldier", 1, 1.25, 2, 0.8, map)
-		mob.Spawn("Aviator Noob", 8, 0.28, 2, 0.65, map)
+		mob.Spawn("Noob Soldier", 1, 1.25, 1.5, 0.8, map)
+		mob.Spawn("Aviator Noob", 14, 0.28, 0.75, 0.65, map)
 		mob.Spawn("Armored Noob", 11, 0.28, 1.25, 1, map)
 		mob.Spawn("Noob Soldier", 1, 1.25, 1, 1, map)
+		mob.Spawn("Shadow Noob", 25, 0.25, 1, 2, map)
 	elseif wave == 12 then
-		mob.Spawn("Aviator Noob", 1, 0.28, 10, 0.65, map)
-		mob.Spawn("Noob Soldier", 3, 0.5, 1, 1, map)
-		mob.Spawn("Shadow Noob", 25, 0.28, 1, 1, map)
+		mob.Spawn("Aviator Noob", 1, 0.28, 2.5, 0.65, map)
+		mob.Spawn("Noob Soldier", 3, 0.85, 1, 1, map)
+		mob.Spawn("Aviator Noob", 1, 0.28, 2.5, 0.65, map)
+		mob.Spawn("Shadow Noob", 25, 0.28, 1.5, 2, map)
 		mob.Spawn("Armored Noob", 20, 0.28, 1, 1, map)
+		mob.Spawn("Noob Doctor", 1, 0.28, 0.65, 1, map)
 	elseif wave == 13 then
-		mob.Spawn("Shadow Noob", 14, 0.28, 2.5, 1, map)
+		mob.Spawn("Noob Doctor", 1, 0.28, 0.65, 0.75, map)
+		mob.Spawn("Shadow Noob", 14, 0.28, 2.5, 2, map)
 		mob.Spawn("Noob Soldier", 1, 1.25, 2, 1.25, map)
-		mob.Spawn("Noob Doctor", 1, 0.28, 1, 1, map)
+		mob.Spawn("Noob Gaurdian", 1, 0.5, 0.5, 1.15, map)	
 	elseif wave == 14 then
+		mob.Spawn("Noob Engineer", 1, 0.28, 2, 1, map)
 		mob.Spawn("Aviator Noob", 5, 0.28, 1, 0.65, map)
 		mob.Spawn("Noob Soldier", 1, 0.5, 2.75, 1, map)
 		mob.Spawn("Shadow Noob", 20, 0.28, 1.15, 1, map)
@@ -722,14 +730,19 @@ function round.GetEasy(wave, map, spawnMob)
 	elseif wave == 15 then
 		mob.Spawn("Noob Engineer", 1, 0.28, 2, 1, map)
 		mob.Spawn("Armored Noob", 18, 0.5, 1.5, 1, map)
-		mob.Spawn("Aviator Noob", 7, 0.35, 1, 0.8, map)
-		mob.Spawn("Shadow Noob", 12, 0.28, 2.5, 1, map)
-		mob.Spawn("Noob Juggernaut", 1, 0.28, 2.25, 1, map)
+		mob.Spawn("Aviator Noob", 7, 0.35, 2, 0.8, map)
+		mob.Spawn("Shadow Noob", 30, 0.28, 2, 1, map)
+		mob.Spawn("Noob Juggernaut", 1, 0.28, 0.95, 0.85, map)
+		mob.Spawn("Noob Engineer", 1, 0.28, 2, 1, map)
+		mob.Spawn("Aviator Noob", 5, 0.28, 1.5, 1, map)
 	elseif wave == 16 then
 		ReplicatedStorage.Events.FinalWave:FireAllClients(Color3.new(1, 0.333333, 0))
-		mob.Spawn("Noob Doctor", 1, 0.28, 0.8, 1, map)
-		mob.Spawn("Noob Gaurdian", 1, 0.5, 0.67, 1.15, map)
-		mob.Spawn("General Noobicus", 1, 5, 1, 1, map)
+		mob.Spawn("Noob Engineer", 1, 0.28, 1, 1, map)
+		mob.Spawn("Noob Doctor", 1, 0.28, 1, 1, map)
+		mob.Spawn("Noob Gaurdian", 2, 0.5, 0.55, 1.15, map)
+		mob.Spawn("General Noobicus", 1, 5, 1, 1.35, map)
+		mob.Spawn("Noob Engineer", 1, 0.28, 2, 1, map)
+		mob.Spawn("Noob Doctor", 1, 0.28, 0.7, 1, map)
 	end
 end
 
