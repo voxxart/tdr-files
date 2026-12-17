@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]; base=root/'Tower Defense R'
-paths={'server':'ServerScriptService/BossSetups.server.luau','config':'ReplicatedStorage/GameModules/BossMusicConfig.luau','mixer':'ReplicatedStorage/GameModules/BossMusicMixer.luau','audio':'ReplicatedStorage/GameModules/SettingsAudio.luau'}
+paths={'hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','server':'ServerScriptService/BossSetups.server.luau','config':'ReplicatedStorage/GameModules/BossMusicConfig.luau','mixer':'ReplicatedStorage/GameModules/BossMusicMixer.luau','audio':'ReplicatedStorage/GameModules/SettingsAudio.luau'}
 code='local sources={}\n'+''.join(f'sources.{k}=[====['+(base/v).read_text()+']====]\n' for k,v in paths.items())
 code+='local engineSource=[====['+(root/'tests/fixtures/settings-engine.luau').read_text()+']====]\n'
 code+=r'''
@@ -23,7 +23,7 @@ local sword=node('Sound','DuelOfCalamity',hard); sword.Volume=2
 local noob=node('Sound','Noobicus',music); noob.Volume=2
 local doom=node('Sound','Endbringer',music); doom.Volume=2
 local soundService=node('SoundService'); local rep=node('Folder'); local modules=node('Folder','GameModules',rep)
-for key,name in {config='BossMusicConfig',mixer='BossMusicMixer',audio='SettingsAudio'} do local m=node('ModuleScript',name,modules); m.Key=key end
+for key,name in {hidden='HiddenWaveRules',config='BossMusicConfig',mixer='BossMusicMixer',audio='SettingsAudio'} do local m=node('ModuleScript',name,modules); m.Key=key end
 local warnings={}; local deferred={}; local loaded={}; local serverDestroy=signal()
 local env=setmetatable({workspace=world,Instance={new=node},script={Parent=modules,Destroying=serverDestroy},
  game={GetService=function(_,key) if key=='ReplicatedStorage' then return rep elseif key=='HttpService' then return http elseif key=='SoundService' then return soundService end; error(key) end},
@@ -96,6 +96,13 @@ restart('Hard',20); local losing=spawn('Plague Doctor'); step(4)
 info.Message.Value='GAME OVER'; info.GameRunning.Value=false
 local before=encoded; losing.EnemyStats.Health.Value=0; step(5)
 near(gain(rain),0); assert(not plague.IsPlaying and encoded==before,'late death callbacks must not revive ambience')
+-- A secret continuation marks its boss and must not restart Swordmaster's theme.
+restart('Hard',32);step(4)
+info:SetAttribute('WaveActive',false);step(4)
+info:SetAttribute('HiddenWaveStarted',true);wave('Hard',33);step(4)
+assert(not sword.IsPlaying and snapshot().Track=='','secret continuation restarted the wave-32 track')
+local secret=spawn('DOOM MK.X');assert(secret:FindFirstChild('IsBoss'))
+info.Message.Value='GAME OVER';info.GameRunning.Value=false;step(4)
 -- A late client/controller immediately honors a captured ambience lock.
 local captured
 local fakeAudio={SetSceneGain=function(_,key,value) assert(key=='Ambience'); captured=value end,SoundFader=function() error('terminal snapshot must not start a theme') end}

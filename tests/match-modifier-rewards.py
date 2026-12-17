@@ -4,8 +4,9 @@ import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 s=(root/'Tower Defense R/ServerScriptService/Datastore.server.luau').read_text()
 a=s.index('local function saveData(');b=s.index('GetMedalStatus.OnServerInvoke',a)
-policy=(root/'Tower Defense R/ServerScriptService/Simulation/ModifierRewards.luau').read_text()
-code=r'''
+policy=(root/'Tower Defense R/ReplicatedStorage/GameModules/ModifierRewardPolicy.luau').read_text()
+hidden=(root/'Tower Defense R/ReplicatedStorage/GameModules/HiddenWaveRules.luau').read_text()
+code='local HiddenRules=(function()\n'+hidden+'\nend)()\n'+r'''
 local ModifierRewards=(function()
 '''+policy+r'''
 end)()
@@ -18,7 +19,8 @@ local mods={GetChildren=function() return enabled end,FindFirstChild=function() 
 local info={Modifiers=mods,Wave={Value=5},Gamemode={Value='Easy'},Message={Value='GAME OVER'},DifficultyMultiplier={Value=1}}
 function info:WaitForChild() return mods end
 local queuedMultiplier
-function info:GetAttribute() return queuedMultiplier end
+local hiddenStarted,hiddenWon=false,false
+function info:GetAttribute(key) if key=="HiddenWaveStarted" then return hiddenStarted elseif key=="HiddenWaveWon" then return hiddenWon end;return queuedMultiplier end
 local workspace={Info=info,Map={FindFirstChildOfClass=function() return {Name='Outskirts',FindFirstChild=function() return nil end} end}}
 local generation=1
 local Match={Capture=function() return generation end}
@@ -66,6 +68,20 @@ saveData(player);assert(data[1].Wins==0 and data[1].Losses==0,'mid-match exit is
 fresh('Hard',32,'VICTORY',{'Last Life'})
 queuedMultiplier=1.54
 saveData(player);assert(data[1].Coins==2264,'queued rewards must add map and modifier bonuses, not multiply them')
+queuedMultiplier=nil
+hiddenStarted=true;hiddenWon=false
+fresh('Hard',33,'GAME OVER',{'Last Life'})
+saveData(player)
+assert(data[1].Coins==666 and data[1].Exp==133 and data[1].Gems==0 and data[1].Losses==1)
+assert(data[1].HighestWaves.Outskirts==32 and data[1].Wins==0,'secret loss must record wave 32')
+hiddenWon=true
+fresh('Hard',33,'VICTORY',{'Last Life'})
+saveData(player)
+assert(data[1].Coins==1929 and data[1].Gems==316 and data[1].HardWins==1 and data[1].HighestWaves.Outskirts==33)
+saved=writes;saveData(player);assert(writes==saved and data[1].Coins==1929,'secret rewards pay once')
+fresh('Hard',33,'VICTORY',{'Last Life','More Starting Cash'})
+saveData(player)
+assert(data[1].Coins==1073 and data[1].Gems==207 and data[1].Wins==0,'reductions apply to secret bonuses too')
 print('Match payouts: reductions at every stage, per-modifier wins, losses, medals, nonnegative rewards and once-per-match credit passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

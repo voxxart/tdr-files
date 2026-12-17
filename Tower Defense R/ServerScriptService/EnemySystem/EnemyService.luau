@@ -26,6 +26,7 @@ local EnemyDamage = require(script.Parent:WaitForChild("EnemyDamage"))
 local LegacyEffects = require(script.Parent.LegacyEffects)
 local ProxyFactory = require(script.Parent.EnemyProxyFactory)
 local DeathReward = require(script.Parent.DeathReward)
+local HiddenWave = require(game.ServerScriptService.Simulation.HiddenWaveService)
 local EventCurrency = require(game.ServerScriptService.EventCurrencySystem.Service)
 local SyncCodec = require(ReplicatedStorage.GameModules.EnemySyncCodec)
 
@@ -408,6 +409,7 @@ function EnemyService.OnDeath(runtime)
 		runtime.HealthValue.Value = 0
 	end
 
+	HiddenWave.RecordKill(runtime)
 	DeathReward.Pay(runtime,runtimeCFrame(runtime).Position)
 
 	local stats = runtime.Stats
@@ -734,7 +736,7 @@ local function claimSpawn(generation, canContinue)
 	return true
 end
 
-function EnemyService.Spawn(name, quantity, cooldown, healthMultiplier, speedMultiplier, map)
+function EnemyService.Spawn(name, quantity, cooldown, healthMultiplier, speedMultiplier, map, options)
 	local generation = Match.Capture()
 	if not Match.IsCurrent(generation) then return end
 	local template = ReplicatedStorage.Mobs:FindFirstChild(name)
@@ -747,7 +749,7 @@ function EnemyService.Spawn(name, quantity, cooldown, healthMultiplier, speedMul
 	local noMultiply = template:FindFirstChild("NoMultiply")
 
 	local multiplier =
-		(noMultiply and noMultiply.Value)
+		((options and options.NoMultiply == true) or (noMultiply and noMultiply.Value))
 		and 1
 		or math.round(Info.EnemyMultiplier.Value)
 

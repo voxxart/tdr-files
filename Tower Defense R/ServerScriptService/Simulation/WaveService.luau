@@ -34,7 +34,8 @@ local function publish(exclude)
 end
 function Service.Begin(wave,generation,final,timing)
  if Service.Generation~=generation then Service.Generation=generation; Service.Pending=0; Service.Failed=nil end
- local duration=info:GetAttribute('WaveDurationSeconds') or (timing and timing.Duration) or configuredDuration
+ local duration=if timing and timing.EnforceDuration then timing.Duration
+  else info:GetAttribute('WaveDurationSeconds') or (timing and timing.Duration) or configuredDuration
  duration=math.max(1,duration)
  local encoded=math.max(0,info.SkipTime.Value)
  local skipRemaining=if timing then timing.SkipRemaining else math.floor(encoded/100)*60+encoded%100

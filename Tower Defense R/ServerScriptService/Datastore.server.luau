@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 
 local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
+local HiddenRules=require(QuestModules:WaitForChild("HiddenWaveRules"))
 local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local events = ReplicatedStorage:WaitForChild("Events")
@@ -173,6 +174,7 @@ local function saveData(player)
 	local wave = info.Wave.Value
 	local difficulty = info.Gamemode.Value
 	local isTriumph = info.Message.Value == "VICTORY"
+	wave = HiddenRules.RewardWave(wave, info:GetAttribute("HiddenWaveStarted") == true, isTriumph)
 	local modeBonus = workspace.Info.DifficultyMultiplier
 	local modifierPolicy = ModifierRewards.Read(info:WaitForChild("Modifiers"))
 	local queuedMultiplier=info:GetAttribute("MatchmakingRewardMultiplier")
@@ -458,6 +460,10 @@ local function saveData(player)
 		Gems = math.round(Gems * 1.40)
 
 	end
+
+	local secretCoins, secretGems = HiddenRules.VictoryBonus(info:GetAttribute("HiddenWaveWon") == true, isTriumph, modifierPolicy.Multiplier)
+	Coins += secretCoins
+	Gems += secretGems
 
 	------------------------------------------------
 	-- APPLY DATA

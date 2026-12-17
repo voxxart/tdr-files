@@ -24,6 +24,7 @@ local originalMaxHealth
 local originalOverheal
 
 local ActiveDeathLighting
+local OriginalLighting
 
 local DeathWishCashGiven = {}
 local StartingCashGiven = {}
@@ -192,22 +193,20 @@ end
 -- DEATH WISH EFFECTS
 ---------------------------------------------------
 
+local lightingProperties = {"TimeOfDay", "Ambient", "Brightness", "ColorShift_Top", "ColorShift_Bottom", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "OutdoorAmbient"}
+
 local function EnableDeathWishEffects()
-
 	if not ActiveDeathLighting then
-
-		ActiveDeathLighting = DeathWishLighting:Clone()
-		ActiveDeathLighting.Name = "DeathWishLighting"
-		ActiveDeathLighting.Parent = game.Lighting
-
-		for _, child in ipairs(ActiveDeathLighting:GetChildren()) do
+		OriginalLighting = {}
+		for _, name in lightingProperties do OriginalLighting[name] = game.Lighting[name] end
+		ActiveDeathLighting = {}
+		local container = DeathWishLighting:Clone()
+		for _, child in container:GetChildren() do
 			child.Parent = game.Lighting
+			table.insert(ActiveDeathLighting, child)
 		end
-
-		ActiveDeathLighting:Destroy()
-
-
-		game.Lighting.TimeOfDay = 0
+		container:Destroy()
+		game.Lighting.TimeOfDay = "00:00:00"
 		game.Lighting.Ambient = Color3.fromRGB(100,100,100)
 		game.Lighting.Brightness = 1
 		game.Lighting.ColorShift_Top = Color3.fromRGB(0,0,0)
@@ -215,37 +214,36 @@ local function EnableDeathWishEffects()
 		game.Lighting.EnvironmentDiffuseScale = 1
 		game.Lighting.EnvironmentSpecularScale = 1
 		game.Lighting.OutdoorAmbient = Color3.fromRGB(70,70,70)
-
 	end
 
-
-	DeathAmbience.Playing = true
-
-
-	for _, audio in ipairs(Ambience:GetChildren()) do
-
-		if audio:IsA("Sound") and audio ~= DeathAmbience then
-			audio.Playing = false
+	-- Hidden-wave visuals do not enable Death Wish's ambience/economy/combat rules.
+	if DeathWishModifier.Value then
+		DeathAmbience.Playing = true
+		for _, audio in Ambience:GetChildren() do
+			if audio:IsA("Sound") and audio ~= DeathAmbience then audio.Playing = false end
 		end
-
 	end
-
 end
-
-
 
 local function DisableDeathWishEffects()
-
+	if not DeathWishModifier.Value then DeathAmbience.Playing = false end
+	if Info:GetAttribute("HiddenWaveStarted") == true then EnableDeathWishEffects(); return end
 	if ActiveDeathLighting then
-		ActiveDeathLighting:Destroy()
+		for _, child in ActiveDeathLighting do child:Destroy() end
 		ActiveDeathLighting = nil
+		for name, value in OriginalLighting do game.Lighting[name] = value end
+		OriginalLighting = nil
 	end
-
-
 	DeathAmbience.Playing = false
-
 end
 
+Info:GetAttributeChangedSignal("HiddenWaveStarted"):Connect(function()
+	if Info:GetAttribute("HiddenWaveStarted") == true or DeathWishModifier.Value then
+		EnableDeathWishEffects()
+	else
+		DisableDeathWishEffects()
+	end
+end)
 
 
 ---------------------------------------------------

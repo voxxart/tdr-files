@@ -5,10 +5,13 @@ root=Path(__file__).resolve().parents[1]
 s=(root/'Tower Defense R/StarterGui/GameGui/GameController.client.luau').read_text()
 a=s.index('local Multiplier = 1',s.index('local queuedMultiplier = info:GetAttribute("MatchmakingRewardMultiplier")'))
 b=s.index('\n\tif isFirstTimeMedal then',a)
-code=r'''
+hidden=(root/'Tower Defense R/ReplicatedStorage/GameModules/HiddenWaveRules.luau').read_text()
+code='local HiddenRules=(function()\n'+hidden+'\nend)()\n'+r'''
 local function payout(difficulty,wave,status,queuedMultiplier,flags)
  local modeBonus={Value=1}
- local info={Wave={Value=wave}}
+ local info={Wave={Value=wave},GetAttribute=function() return nil end}
+ local ReplicatedStorage={GameModules={WaitForChild=function() return HiddenRules end}}
+ local require=function(module) return module end
  local folder={FindFirstChild=function(_,name) return flags and flags[name] and {Value=true} end}
  local workspace={Info={WaitForChild=function() return folder end}}
 '''+s[a:b]+r'''

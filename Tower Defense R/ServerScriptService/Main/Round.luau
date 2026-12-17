@@ -103,6 +103,8 @@ local SpeedupFunction2 = ReplicatedStorage.Functions:WaitForChild("SpeedUp2")
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local EventCurrency = require(game.ServerScriptService.EventCurrencySystem.Service)
 local Waves = require(game.ServerScriptService.Simulation.WaveService)
+local HiddenWave = require(game.ServerScriptService.Simulation.HiddenWaveService)
+local HiddenRules = require(ReplicatedStorage.GameModules:WaitForChild("HiddenWaveRules"))
 local round = {}
 local votes = {}
 local ModifierVotes = {}
@@ -161,6 +163,7 @@ function round.StartGame()
 	end
 	info.Message.Value = ""
 	local generation = Match.Begin()
+	HiddenWave.Begin(map, mode, generation)
 	require(game.ServerScriptService.Simulation.QuestMetrics).Begin(generation,function(player) return _G.DataStore and _G.DataStore.GetPlayerData(player) end)
 	EventCurrency.BeginMatch(mode, generation)
 
@@ -176,10 +179,15 @@ function round.StartGame()
 		game.StarterGui.GameGui.Sounds.Countdown:Play() mob.ArrowSpawn("Arrow", 4, 0.05, 1, 1, map)
 	end
 
-	for wave=1, waves do
+	local wave = 1
+	while wave <= waves do
 		if not Match.IsCurrent(generation) then return end
-		Waves.Begin(wave, generation, wave == waves, waveTiming[mode] and waveTiming[mode][wave])
+		local timing = if wave == HiddenRules.Wave and mode == HiddenRules.Mode
+			then {Duration=HiddenRules.Duration, SkipRemaining=0, EnforceDuration=true}
+			else waveTiming[mode] and waveTiming[mode][wave]
+		Waves.Begin(wave, generation, wave == waves, timing)
 		info.Wave.Value = wave
+		HiddenWave.OpenStatue(wave)
 		info.Message.Value = ""
 
 		local spawnWave=if mode=="Easy" then round.GetEasy elseif mode=="Normal" then round.GetNormal elseif mode=="Casual" then round.GetCasual else round.GetHard
@@ -190,7 +198,7 @@ function round.StartGame()
 		Waves.Spawn(generation,function() spawnWave(currentWave,map,scopedMob) end)
 		while Match.IsCurrent(generation) and not Waves.CanAdvance() do
 			if Waves.Failed==generation then
-				info.Message.Value="Wave spawning interrupted"; Waves.Close(); return
+				info.Message.Value="Wave spawning interrupted"; Waves.Close(); HiddenWave.Close(); return
 			end
 			if not Match.Wait(generation,0.05) then Waves.Close(); return end
 		end
@@ -198,7 +206,18 @@ function round.StartGame()
 		local skipped=Waves.State.Skipped
 		Waves.Close()
 
-		if info.GameRunning.Value and wave == waves then
+		if wave == HiddenRules.UnlockWave and mode == HiddenRules.Mode and HiddenWave.TryStart() then
+			-- Numeric for-loops capture their limit; this while-loop can extend the match.
+			-- The secret cash pool replaces the ordinary wave-32 intermission bonus.
+			waves = HiddenRules.Wave
+		elseif info.GameRunning.Value and wave == waves then
+			local hiddenVictory = HiddenWave.Complete()
+			if wave == HiddenRules.Wave and info:GetAttribute('HiddenWaveStarted') == true and not hiddenVictory then
+				-- An escaped/removed/missing boss is never a hidden-wave victory.
+				info.Message.Value = 'GAME OVER'
+				info.GameRunning.Value = false
+				return
+			end
 			EventCurrency.CompleteVictory(generation)
 			require(game.ServerScriptService.Simulation.QuestMetrics).Finish()
 			info.Message.Value = "VICTORY"
@@ -232,6 +251,10 @@ function round.StartGame()
 						end)
 					end
 				end
+			end
+
+			if hiddenVictory then
+				AwardBadgeToPlayers(HiddenRules.BadgeId, "Awarding Badge For Beating The Hidden Wave!")
 			end
 
 			-- Gamemode badges
@@ -338,6 +361,7 @@ function round.StartGame()
 		else
 			break
 		end
+		wave += 1
 	end
 end
 
@@ -350,6 +374,7 @@ function round.LoadMap()
 	end
 
 	local newMap = mapFolder:Clone()
+	HiddenWave.PrepareMap(newMap)
 	newMap.Parent = workspace.Map
 
 	-- Enemy multiplier based on map
@@ -1076,6 +1101,8 @@ function round.GetHard(wave, map, spawnMob)
 		mob.Spawn("Enforcer", 1,1 ,0.5,1 , map)
 		mob.Spawn("Volent", 1,0.1 ,1,1 , map)
 		mob.Spawn("Dark Knight", 20,1 ,0.45,1.25 , map)
+	elseif wave == 33 then
+		mob.Spawn("DOOM MK.X", 1, 1, 1, 1, map, {NoMultiply=true})
 	end
 end
 

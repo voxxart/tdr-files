@@ -68,7 +68,9 @@ function round.GetEasy(wave,_,scopedMob)
  scopedMob.Spawn('Wave'..wave,2,4)
 end
 local starter={GameGui={Sounds={Countdown={Play=function() end}}}}
-local roundEnv=setmetatable({waveTiming={Easy={}},round=round,info=info,Match=match,Waves=Waves,Players=players,mob=mob,workspace=world,
+local HiddenWave={Begin=function() end,OpenStatue=function() end,TryStart=function() return false end,Complete=function() return false end}
+local HiddenRules={Mode='Hard',Wave=33,UnlockWave=32}
+local roundEnv=setmetatable({HiddenWave=HiddenWave,HiddenRules=HiddenRules,waveTiming={Easy={}},round=round,info=info,Match=match,Waves=Waves,Players=players,mob=mob,workspace=world,
  EventCurrency={BeginMatch=function() end,CompleteVictory=function() completed+=1 end},ServerStorage={Modes={FindFirstChild=function() return {WaveReward={Value=100},RewardMultiplier={Value=10}} end}},
  events=events,game={ServerScriptService={Simulation={QuestMetrics="metrics"}},StarterGui=starter,GetService=function(_,name) if name=='Players' then return players end; assert(name=='BadgeService'); return {UserHasBadgeAsync=function() return true end} end}}, {__index=env})
 local init=assert(loadstring(sources.round)); setfenv(init,roundEnv); init()

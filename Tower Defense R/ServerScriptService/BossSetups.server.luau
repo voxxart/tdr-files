@@ -2,6 +2,7 @@
 local Rep=game:GetService('ReplicatedStorage')
 local Http=game:GetService('HttpService')
 local Config=require(Rep.GameModules.BossMusicConfig)
+local HiddenRules=require(Rep.GameModules:WaitForChild('HiddenWaveRules'))
 local mobs=workspace:WaitForChild('Mobs')
 local info=workspace:WaitForChild('Info')
 local records={}
@@ -59,7 +60,8 @@ end
 local function added(model)
  if not model:IsA('Model') then return end
  local definition=mode(); if not definition then return end
- if definition.Bosses[currentWave]==model.Name and not model:FindFirstChild('IsBoss') then
+ local secretBoss=info:GetAttribute('HiddenWaveStarted')==true and currentWave==HiddenRules.Wave and model.Name==HiddenRules.Enemy
+ if (definition.Bosses[currentWave]==model.Name or secretBoss) and not model:FindFirstChild('IsBoss') then
   local marker=Instance.new('BoolValue'); marker.Name='IsBoss'; marker.Value=true; marker.Parent=model
  end
  if ended or info:GetAttribute('WaveActive')==false or records[model] or model:GetAttribute('Dead')==true then return end
@@ -84,7 +86,8 @@ local function waveChanged()
  clear(); currentWave=info.Wave.Value
  local definition=mode()
  finalHold=finalHold or (definition~=nil and currentWave>=definition.FinalWave)
- finalStopped=false
+ -- Extending Hard mode must not restart Swordmaster's music for the secret boss.
+ finalStopped=info:GetAttribute('HiddenWaveStarted')==true and currentWave==HiddenRules.Wave
  if not ended then publish() end
 end
 local function terminal()
