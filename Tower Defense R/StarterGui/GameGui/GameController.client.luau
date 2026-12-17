@@ -4272,6 +4272,9 @@ local function DisplayEndScreen(status)
 	local Coins, exp, wins, gems, BP = 0, 0, 0,0, 0
 	local wave = info.Wave.Value
 	local isTriumph = status == "VICTORY"
+	local hiddenRules = require(ReplicatedStorage.GameModules:WaitForChild("HiddenWaveRules"))
+	local hiddenStarted = info:GetAttribute("HiddenWaveStarted") == true
+	wave = hiddenRules.RewardWave(wave, hiddenStarted, isTriumph)
 
 	-- Calculate rewards based on difficulty and wave
 	local function calculateRewards(baseCoins, baseExp, basevictoryWins, baseGems, baseBP)
@@ -4451,6 +4454,36 @@ local function DisplayEndScreen(status)
 		Coins = math.round(Coins * 1.40)
 		exp = math.round(exp * 1.40)
 		gems = math.round(gems * 1.40)
+	end
+
+	if hiddenStarted and difficulty == "Hard" then
+		local policy = require(ReplicatedStorage.GameModules:WaitForChild("ModifierRewardPolicy")).Read(modsFolder)
+		if type(queuedMultiplier) == "number" then policy.Multiplier = math.max(0, queuedMultiplier) end
+		Multiplier = policy.Multiplier
+		if policy.Reducing then isFirstTimeMedal = false; firstTimeCompletion.Visible = false end
+		if not isTriumph then
+			-- Match the server's wave-32 defeat payout; never calculate a wave-33 loss.
+			Coins = math.max(0, math.round(math.floor(20 * wave) * policy.Multiplier))
+			exp = math.max(0, math.round(math.round(4 * wave) * policy.Multiplier))
+			gems = 0
+		else
+			Coins = math.max(0, math.round(math.round(1050 * modeBonus.Value) * policy.Multiplier))
+			exp = math.max(0, math.round(math.round(295 * modeBonus.Value) * policy.Multiplier))
+			gems = math.max(0, math.round(math.round(80 * modeBonus.Value) * policy.Multiplier))
+		end
+		local passOK, ownsXP = pcall(function()
+			return game:GetService("MarketplaceService"):UserOwnsGamePassAsync(plr.UserId, 1169435124)
+		end)
+		if passOK and ownsXP then exp = math.round(exp * 1.25) end
+		if isTriumph and isFirstTimeMedal then
+			Coins = math.round(Coins * 1.40)
+			exp = math.round(exp * 1.40)
+			gems = math.round(gems * 1.40)
+		end
+		BP = math.max(0, math.round((if isTriumph then 200 else 170) * policy.Multiplier))
+		local secretCoins, secretGems = hiddenRules.VictoryBonus(info:GetAttribute("HiddenWaveWon") == true, isTriumph, policy.Multiplier)
+		Coins += secretCoins
+		gems += secretGems
 	end
 
 	exp = require(ReplicatedStorage.GameModules.EXPWeekend).ApplyXP(exp, info:GetAttribute("EXPWeekendActive") == true)
