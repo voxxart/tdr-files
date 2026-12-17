@@ -1834,7 +1834,7 @@ local function toggleTowerInfo()
 	if selectedTower then refreshAdvancedStats(selectedTower) else advancedStatsUI:Clear() end
 	clearSelectedRange()
 	interaction:Update(hoveredModel, selectedTower)
-	gui.OtherGameStats.MaxTowersBanner.TextLabel.Text = tostring(placedTowers.Value) .. "/" .. tostring(getPlacement())
+	gui.BottomHud.OtherGameStats.MaxTowersBanner.TextLabel.Text = tostring(placedTowers.Value) .. "/" .. tostring(getPlacement())
 	currentSelectionId += 1
 	local thisSelection = currentSelectionId
 
@@ -2623,7 +2623,7 @@ events.SpawnUnit.OnClientEvent:Connect(function(unitName)
 end)
 
 placedTowers.Changed:Connect(function()
-	gui.OtherGameStats.MaxTowersBanner.TextLabel.Text = tostring(placedTowers.Value) .. "/" .. tostring(getPlacement())
+	gui.BottomHud.OtherGameStats.MaxTowersBanner.TextLabel.Text = tostring(placedTowers.Value) .. "/" .. tostring(getPlacement())
 end)
 
 --MODIFIERS--
@@ -4272,9 +4272,6 @@ local function DisplayEndScreen(status)
 	local Coins, exp, wins, gems, BP = 0, 0, 0,0, 0
 	local wave = info.Wave.Value
 	local isTriumph = status == "VICTORY"
-	local hiddenRules = require(ReplicatedStorage.GameModules:WaitForChild("HiddenWaveRules"))
-	local hiddenStarted = info:GetAttribute("HiddenWaveStarted") == true
-	wave = hiddenRules.RewardWave(wave, hiddenStarted, isTriumph)
 
 	-- Calculate rewards based on difficulty and wave
 	local function calculateRewards(baseCoins, baseExp, basevictoryWins, baseGems, baseBP)
@@ -4456,36 +4453,6 @@ local function DisplayEndScreen(status)
 		gems = math.round(gems * 1.40)
 	end
 
-	if hiddenStarted and difficulty == "Hard" then
-		local policy = require(ReplicatedStorage.GameModules:WaitForChild("ModifierRewardPolicy")).Read(modsFolder)
-		if type(queuedMultiplier) == "number" then policy.Multiplier = math.max(0, queuedMultiplier) end
-		Multiplier = policy.Multiplier
-		if policy.Reducing then isFirstTimeMedal = false; firstTimeCompletion.Visible = false end
-		if not isTriumph then
-			-- Match the server's wave-32 defeat payout; never calculate a wave-33 loss.
-			Coins = math.max(0, math.round(math.floor(20 * wave) * policy.Multiplier))
-			exp = math.max(0, math.round(math.round(4 * wave) * policy.Multiplier))
-			gems = 0
-		else
-			Coins = math.max(0, math.round(math.round(1050 * modeBonus.Value) * policy.Multiplier))
-			exp = math.max(0, math.round(math.round(295 * modeBonus.Value) * policy.Multiplier))
-			gems = math.max(0, math.round(math.round(80 * modeBonus.Value) * policy.Multiplier))
-		end
-		local passOK, ownsXP = pcall(function()
-			return game:GetService("MarketplaceService"):UserOwnsGamePassAsync(plr.UserId, 1169435124)
-		end)
-		if passOK and ownsXP then exp = math.round(exp * 1.25) end
-		if isTriumph and isFirstTimeMedal then
-			Coins = math.round(Coins * 1.40)
-			exp = math.round(exp * 1.40)
-			gems = math.round(gems * 1.40)
-		end
-		BP = math.max(0, math.round((if isTriumph then 200 else 170) * policy.Multiplier))
-		local secretCoins, secretGems = hiddenRules.VictoryBonus(info:GetAttribute("HiddenWaveWon") == true, isTriumph, policy.Multiplier)
-		Coins += secretCoins
-		gems += secretGems
-	end
-
 	exp = require(ReplicatedStorage.GameModules.EXPWeekend).ApplyXP(exp, info:GetAttribute("EXPWeekendActive") == true)
 
 	-- Update UI with calculated rewards
@@ -4662,7 +4629,7 @@ local function SetupGameGui()
 
 	gui.ModeVoting.Visible = false
 	gui.Info.GameStats.Health.Visible = true
-	gui.Towers.Visible = true
+	gui.BottomHud.Visible = true
 
 	------------------------------------------------
 	-- GAME MODE MESSAGE
@@ -4854,7 +4821,7 @@ local function SetupGameGui()
 	------------------------------------------------
 
 	local cashLabel =
-		gui.OtherGameStats.MoneyBanner.TextLabel
+		gui.BottomHud.OtherGameStats.MoneyBanner.TextLabel
 
 	local cashUIScale =
 		cashLabel:FindFirstChildOfClass("UIScale")
@@ -4935,7 +4902,7 @@ local function SetupGameGui()
 	-- MAX TOWERS
 	------------------------------------------------
 
-	gui.OtherGameStats.MaxTowersBanner.TextLabel.Text =
+	gui.BottomHud.OtherGameStats.MaxTowersBanner.TextLabel.Text =
 		tostring(placedTowers.Value)
 		.. "/"
 		.. tostring(getPlacement())
@@ -5104,7 +5071,7 @@ local function SetupGameGui()
 		if towerInstance then
 
 			local button =
-				gui.Towers.SelectedTowers
+				gui.BottomHud.Towers
 				:FindFirstChild("Template")
 
 			local config =
@@ -5129,7 +5096,7 @@ local function SetupGameGui()
 
 				local pattern =
 					button.Button:FindFirstChild(
-						"Pattern"
+						"Icon"
 					)
 
 				if pattern then
@@ -5194,7 +5161,7 @@ local function SetupGameGui()
 					i
 
 				button.Parent =
-					gui.Towers.SelectedTowers
+					gui.BottomHud.Towers
 
 				------------------------------------------------
 				-- MAKE VISIBLE
