@@ -6,6 +6,14 @@ local Damage = require(script.Parent.TowerDamage)
 local Mob = require(game.ServerScriptService.Main.Mob)
 local Towers = workspace:WaitForChild('Towers')
 local Attack = {}
+
+local function dealDamage(target, definition, generation)
+	if not Targeting.Valid(target, Towers) then return end
+	local flatDamage = if workspace.Info.Modifiers['Death Wish'].Value then (definition.DeathWishDamage or definition.Damage) else definition.Damage
+	local amount = if definition.Lethal then target.Config.Health.HealthValue.Value else Amount.Flat(flatDamage)
+	Damage.Apply(target, amount, generation, definition.DeathDelay)
+end
+
 function Attack.new(enemy, definition)
 	local rng = Random.new()
 	local cleanup = function() end
@@ -34,10 +42,9 @@ function Attack.new(enemy, definition)
 				end
 			end
 			local ok, err = pcall(function()
-				local flatDamage = if workspace.Info.Modifiers['Death Wish'].Value then (definition.DeathWishDamage or definition.Damage) else definition.Damage
-				local health = target.Config.Health
-				local amount = Amount.Flat(flatDamage)
-				Damage.Apply(target, if definition.Lethal then health.HealthValue.Value else amount, generation, definition.DeathDelay)
+				local impactDelay = math.max(0, definition.ImpactDelay or 0)
+				local holdEnd = Match.Now() + (definition.Hold or 0)
+				if impactDelay == 0 then dealDamage(target, definition, generation) end
 				if definition.Hold then
 					if speed then speed.Value = 0 end
 					Mob.FacePart(enemy, target.PrimaryPart, definition.Hold / math.max(workspace.Info.GameSpeed.Value, 0.0001))
@@ -49,13 +56,17 @@ function Attack.new(enemy, definition)
 					end
 				end
 				Rep.Events.AnimateEnemy:FireAllClients(enemy, definition.Animation or 'Fire', target)
+				if impactDelay > 0 then
+					if not Match.Wait(generation, impactDelay, active) then return end
+					dealDamage(target, definition, generation)
+				end
 				if definition.SoundDelay and not Match.Wait(generation, definition.SoundDelay, active) then return end
 				if definition.Sound and active() then
 					local root = enemy:FindFirstChild('HumanoidRootPart')
 					local sound = root and root:FindFirstChild(definition.Sound)
 					if sound and sound:IsA('Sound') then sound:Play() end
 				end
-				if definition.Hold then Match.Wait(generation, math.max(0, definition.Hold - (definition.SoundDelay or 0)), active) end
+				if definition.Hold then Match.Wait(generation, math.max(0, holdEnd - Match.Now()), active) end
 			end)
 			cleanup()
 			if not ok then error(err, 0) end

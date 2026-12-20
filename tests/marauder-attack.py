@@ -87,37 +87,59 @@ local function step(dt)
   if coroutine.status(co)~='dead' then table.insert(threads,co) end
  end
 end
+
 assert(attachCount==1);added:Fire(mob);assert(attachCount==1,'duplicate tag must not attach duplicate cash listeners')
+local sound=mob.HumanoidRootPart.Attack
 step(9.99);assert(animCount==0 and mob.EnemyStats.Speed.Value==8)
 step(.01)
-assert(animCount==1 and faceCount==1 and target.Config.Health.HealthValue.Value==700 and far.Config.Health.HealthValue.Value==1000 and flying.Config.Health.HealthValue.Value==1000)
-assert(mob.EnemyStats.Speed.Value==0 and mob.HumanoidRootPart.Attack.PlayCalls==1)
-step(4.14);assert(mob.EnemyStats.Speed.Value==0 and animCount==1,'must hold for the full attack')
-step(.02);assert(mob.EnemyStats.Speed.Value==8 and animCount==1,'normal movement must resume after 4.15 game seconds')
+assert(animCount==1 and faceCount==1 and target.Config.Health.HealthValue.Value==1000 and far.Config.Health.HealthValue.Value==1000 and flying.Config.Health.HealthValue.Value==1000)
+assert(mob.EnemyStats.Speed.Value==0 and not sound.PlayCalls,'windup must start before damage and sound')
+step(1.99);assert(target.Config.Health.HealthValue.Value==1000 and not sound.PlayCalls,'hit and sound must not happen before two seconds')
+step(.02);assert(target.Config.Health.HealthValue.Value==700 and sound.PlayCalls==1 and mob.EnemyStats.Speed.Value==0)
+step(2.13);assert(mob.EnemyStats.Speed.Value==0 and animCount==1,'must hold for the full attack')
+step(.02);assert(mob.EnemyStats.Speed.Value==8 and animCount==1,'hit delay must not extend the 4.15-second hold')
 -- Cooldown remains 10–11 game seconds from attack start; no duplicate overlapping attack.
 deathWish.Value=true;step(5.84)
-assert(animCount==2 and target.Config.Health.HealthValue.Value==400,'Death Wish must also deal exactly 300')
-speed.Value=0;step(100);assert(mob.EnemyStats.Speed.Value==0,'pause must freeze the attack hold')
-speed.Value=2;step(2.07);assert(mob.EnemyStats.Speed.Value==0)
+assert(animCount==2 and target.Config.Health.HealthValue.Value==700 and sound.PlayCalls==1)
+speed.Value=0;step(100)
+assert(mob.EnemyStats.Speed.Value==0 and target.Config.Health.HealthValue.Value==700 and sound.PlayCalls==1,'pause must freeze windup and damage')
+speed.Value=2;step(.995);assert(target.Config.Health.HealthValue.Value==700)
+step(.01);assert(target.Config.Health.HealthValue.Value==400 and sound.PlayCalls==2,'Death Wish must also deal exactly 300 after two game seconds')
+step(1.065);assert(mob.EnemyStats.Speed.Value==0)
 step(.01);assert(mob.EnemyStats.Speed.Value==8,'timescale advances the same game-time hold')
--- Tag removal during a hold restores movement and detaches rewards exactly once.
+-- Tag removal during windup restores movement and prevents the delayed hit/sound.
 speed.Value=1;step(5.85);assert(animCount==3 and mob.EnemyStats.Speed.Value==0)
-removed:Fire(mob);removed:Fire(mob)
+step(1);removed:Fire(mob);removed:Fire(mob)
 assert(mob.EnemyStats.Speed.Value==8 and detachCount==1)
-step(20);assert(animCount==3 and #threads==0)
+step(20)
+assert(animCount==3 and #threads==0 and target.Config.Health.HealthValue.Value==400 and sound.PlayCalls==2,'cancelled attack leaked a delayed hit or sound')
 -- No valid target means no pause, animation or damage; Range attribute still works.
 target.Parent=nil;far.Parent=nil
 added:Fire(mob);step(10);assert(mob.EnemyStats.Speed.Value==8 and animCount==3)
 local distant=tower(10);mob:SetAttribute('Range',12);step(10)
-assert(animCount==4 and distant.Config.Health.HealthValue.Value==700)
--- Losing the enemy or ending the match during the attack cannot strand the hold.
+assert(animCount==4 and distant.Config.Health.HealthValue.Value==1000)
+-- A tower sold during windup is not damaged; the committed swing still plays its sound.
+step(1.99);distant.Parent=nil;step(.02)
+assert(distant.Config.Health.HealthValue.Value==1000 and sound.PlayCalls==3 and mob.EnemyStats.Speed.Value==0)
+step(2.15);assert(mob.EnemyStats.Speed.Value==8)
+removed:Fire(mob)
+-- A lethal hit also happens only at impact and does not shorten recovery.
+local fragile=tower(3);fragile.Config.Health.HealthValue.Value=150
+added:Fire(mob);step(10);assert(fragile.Config.Health.HealthValue.Value==150 and killCount==0)
+step(2.01);assert(fragile.Config.Health.HealthValue.Value==0 and killCount==1 and sound.PlayCalls==4)
+step(2.15);assert(mob.EnemyStats.Speed.Value==8)
+removed:Fire(mob)
+-- Losing the enemy or ending the match during windup cannot strand the hold or hit later.
+local survivor=tower(2)
+added:Fire(mob);step(10)
+local beforeDetach,beforeSound=detachCount,sound.PlayCalls
 mob.EnemyStats.Health.Value=0;step(.01)
-assert(mob.EnemyStats.Speed.Value==8 and detachCount==2)
+assert(mob.EnemyStats.Speed.Value==8 and detachCount==beforeDetach+1 and survivor.Config.Health.HealthValue.Value==1000 and sound.PlayCalls==beforeSound)
 mob.EnemyStats.Health.Value=20000;added:Fire(mob);step(10)
-assert(animCount==5 and mob.EnemyStats.Speed.Value==0)
-clock:Stop();step(0)
-assert(mob.EnemyStats.Speed.Value==8 and detachCount==3 and #threads==0)
-print('Marauder passed: real registration/targeting/damage/scheduler; 300 flat HP, 4.15-second hold, normal walking, Death Wish, pause/timescale, no overlap, range, duplicate tags, cancellation, death and match cleanup')
+assert(mob.EnemyStats.Speed.Value==0 and survivor.Config.Health.HealthValue.Value==1000)
+beforeDetach=detachCount;clock:Stop();step(0)
+assert(mob.EnemyStats.Speed.Value==8 and detachCount==beforeDetach+1 and #threads==0 and survivor.Config.Health.HealthValue.Value==1000 and sound.PlayCalls==beforeSound)
+print('Marauder passed: real registration/targeting/damage/scheduler; 300 flat HP and sound at two seconds, 4.15-second total hold, sold targets, delayed lethal damage, normal walking, Death Wish, pause/timescale, no overlap, range, duplicate tags, cancellation, death and match cleanup')
 '''
 with tempfile.NamedTemporaryFile('w', suffix='.luau') as f:
     f.write(code)
