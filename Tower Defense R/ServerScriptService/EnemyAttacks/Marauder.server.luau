@@ -2,13 +2,17 @@ local Collection = game:GetService('CollectionService')
 local Attacks = require(script.Parent.AttackService)
 local Direct = require(script.Parent.Behaviors.DirectTowerAttack)
 local Rewards = require(script.Parent.Behaviors.MarauderRewards)
+
+local definition = {
+	Range = 8, RangeAttribute = true,
+	MinCooldown = 10, MaxCooldown = 11,
+	Damage = 300, Hold = 4.15, DeathDelay = 0,
+	Animation = 'Attack', Sound = 'Attack',
+}
+
 local function start(enemy)
 	if not enemy:IsDescendantOf(workspace) then return end
-	local behavior = Direct.new(enemy, {
-		Range = 8, RangeAttribute = true, MinCooldown = 10, MaxCooldown = 11,
-		Damage = 1, DeathWishDamage = 1, Lethal = true, DeathDelay = 0,
-		Animation = 'Attack', Sound = 'Attack',
-	})
+	local behavior = Direct.new(enemy, definition)
 	local detach
 	local cancel = behavior.Cancel
 	behavior.Attach = function() detach = Rewards.Attach(enemy) end

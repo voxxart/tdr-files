@@ -20,20 +20,21 @@ local Towers = {}
 local enemy = {Parent=true,FindFirstChild=function() return nil end,GetAttribute=function() return nil end}
 local Attack = (function()
 ''' + source + '\nend)()\n'
-for name, normal, death in [('NoobSoldier',12.5,20),('Knight',25,30),('Executioner',15,20),('Assassin',40,50),('Marauder',None,None)]:
+for name, normal, death in [('NoobSoldier',12.5,20),('Knight',25,30),('Executioner',15,20),('Assassin',40,50),('Marauder',300,300)]:
     text = (base / f'EnemyAttacks/{name}.server.luau').read_text()
-    definition = ('local definition = ' + text.split('Direct.new(enemy, ',1)[1].split(')',1)[0].strip() if name == 'Marauder' else next(line for line in text.splitlines() if line.startswith('local definition =')))
+    start = text.index('local definition =')
+    definition = text[start:text.index('}', start) + 1]
     code += definition + '\n'
     for hp in [100,1000]:
         for wish, amount in [(False, normal),(True,death)]:
-            expected = 0 if amount is None else hp-amount
+            expected = max(0, hp-amount)
             code += f'''workspace.Info.Modifiers['Death Wish'].Value={str(wish).lower()}
 -- No MaxHealth property: damage must never depend on it.
 target={{Config={{Health={{HealthValue={{Value={hp}}}}}}},PrimaryPart={{}}}}
 Attack.new(enemy,definition).Run(function() return true end)
 assert(target.Config.Health.HealthValue.Value == {expected}, '{name}: wrong flat damage')
 '''
-code += "print('Direct attacks deal identical HP damage across tower health totals; Marauder remains lethal')\n"
+code += "print('Direct attacks deal identical HP damage across tower health totals; Marauder deals 300 flat damage')\n"
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:
     f.write(code); f.flush()
     subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True)
