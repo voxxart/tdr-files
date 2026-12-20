@@ -720,7 +720,6 @@ local function HoverOverMob(mob, mousePos)
 	hoverGui.Attributes.NoCash.Visible = EnemyStats:FindFirstChild("NoCash") ~= nil
 	hoverGui.Attributes.Invincible.Visible = EnemyStats:FindFirstChild("Invincible") ~= nil
 	hoverGui.Attributes.ExplosionResist.Visible = EnemyStats:FindFirstChild("Lead") ~= nil
-	hoverGui.Attributes.NoStun.Visible = EnemyStats:FindFirstChild("NoStun") ~= nil
 	hoverGui.Attributes.Aggro.Visible = EnemyStats:FindFirstChild("Aggro") ~= nil
 
 	local def = EnemyStats:FindFirstChild("Defense")
@@ -744,6 +743,14 @@ local function HoverOverMob(mob, mousePos)
 		hoverGui.Attributes.Lead.Input.Text = Val.Value .. ""
 	else
 		hoverGui.Attributes.Lead.Visible = false
+	end
+	local NoStun = EnemyStats:FindFirstChild("NoStun")
+	local Val2 = EnemyStats:FindFirstChild("StunValue")
+	if armored then
+		hoverGui.Attributes.StunRes.Visible = true
+		hoverGui.Attributes.StunRes.Input.Text = Val2.Value .. ""
+	else
+		hoverGui.Attributes.StunRes.Visible = false
 	end
 	local shield = EnemyStats:FindFirstChild("ShieldHealth")
 	if shield and shield.Health.Value > 0 then
