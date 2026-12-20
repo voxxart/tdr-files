@@ -6,6 +6,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 base = root / 'Tower Defense R'
 paths = {
+    'resistance': 'ReplicatedStorage/GameModules/EnemyResistance.luau',
+    'direct': 'ServerScriptService/TowerSystem/DirectDamage.luau',
     'targeting': 'ServerScriptService/TowerSystem/Targeting.luau',
     'policy': 'ServerScriptService/Simulation/TargetPolicy.luau',
     'index': 'ServerScriptService/Simulation/SpatialIndex.luau',
@@ -34,12 +36,11 @@ vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vector) end
 local world=node('Workspace');local mobs=node('Folder','Mobs',world);local towers=node('Folder','Towers',world)
 local heartbeat=signal();local now=10;local active={};local byModel={}
 local Match={Now=function() return now end,Capture=function() return 1 end,IsCurrent=function() return true end}
-local Runtime={GetActiveList=function() return active end}
-local direct={Apply=function(target,_,amount) target.EnemyStats.Health.Value-=amount;return true,amount end}
+local Runtime={GetActiveList=function() return active end,Get=function(model) return byModel[model] end}
 local script={Parent={DirectDamage='direct'}}
-local game={ServerScriptService={EnemySystem={EnemyRuntime='runtime'},Simulation={SpatialIndex='index',TargetPolicy='policy',MatchService='match'}}}
+local game={ReplicatedStorage={GameModules={EnemyResistance='resistance',CombatProfiles='profiles',WaitForChild=function(self,key) return self[key] end}},ServerScriptService={EnemySystem={EnemyRuntime='runtime'},Simulation={SpatialIndex='index',TargetPolicy='policy',MatchService='match'}}}
 function game:GetService(name) assert(name=='RunService');return {Heartbeat=heartbeat} end
-local loaded={runtime=Runtime,match=Match,direct=direct}
+local loaded={runtime=Runtime,match=Match,profiles={Resolve=function() return 'Fire' end}}
 local env=setmetatable({game=game,workspace=world,script=script,os={clock=function() return now end},task={spawn=function(fn) fn() end}},{__index=getfenv()})
 local function load(key)
  if loaded[key] then return loaded[key] end
@@ -119,11 +120,23 @@ local leadMob=enemy('Lead',5,.2,100);value(leadMob.EnemyStats,'Lead',true)
 local hiddenMob=enemy('Hidden',5,.2,100);value(hiddenMob.EnemyStats,'Hidden',true)
 local flyingMob=enemy('Flying',5,.2,100);value(flyingMob.EnemyStats,'Flying',true)
 config.LeadDetection:Destroy()
-env.tower=tower;env.MobsFolder=mobs;env.CachedPlayers={};env.math_round=math.round;env.math_clamp=math.clamp;env.math_min=math.min;env.math_max=math.max
+env.DirectDamage=load('direct');env.tower=tower;env.MobsFolder=mobs;env.CachedPlayers={};env.math_round=math.round;env.math_clamp=math.clamp;env.math_min=math.min;env.math_max=math.max
 local cone=assert(loadstring(sources.cone));setfenv(cone,env);cone()
 tower.Flamethrower(model,{a,leadMob,hiddenMob,flyingMob})
 assert(ra.HealthValue.Value==99 and leadMob.EnemyStats.Health.Value==100 and hiddenMob.EnemyStats.Health.Value==100 and flyingMob.EnemyStats.Health.Value==100)
 
+
+-- A cone damages lower armor tiers, with full LeadDetection bypass.
+config.Damage.Value=500
+local armor=node('IntValue','ArmorValue',leadMob.EnemyStats)
+for tier,expected in {400,300,200,100,5,0} do
+ armor.Value=tier;leadMob.EnemyStats.Health.Value=1000
+ tower.Flamethrower(model,{leadMob})
+ assert(leadMob.EnemyStats.Health.Value==1000-expected,'flame cone armor tier '..tier)
+ local detection=value(config,'LeadDetection',true);leadMob.EnemyStats.Health.Value=1000
+ tower.Flamethrower(model,{leadMob});assert(leadMob.EnemyStats.Health.Value==500)
+ detection:Destroy()
+end
 -- Actual client presentation: repeated pulses, upgrades, interruptions, shutdown.
 local speed=1;local running=true
 local Flames=load('presentation').new(function() return speed end,function() return running end)

@@ -12,6 +12,7 @@ def literal(source):
             return '[' + eq + '[' + source + ']' + eq + ']'
     raise ValueError('No long-string delimiter')
 modules = {name: (root / path).read_text() for name, path in {
+    'resistance': 'Tower Defense R/ReplicatedStorage/GameModules/EnemyResistance.luau',
     'scheduler': 'Tower Defense R/ServerScriptService/TowerSystem/CombatScheduler.luau',
     'damage': 'Tower Defense R/ServerScriptService/TowerSystem/DirectDamage.luau',
     'primary': 'Tower Defense R/ServerScriptService/TowerSystem/PrimaryAttack.luau',
@@ -48,7 +49,7 @@ local dependency = {match=Match, runtime=Runtime,enemyPaths={}}
 local workspace = {Info={GameSpeed={Value=1}}}
 local environment = setmetatable({
     game={ServerScriptService={Simulation={MatchService='match'},EnemySystem={EnemyRuntime='runtime',EnemyPaths='enemyPaths'}},
-        ReplicatedStorage={GameModules={CombatProfiles='profiles'}}},
+        ReplicatedStorage={GameModules={CombatProfiles='profiles',EnemyResistance='resistance',WaitForChild=function(self,key) return self[key] end}}},
     workspace=workspace,
     script={Parent={DirectDamage='damage',TowerRuntime='runtime',ProjectilePrediction='prediction'}},
     task={spawn=function(fn) table.insert(queued,fn) end,wait=function() end},
@@ -60,6 +61,7 @@ local function load(name)
     return fn()
 end
 dependency.profiles=load('profiles')
+dependency.resistance=load('resistance')
 dependency.damage=load('damage')
 local config=node({Parent=true,Damage={Value=10},DamageType={Value='Bullet'},Range={Value=12},Cooldown={Value=1}})
 local model=node({Parent=true,Config=config})
@@ -123,6 +125,24 @@ towers[model]=data
 local secondary=node({Type={Value='Laser'},Range={Value=20},Damage={Value=5}})
 load('secondary').new({Tower=tower,Towers=towers,IsCorrupted=function() return false end,MobSet={}})(model,player,config,secondary)
 assert(stats.Health.Value == 95 and laserCount == 1, 'Secondary laser must damage on server and emit client presentation')
+
+-- Actual secondary attacks preserve independent detection and reduced damage accounting.
+stats.Lead={Value=true,IsA=function(_,kind) return kind=='BoolValue' end}
+stats.ArmorValue={Value=1,IsA=function(_,kind) return kind=='IntValue' end}
+config.TotalDamage={Value=0};config.LeadDetection={Value=false};secondary.Damage.Value=500
+local secondaryAttack=load('secondary').new({Tower=tower,Towers=towers,IsCorrupted=function() return false end,MobSet={}})
+for tier,expected in {400,300,200,100,5,0} do
+ stats.ArmorValue.Value=tier;stats.Health.Value=1000
+ local before=config.TotalDamage.Value;secondaryAttack(model,player,config,secondary)
+ assert(stats.Health.Value==1000-expected and config.TotalDamage.Value==before+expected,'secondary tier '..tier)
+ secondary.LeadDetection={Value=true};stats.Health.Value=1000
+ secondaryAttack(model,player,config,secondary);assert(stats.Health.Value==500)
+ secondary.LeadDetection=nil
+end
+config.LeadDetection.Value=true;secondary.LeadDetection={Value=false};stats.Health.Value=1000
+secondaryAttack(model,player,config,secondary);assert(stats.Health.Value==1000,'secondary false overrides primary true')
+secondary.LeadDetection=nil;secondaryAttack(model,player,config,secondary);assert(stats.Health.Value==500,'missing override inherits primary')
+stats.Lead=nil;stats.ArmorValue=nil
 local burst=load('burst').new({Tower=tower,Towers=towers})
 config.MaxBurst={Value=3}
 burst(model,target); burst(model,target)

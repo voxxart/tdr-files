@@ -7,6 +7,7 @@ def literal(text):
     while ']'+eq+']' in text: eq+='='
     return '['+eq+'['+text+']'+eq+']'
 paths={
+    'resistance':'ReplicatedStorage/GameModules/EnemyResistance.luau',
     'detection':'ServerScriptService/UnitSystem/Targeting.luau',
     'runtime':'ServerScriptService/UnitSystem/Runtime.luau',
     'motion':'ServerScriptService/Simulation/UnitMotion.luau',
@@ -51,7 +52,7 @@ local now,valid,generation=0,true,1
 local Match={Capture=function() return generation end,Now=function() return now end,IsCurrent=function(g) return valid and g==generation end}
 local listeners={}
 local heartbeat={Connect=function(_,callback) table.insert(listeners,callback) end}
-local rep={Events=events,GameModules={UnitDefinitions='definitions'}}
+local rep={Events=events,GameModules={UnitDefinitions='definitions',EnemyResistance='resistance',WaitForChild=function(self,key) return self[key] end}}
 local players={node({Cash=node({Value=0})})}
 local chosen,spatialList=nil,{}
 local enemyRecords={}
@@ -70,7 +71,7 @@ end
 local warnings=0
 local environment=setmetatable({
     warn=function() warnings+=1 end,
-    game={ServerScriptService={Simulation={MatchService='match',UnitMotion='motion',TargetPolicy='policy'},EnemySystem={EnemyRuntime='enemyRuntime'},TowerSystem={Targeting='spatial'}},
+    game={ReplicatedStorage=rep,ServerScriptService={Simulation={MatchService='match',UnitMotion='motion',TargetPolicy='policy'},EnemySystem={EnemyRuntime='enemyRuntime'},TowerSystem={Targeting='spatial'}},
         GetService=function(_,name)
             if name=='ReplicatedStorage' then return rep end
             if name=='RunService' then return {Heartbeat=heartbeat} end
@@ -84,7 +85,10 @@ local environment=setmetatable({
 local function load(name)
     local fn=assert(loadstring(sources[name],name)); setfenv(fn,environment); return fn()
 end
-modules.targeting.CanDetect=load('detection').CanDetect
+modules.resistance=load('resistance')
+local realDetection=load('detection')
+modules.targeting.CanDetect=realDetection.CanDetect
+modules.targeting.LeadDetection=realDetection.LeadDetection
 modules.runtime=load('runtime'); modules.motion=load('motion'); modules.damage=load('damage'); modules.behaviors=load('behaviors')
 modules.paths={Sample=function(_,alpha) return vec(alpha*100,0,0) end}
 modules.death=load('death')
@@ -176,7 +180,7 @@ realCombat.Step(secondaryData,2); realCombat.Step(secondaryData,3)
 assert(blast.EnemyStats.Health.Value==40 and enemyRecords[blast].LastDamageType=='Explosion')
 chosen=enemy; spatialList={enemy}
 local finished=0
-enemy.EnemyStats.Lead={Value=true}
+enemy.EnemyStats.Lead=node({Class='BoolValue',Value=true})
 enemy.EnemyStats.Hidden={Value=true} -- Ramming ignores both detection requirements.
 realCombat.Ram(combatData,function() finished+=1 end)
 assert(enemy.EnemyStats.Health.Value==0 and combatData.Health.Value==10 and finished==0)
@@ -186,7 +190,7 @@ realCombat.Ram(combatData,function(_,died,ram) assert(died and ram); finished+=1
 assert(combatData.Health.Value==0 and other.EnemyStats.Health.Value==90 and finished==1)
 assert(enemy.Parent~=nil, 'Unit combat must leave enemy destruction/counting to EnemyService')
 -- Lead remains attackable, but detection is needed to deal damage.
-local leadEnemy=node({EnemyStats=node({Health=node({Value=100}),Lead={Value=true}}),Hitbox=node({Position=vec(1,0,0)})})
+local leadEnemy=node({EnemyStats=node({Health=node({Value=100}),Lead=node({Class='BoolValue',Value=true})}),Hitbox=node({Position=vec(1,0,0)})})
 chosen=leadEnemy;spatialList={leadEnemy}
 local leadUnit=unit('LeadTest');leadUnit.Config=node({Range={Value=12},Damage={Value=10},Cooldown={Value=1}})
 local ld={Model=leadUnit,Health=leadUnit.EnemyStats.Health,Hitbox=leadUnit.Hitbox,Config=leadUnit.Config,
@@ -221,6 +225,26 @@ dualShot(false,true,80)
 dualShot(true,false,90)
 dualShot(false,nil,100)
 dualShot(true,nil,70)
+
+-- Actual unit combat: tiered primary damage, secondary overrides, explosion defense and ram exemption.
+leadUnit.Config.SecondaryAttack=nil;leadUnit.Config.Damage.Value=500;leadUnit.Config.LeadDetection.Value=false
+leadEnemy.EnemyStats.ArmorValue=node({Class='IntValue',Value=1})
+for tier,expected in {400,300,200,100,5,0} do
+ leadEnemy.EnemyStats.ArmorValue.Value=tier;leadEnemy.EnemyStats.Health.Value=1000
+ ld.NextPrimary=0;realCombat.Step(ld,20)
+ assert(leadEnemy.EnemyStats.Health.Value==1000-expected,'unit armor tier '..tier)
+ leadUnit.Config.LeadDetection.Value=true;leadEnemy.EnemyStats.Health.Value=1000
+ ld.NextPrimary=0;realCombat.Step(ld,20);assert(leadEnemy.EnemyStats.Health.Value==500)
+ leadUnit.Config.LeadDetection.Value=false
+end
+leadEnemy.EnemyStats.ArmorValue.Value=2;leadUnit.Config.Damage.Value=10
+leadUnit.Config.SecondaryAttack=node({Range={Value=12},Damage={Value=20},Cooldown={Value=1},SplashRadius={Value=3},LeadDetection={Value=true}})
+dualShot(false,true,74);dualShot(true,false,78);dualShot(false,nil,82);dualShot(true,nil,70)
+leadEnemy.EnemyStats.ExplosionDefense=node({DefenseValue={Value=1}});leadEnemy.EnemyStats.Health.Value=1000
+assert(modules.damage.Apply(leadEnemy.EnemyStats,100,true,'Explosion',false)==30,'unit explosions apply defense then armor')
+leadEnemy.EnemyStats.ArmorValue.Value=6;leadEnemy.EnemyStats.Health.Value=100;leadEnemy.EnemyStats.Hidden={Value=true}
+ld.Stats=leadUnit.EnemyStats;ld.Health.Value=100;spatialList={leadEnemy};realCombat.Ram(ld,function() end)
+assert(ld.Health.Value==0 and leadEnemy.EnemyStats.Health.Value==0,'ram must ignore both detection flags and tier VI armor')
 -- Unit origin bookkeeping always accompanies credited tower damage.
 assert(credit:GetAttribute('UnitDamage')==credit.Value)
 local orphanUnit=node({})

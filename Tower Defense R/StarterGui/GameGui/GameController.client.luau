@@ -17,6 +17,7 @@ local skipButon = events:WaitForChild("SkipButton")
 local damageEvent = ReplicatedStorage.Events:FindFirstChild("BaseDamaged")
 local HttpService = game:GetService("HttpService")
 local TowerIcons = require(ReplicatedStorage.GameModules:WaitForChild("TowerIcons"))
+local EnemyResistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
 local UpgradeIcons = require(game.ReplicatedStorage.GameModules:WaitForChild("UpgradeIcons"))
 local TowerData = require(ReplicatedStorage.GameModules:WaitForChild("TowerData"))
 
@@ -693,6 +694,23 @@ local function clamp(n, a, b)
 	return math.max(a, math.min(b, n))
 end
 
+local function renderEnemyResistance(attributes, stats)
+	local armored = EnemyResistance.ArmorTier(stats)
+	local stun = EnemyResistance.StunTier(stats)
+	local armorRow = attributes:FindFirstChild("Lead")
+	local stunRow = attributes:FindFirstChild("StunRes") or attributes:FindFirstChild("NoStun")
+	if armorRow then
+		armorRow.Visible = armored > 0
+		local input = armorRow:FindFirstChild("Input")
+		if input then input.Text = "Armored " .. EnemyResistance.Roman(armored) end
+	end
+	if stunRow then
+		stunRow.Visible = stun > 0
+		local input = stunRow:FindFirstChild("Input")
+		if input then input.Text = "Stun Res " .. EnemyResistance.Roman(stun) end
+	end
+end
+
 local function HoverOverMob(mob, mousePos)
 	if not mob then
 		hoverGui.Visible = false
@@ -736,22 +754,7 @@ local function HoverOverMob(mob, mousePos)
 	else
 		hoverGui.Attributes.ExplosionResist.Visible = false
 	end
-	local armored = EnemyStats:FindFirstChild("Lead")
-	local Val = EnemyStats:FindFirstChild("ArmorValue")
-	if armored then
-		hoverGui.Attributes.Lead.Visible = true
-		hoverGui.Attributes.Lead.Input.Text = "Armored " .. Val.Value
-	else
-		hoverGui.Attributes.Lead.Visible = false
-	end
-	local NoStun = EnemyStats:FindFirstChild("NoStun")
-	local Val2 = EnemyStats:FindFirstChild("StunValue")
-	if armored then
-		hoverGui.Attributes.StunRes.Visible = true
-		hoverGui.Attributes.StunRes.Input.Text = "Stun Res " .. Val2.Value
-	else
-		hoverGui.Attributes.StunRes.Visible = false
-	end
+	renderEnemyResistance(hoverGui.Attributes, EnemyStats)
 	local shield = EnemyStats:FindFirstChild("ShieldHealth")
 	if shield and shield.Health.Value > 0 then
 		hoverGui.HealthFrame.Health.CurrentShield.Visible = true
@@ -5289,9 +5292,8 @@ function SetUpBossGui(boss)
 	bossHealth.Attributes.Hidden.Visible = boss.EnemyStats:FindFirstChild("Hidden") ~= nil
 	bossHealth.Attributes.NoCash.Visible = boss.EnemyStats:FindFirstChild("NoCash") ~= nil
 	bossHealth.Attributes.Invincible.Visible = boss.EnemyStats:FindFirstChild("Invincible") ~= nil
-	bossHealth.Attributes.Lead.Visible = boss.EnemyStats:FindFirstChild("Lead") ~= nil
+	renderEnemyResistance(bossHealth.Attributes, boss.EnemyStats)
 	bossHealth.Attributes.ExplosionResist.Visible = boss.EnemyStats:FindFirstChild("Lead") ~= nil
-	bossHealth.Attributes.NoStun.Visible = boss.EnemyStats:FindFirstChild("NoStun") ~= nil
 
 	local def = boss.EnemyStats:FindFirstChild("Defense")
 	if def then
@@ -5469,8 +5471,7 @@ function SetUpBossGui(boss)
 		bossHealth.Attributes.Hidden.Visible = boss.EnemyStats:FindFirstChild("Hidden") ~= nil
 		bossHealth.Attributes.NoCash.Visible = boss.EnemyStats:FindFirstChild("NoCash") ~= nil
 		bossHealth.Attributes.Invincible.Visible = boss.EnemyStats:FindFirstChild("Invincible") ~= nil
-		bossHealth.Attributes.Lead.Visible = boss.EnemyStats:FindFirstChild("Lead") ~= nil
-		bossHealth.Attributes.NoStun.Visible = boss.EnemyStats:FindFirstChild("NoStun") ~= nil
+		renderEnemyResistance(bossHealth.Attributes, boss.EnemyStats)
 	end
 
 	boss.EnemyStats.ChildAdded:Connect(refreshAttributes)

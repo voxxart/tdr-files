@@ -4,7 +4,8 @@ import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 base=root/'Tower Defense R/ServerScriptService/TowerSystem'
 damage=(base/'DirectDamage.luau').read_text();primary=(base/'PrimaryAttack.luau').read_text()
-code=r'''
+resistance=(root/'Tower Defense R/ReplicatedStorage/GameModules/EnemyResistance.luau').read_text()
+code='local Resistance=(function()\n'+resistance+'\nend)()\n'+r'''
 local function node(children)
  local n={Parent=true}
  for k,v in children or {} do n[k]=v end
@@ -14,7 +15,7 @@ local function node(children)
 end
 local Match={Capture=function() return 1 end,IsCurrent=function() return true end}
 local game={ServerScriptService={EnemySystem={EnemyRuntime={Get=function() end}},Simulation={MatchService=Match}},
- ReplicatedStorage={GameModules={CombatProfiles={Resolve=function() return 'Melee' end}}}}
+ ReplicatedStorage={GameModules={WaitForChild=function() return Resistance end,CombatProfiles={Resolve=function() return 'Melee' end}}}}
 local require=function(m) return m end
 local Direct=(function()
 '''+damage+r'''
@@ -27,7 +28,7 @@ end)()
 local cfg=node({Damage={Value=10},TotalDamage={Value=0}})
 local tower=node({Config=cfg})
 local sounds=0
-local stats=node({Health={Value=100},Lead={Value=true},LeadSound={Play=function() sounds+=1 end}})
+local stats=node({Health={Value=100},Lead={Value=true,IsA=function(_,kind) return kind=='BoolValue' end},LeadSound={Play=function() sounds+=1 end}})
 local enemy=node({EnemyStats=stats})
 local questCredit=0
 local animations=0
@@ -52,6 +53,25 @@ assert(stats.Health.Value==95 and cfg.TotalDamage.Value==24,'defense reduction n
 stats.Defense.DefenseValue.Value=10000;attack(tower,nil,cfg,enemy)
 assert(stats.Health.Value==95 and cfg.TotalDamage.Value==24,'zero-damage hit credited')
 assert(questCredit==24,'quest damage must match actual capped damage, excluding blocked hits')
+
+-- Real primary attacks use the authored tier, after ordinary defense.
+stats.ShieldHealth=nil;stats.Defense=nil;cfg.LeadDetection.Value=false;cfg.Damage.Value=500
+stats.ArmorValue={Value=1,IsA=function(_,kind) return kind=='IntValue' end}
+for tier,expected in {400,300,200,100,5,0} do
+ stats.ArmorValue.Value=tier;stats.Health.Value=1000
+ local before=cfg.TotalDamage.Value;local quests=questCredit
+ attack(tower,nil,cfg,enemy)
+ assert(stats.Health.Value==1000-expected and cfg.TotalDamage.Value==before+expected and questCredit==quests+expected,'primary tier '..tier)
+ cfg.LeadDetection.Value=true;stats.Health.Value=1000
+ attack(tower,nil,cfg,enemy);assert(stats.Health.Value==500,'detection must bypass tier '..tier)
+ cfg.LeadDetection.Value=false
+end
+cfg.Damage.Value=100;stats.ArmorValue.Value=1;stats.Defense=node({DefenseValue={Value=.5}});stats.Health.Value=1000
+attack(tower,nil,cfg,enemy);assert(stats.Health.Value==946,'defense rounds 100/1.5 to 67, armor I rounds to 54')
+stats.ShieldHealth=node({Health={Value=7}});local before=cfg.TotalDamage.Value
+attack(tower,nil,cfg,enemy);assert(stats.Health.Value==946 and stats.ShieldHealth.Health.Value==0 and cfg.TotalDamage.Value==before+7,'armor shield credit must cap without overflow')
+stats.ShieldHealth=nil;stats.ArmorValue.Value=5;cfg.Damage.Value=10;before=questCredit
+attack(tower,nil,cfg,enemy);assert(questCredit==before,'tier V rounded zero must not farm credit')
 print('Tower damage credit: blocked lead/false detection, animations, invincibility, overkill, shields and reduced/zero damage passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w',suffix='.luau') as f:

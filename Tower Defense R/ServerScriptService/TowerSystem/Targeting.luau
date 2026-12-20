@@ -2,6 +2,7 @@ local Runtime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
 local Index = require(game.ServerScriptService.Simulation.SpatialIndex)
 local Policy = require(game.ServerScriptService.Simulation.TargetPolicy)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local Resistance = require(game.ReplicatedStorage.GameModules:WaitForChild('EnemyResistance'))
 local Mobs = workspace:WaitForChild("Mobs")
 local grid = Index.new(24)
 local candidates = {}
@@ -65,8 +66,7 @@ function Targeting.Find(model, range, mode)
 		if hiddenFlag and hiddenFlag.Value and not (hidden and hidden.Value) then return end
 		if flyingFlag and flyingFlag.Value and not (flying and flying.Value) then return end
 		if spreadFire then
-			local lead = stats:FindFirstChild('Lead')
-			if stats:FindFirstChild('Invincible') or (lead and lead.Value and not (leadDetection and leadDetection.Value)) then return end
+			if stats:FindFirstChild('Invincible') or not Resistance.CanDamage(stats, leadDetection and leadDetection.Value) then return end
 		end
 		local aggro = stats:FindFirstChild('Aggro') ~= nil
 		if beamer and not aggro and runtime.MaxHealth < 500 then return end

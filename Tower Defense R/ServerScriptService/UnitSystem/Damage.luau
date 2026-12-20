@@ -1,6 +1,7 @@
 local Players = game:GetService('Players')
 local math_max, math_round = math.max, math.round
 local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
+local Resistance = require(game.ReplicatedStorage.GameModules:WaitForChild('EnemyResistance'))
 local Damage = {}
 local questHit,questUnit
 function Damage.BindQuestUnit(callback) questUnit=callback end
@@ -56,7 +57,7 @@ function Damage.Credit(newunit, damage, target, kind)
 	creditCounter(totalDamage, damage)
 end
 
-function Damage.Apply(stats, damage, isExplosion, damageType)
+function Damage.Apply(stats, damage, isExplosion, damageType, detectsLead, ignoreArmor)
 	local runtime = stats.Parent and EnemyRuntime.Get(stats.Parent)
 	if runtime then runtime.LastDamageType = damageType or (if isExplosion then 'Explosion' else 'None') end
 	if damage <= 0 then
@@ -78,6 +79,9 @@ function Damage.Apply(stats, damage, isExplosion, damageType)
 			)
 		end
 	end
+
+	if not ignoreArmor then damage = Resistance.Damage(stats, damage, detectsLead) end
+	if damage <= 0 then return 0 end
 
 	-- Shield takes the hit first.
 	local shield = stats:FindFirstChild("ShieldHealth")

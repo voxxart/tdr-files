@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'reward':'ServerScriptService/EnemySystem/DeathReward.luau','service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
+paths={'resistance':'ReplicatedStorage/GameModules/EnemyResistance.luau','reward':'ServerScriptService/EnemySystem/DeathReward.luau','service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -53,7 +53,7 @@ local moves=0
 function world:BulkMoveTo(parts,frames) moves+=1; for i,p in parts do p.CFrame=frames[i]; p.Position=frames[i].Position end end
 local rep=node('Folder'); local events=add(rep,'Folder','Events')
 for _,name in {'ReplicateMob','RotateMob','BaseDamaged'} do add(events,'RemoteEvent',name) end
-local gm=add(rep,'Folder','GameModules'); gm.EnemySyncCodec='codec'; gm.EnemyData='data'
+local gm=add(rep,'Folder','GameModules'); gm.EnemySyncCodec='codec'; gm.EnemyData='data';gm.EnemyResistance='resistance'
 local templates=add(rep,'Folder','Mobs')
 local serial=0
 local function enemy(name)
@@ -77,7 +77,7 @@ local data={Settings={LightweightEnemies={Synthetic=true},SpawnBudgetPerFrame=10
 local deps={hidden={RecordKill=function() end},metrics={Hit=function() end,Add=function() end},currency={TryDrop=function() return false end},data=data,match=Match,death={},paths={GetRandomPath=function() return path end,SampleCFrame=function(_,alpha) return frame(vec(alpha*100,0,0)) end}}
 local parent=node('Folder'); for key,value in {DeathReward='reward',EnemyRuntime='runtime',EnemyPaths='paths',EnemyFlags='flags',EnemyEffects='effects',EnemyDamage='damage',LegacyEffects='bridge',EnemyProxyFactory='factory'} do parent[key]=value end
 local main=node('Folder'); main.TowerDeath='death'
-local game={ServerScriptService={EventCurrencySystem={Service='currency'},Simulation={HiddenWaveService='hidden',QuestMetrics='metrics',MatchService='match',SpatialIndex='index',TargetPolicy='policy'},EnemySystem={EnemyRuntime='runtime'},Main=main}}
+local game={ReplicatedStorage=rep,ServerScriptService={EventCurrencySystem={Service='currency'},Simulation={HiddenWaveService='hidden',QuestMetrics='metrics',MatchService='match',SpatialIndex='index',TargetPolicy='policy'},EnemySystem={EnemyRuntime='runtime'},Main=main}}
 function game:GetService(name)
  if name=='CollectionService' then return {GetTags=function() return {} end} elseif name=='Workspace' then return world elseif name=='ReplicatedStorage' then return rep elseif name=='RunService' then return {Heartbeat=beat}
  elseif name=='Players' then return {GetPlayers=function() return {{FindFirstChild=function(_,key) if key=='Kills' then return kills elseif key=='Cash' then return cash end end}} end} else return {} end
@@ -119,6 +119,51 @@ speed(2); step(0.5); assert(first.Alpha>paused and first.Health==health-7,'burn 
 service.ApplyStun(first,2); local stopped=first.Alpha
 step(0.5); assert(first.Alpha==stopped)
 step(0.6); assert(first.Alpha>stopped)
+
+-- Actual effect/service/bridge integration uses tiers once, including the legacy NoStun bit.
+local Effects=load('effects');local Bridge=load('bridge')
+local probe=runtime.GetActiveList()[2]
+local noStun=add(probe.Stats,'BoolValue','NoStun',true)
+local stunTier=add(probe.Stats,'IntValue','StunValue',1)
+probe.Flags=bit32.bor(probe.Flags,data.Flags.NoStun)
+for tier,seconds in {1.6,1.2,.8,.4,.02,0} do
+ stunTier.Value=tier;probe.StunUntil=0
+ probe.LegacyStun.Value=2;Bridge.Poll(probe,now)
+ assert(probe.LegacyStun.Value==0)
+ assert(math.abs(probe.StunUntil-(if seconds>0 then now+seconds else 0))<1e-8,'stun tier '..tier..' must be scaled only once')
+ assert(probe.LegacyIsStunned.Value==(seconds>0))
+ Bridge.Poll(probe,now+seconds+.001)
+ assert(not probe.LegacyIsStunned.Value,'expired stun marker must reset at tier '..tier)
+end
+stunTier.Value=1;probe.StunUntil=0;service.ApplyStun(probe,2)
+local expiry=probe.StunUntil;Effects.ApplyStun(probe,.5,now+.1)
+assert(probe.StunUntil==expiry,'shorter overlapping stun must not shorten an active stun')
+probe.StunUntil=0;stunTier:Destroy();service.ApplyStun(probe,2)
+assert(probe.StunUntil==0,'old NoStun template still immune without StunValue')
+noStun.Value=false;service.ApplyStun(probe,2);assert(probe.StunUntil==now+2,'false marker disables static NoStun bit')
+noStun:Destroy();probe.Flags=bit32.band(probe.Flags,bit32.bnot(data.Flags.NoStun));probe.StunUntil=0
+local lead=add(probe.Stats,'BoolValue','Lead',true);local armor=add(probe.Stats,'IntValue','ArmorValue',1)
+probe.MaxHealth=100000;probe.MaxHealthValue.Value=100000;probe.Health=100000;probe.HealthValue.Value=100000
+for tier,amount in {400,300,200,100,5,0} do
+ armor.Value=tier;local before=probe.Health
+ assert(service.Damage(probe,500)==amount and probe.Health==before-amount,'runtime damage armor tier '..tier)
+ assert(service.Damage(probe,500,nil,true)==500,'runtime detection bypass tier '..tier)
+end
+armor.Value=1;Effects.ApplyBurn(probe,3,100,now,false)
+local before=probe.Health;Effects.Update(probe,now+1,service.Damage)
+assert(probe.Health==before-80,'burn must apply armor once')
+Effects.ApplyBurn(probe,3,110,now+1,true);before=probe.Health;Effects.Update(probe,now+2,service.Damage)
+assert(probe.Health==before-110,'burn remembers detection from its source')
+Effects.ApplyBurn(probe,3,90,now+2,false);assert(probe.BurnLeadDetection==true,'weaker DOT must not steal detection from stronger DOT')
+Effects.Update(probe,now+10,service.Damage);assert(probe.BurnDamage==0 and probe.BurnLeadDetection==nil)
+probe.LegacyBleed.Value=4;probe.LegacyBleedDamage.Value=100;probe.LegacyBleedMultiplier.Value=2
+probe.LegacyBleed.Parent:SetAttribute('BleedLeadDetection',false);Bridge.Poll(probe,now)
+before=probe.Health;Effects.Update(probe,now+1,service.Damage)
+assert(probe.Health==before-160,'legacy bleed multiplier then armor')
+Effects.Update(probe,now+10,service.Damage);assert(probe.BleedLeadDetection==nil)
+probe.HealthValue.Value-=80;before=probe.Health;step(.001)
+assert(probe.Health==before-80,'legacy direct health writes must not apply armor twice')
+lead:Destroy();armor:Destroy()
 -- Killing a runtime twice updates counts only once.
 local before=info.EnemyInGame.Value; service.Damage(first,100000); service.Destroy(first,'Killed')
 assert(info.EnemyInGame.Value==before-1 and runtime.GetById(first.Id)==nil and kills.Value==1)

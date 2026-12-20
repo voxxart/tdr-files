@@ -1,6 +1,7 @@
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local Rep = game:GetService('ReplicatedStorage')
 local Debris = game:GetService('Debris')
+local DirectDamage = require(script.Parent.DirectDamage)
 local Presentation = Rep.Events:FindFirstChild('TowerPresentation')
 if not Presentation then
 	Presentation = Instance.new('RemoteEvent')
@@ -13,6 +14,12 @@ local tower, Towers = context.Tower, context.Towers
 local isCorruptedTower, corruptionSecondaryAttack = context.IsCorrupted, context.CorruptionAttack
 local events, ParticleFolder, MobSet = Rep.Events, Rep.Particle, context.MobSet
 local os_clock = os.clock
+local function hit(target, config, secondary, damage)
+	local _, actual = DirectDamage.Apply(target, config, damage, false, secondary)
+	local total = config:FindFirstChild('TotalDamage')
+	if total then total.Value += actual end
+	if actual > 0 and tower.QuestAdd then tower.QuestAdd(config, 'Damage', actual) end
+end
 return function(newTower, player, config, secondary)
 	if not (newTower and newTower.Parent and secondary) then return end
 	local data = Towers[newTower]
@@ -77,27 +84,20 @@ return function(newTower, player, config, secondary)
 		elseif fr and config:FindFirstChild("WarMachine") then events.WarMachine.FireRockets:FireAllClients(newTower, target) end
 		if splash then tower.SecondarySplash(target, newTower)
 		else
-			local s = target:FindFirstChild("EnemyStats"); if s then
-   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
-   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
-  end
+			hit(target, config, secondary, dmg)
 		end
 	elseif attackType == "Laser" then
 		if head and target:FindFirstChild("Hitbox") then
 			Presentation:FireAllClients('Laser', head.Position, target.Hitbox.Position, 0.08)
 		end
-		local s = target:FindFirstChild("EnemyStats"); if s then
-   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
-   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
-  end
+		hit(target, config, secondary, dmg)
 	elseif attackType == "AOE" then
 		local center = newTower.PrimaryPart and newTower.PrimaryPart.Position
 		if center then
 			for mob in pairs(MobSet) do
 				local h = mob:FindFirstChild("Hitbox"); local s = mob:FindFirstChild("EnemyStats")
 				if h and s and (h.Position-center).Magnitude <= range then
-     local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value-=dmg
-     if tower.QuestHit then tower.QuestHit(config,mob,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
+					hit(mob, config, secondary, dmg)
     end
 			end
 		end
@@ -107,10 +107,7 @@ return function(newTower, player, config, secondary)
 			Debris:AddItem(fx, 2)
 		end
 	else
-		local s = target:FindFirstChild("EnemyStats"); if s then
-   local actual=math.min(dmg,math.max(0,s.Health.Value));s.Health.Value -= dmg
-   if tower.QuestHit then tower.QuestHit(config,target,actual);if tower.QuestAdd then tower.QuestAdd(config,"Damage",actual) end end
-  end
+		hit(target, config, secondary, dmg)
 	end
 
 	if config:FindFirstChild("Flying") then tower.HeliFaceTarget(newTower, target)

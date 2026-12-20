@@ -1,5 +1,6 @@
 local Targeting = require(game.ServerScriptService.TowerSystem.Targeting)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local DirectDamage = require(game.ServerScriptService.TowerSystem.DirectDamage)
 --// mine MODULE — stationary proximity mines
 --// Placed by MineLayer towers; explode independently on proximity —
 --// each mine only cares about mobs within its own TriggerRange, so a
@@ -227,10 +228,7 @@ function mine.Spawn(name, position, ownerTower, ownerConfig, currentMinesValue, 
 							baseDamage = damage * mult
 						end
 
-						local expDef = mStats:FindFirstChild("ExplosionDefense")
-						local adjDamage = expDef
-							and math_round(baseDamage / (1 + expDef.DefenseValue.Value))
-							or baseDamage
+						local adjDamage = DirectDamage.Amount(mStats, ownerConfig, baseDamage, "ExplosionDefense")
 						local dealt = math_min(adjDamage, hp.Value)
 
 						hp.Value = math_max(0, hp.Value - adjDamage)

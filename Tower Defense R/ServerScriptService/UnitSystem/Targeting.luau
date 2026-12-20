@@ -1,6 +1,7 @@
 local Spatial = require(game.ServerScriptService.TowerSystem.Targeting)
 local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
 local Policy = require(game.ServerScriptService.Simulation.TargetPolicy)
+local Resistance = require(game.ReplicatedStorage.GameModules:WaitForChild('EnemyResistance'))
 local Targeting = {}
 local function enabled(model, name)
 	local config = model:FindFirstChild('Config')
@@ -14,13 +15,12 @@ end
 function Targeting.CanDetect(model, stats, forDamage, attackConfig)
 	local hidden = stats:FindFirstChild('Hidden')
 	if hidden and hidden.Value and not enabled(model, 'HiddenDetection') then return false end
-	local lead = stats:FindFirstChild('Lead')
-	if forDamage and lead and lead.Value then
-		local override = attackConfig and attackConfig:FindFirstChild('LeadDetection')
-		local detectsLead = if override then override.Value == true else enabled(model, 'LeadDetection')
-		if not detectsLead then return false end
-	end
+	if forDamage and not Resistance.CanDamage(stats, Targeting.LeadDetection(model, attackConfig)) then return false end
 	return true
+end
+function Targeting.LeadDetection(model, attackConfig)
+	local override = attackConfig and attackConfig:FindFirstChild('LeadDetection')
+	return if override then override.Value == true else enabled(model, 'LeadDetection')
 end
 function Targeting.Find(model, origin, range)
 	local ownerValue = model:FindFirstChild('OwnerTower')

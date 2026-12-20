@@ -19,7 +19,7 @@ local function hit(data,mob,amount,explosion,attackConfig)
 	if not stats or not Targeting.CanDetect(data.Model,stats,true,attackConfig) then return end
 	local damageType = data.Config and data.Config:FindFirstChild('DamageType')
 	local kind = if explosion then data.Definition.SecondaryDamageType or 'Explosion' else data.Definition.DamageType or (damageType and damageType.Value) or 'None'
-	local actual = Damage.Apply(stats,amount,explosion,kind)
+	local actual = Damage.Apply(stats,amount,explosion,kind,Targeting.LeadDetection(data.Model,attackConfig))
 	Damage.Credit(data.Model,actual,stats.Parent,kind); Damage.Reward(actual)
 end
 local function pause(data, value)
@@ -122,7 +122,7 @@ function Combat.Ram(data,finish)
 	local stats = selected.EnemyStats
 	local enemyHP, unitHP = stats.Health.Value, data.Health.Value
 	local invincible = stats:FindFirstChild('Invincible') ~= nil
-	local actual = if invincible then 0 else Damage.Apply(stats,unitHP,false,data.Definition.RamDamageType or 'Melee')
+	local actual = if invincible then 0 else Damage.Apply(stats,unitHP,false,data.Definition.RamDamageType or 'Melee',false,true)
 	Damage.Credit(data.Model,actual,stats.Parent); Damage.Reward(actual)
 	data.Health.Value = math.max(0,unitHP-(if invincible then 5000 else enemyHP))
 	if data.Health.Value <= 0 then finish(data.Model,true,true) end

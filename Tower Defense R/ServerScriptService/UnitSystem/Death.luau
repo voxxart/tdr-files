@@ -36,7 +36,7 @@ local function deathSplash(newunit, position)
 				local dx = hit.Position.X - position.X
 				local dz = hit.Position.Z - position.Z
 				if dx*dx + dz*dz <= radiusSq then
-					local actual = DamageEnemy(enemyStats, damage, true)
+					local actual = DamageEnemy(enemyStats, damage, true, 'Explosion', Targeting.LeadDetection(newunit))
 					AddTowerDamage(newunit, actual)
 					GiveDamageCash(actual)
 				end

@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
+local DirectDamage = require(script.Parent.DirectDamage)
 local Phaser = {}
 function Phaser.new(context)
 local Module = {}
@@ -412,31 +413,8 @@ function Module.Tick(newTower, data, now)
 					local sh =
 						enemyStats:FindFirstChild("ShieldHealth")
 
-					local dealt
+					local _, dealt = DirectDamage.Apply(target, config, dmg, false)
 
-					if sh
-						and sh.Health.Value > 0
-					then
-						dealt =
-							math_min(
-								dmg,
-								sh.Health.Value
-							)
-
-						sh.Health.Value -=
-							dmg
-					else
-						dealt =
-							math_min(
-								dmg,
-								enemyStats.Health.Value
-							)
-
-						enemyStats.Health.Value -=
-							dmg
-					end
-
-					if tower.QuestHit then tower.QuestHit(config,target,dealt) end
 					if config:FindFirstChild("TotalDamage") then
 						config.TotalDamage.Value +=
 							dealt
@@ -446,6 +424,7 @@ function Module.Tick(newTower, data, now)
 						sh
 							and sh.Health.Value > 0
 						)
+							and dealt > 0
 							and not enemyStats:FindFirstChild("NoCash")
 					then
 						for _, plr in ipairs(context.GetPlayers()) do

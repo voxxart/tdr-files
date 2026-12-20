@@ -1,19 +1,23 @@
 local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
 local Profiles = require(game.ReplicatedStorage.GameModules.CombatProfiles)
+local Resistance = require(game.ReplicatedStorage.GameModules:WaitForChild('EnemyResistance'))
 local Damage = {}
 local questHit
 function Damage.BindQuestHit(callback) questHit=callback end
-function Damage.Apply(target, config, amount)
+function Damage.CanDamage(target, config, override)
+	return Resistance.CanDamage(target:FindFirstChild('EnemyStats'), Resistance.LeadDetection(config, override))
+end
+function Damage.Amount(stats, config, amount, defenseName, override)
+	local defense = defenseName ~= false and stats:FindFirstChild(defenseName or 'Defense')
+	local value = defense and defense:FindFirstChild('DefenseValue')
+	if value then amount = math.round(amount / (1 + value.Value)) end
+	return Resistance.Damage(stats, amount, Resistance.LeadDetection(config, override))
+end
+function Damage.Apply(target, config, amount, defenseName, override)
 	local stats = target:FindFirstChild('EnemyStats')
 	local health = stats and stats:FindFirstChild('Health')
 	if not health or health.Value <= 0 or stats:FindFirstChild('Invincible') then return false, 0 end
-	local lead = stats:FindFirstChild('Lead')
-	local detection = config:FindFirstChild('LeadDetection')
-	if lead and lead.Value and not (detection and detection.Value == true) then return false, 0 end
-	local defense = stats:FindFirstChild('Defense')
-	if defense and defense:FindFirstChild('DefenseValue') then
-		amount = math.round(amount / (1 + defense.DefenseValue.Value))
-	end
+	amount = Damage.Amount(stats, config, amount, defenseName, override)
 	if amount <= 0 then return false, 0 end
 	local damageType = config:FindFirstChild('DamageType')
 	local kind = Profiles.Resolve('', damageType and damageType.Value)

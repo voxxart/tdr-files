@@ -75,15 +75,13 @@ return function(newTower, player, config, targetOverride)
 		tower.Shocker(target, newTower, player)
 	else
 		local actualDamage = 0
-		local lead = enemyStats:FindFirstChild("Lead")
-		local leadDetection = config:FindFirstChild("LeadDetection")
 		if enemyStats:FindFirstChild("Invincible") then
 			local shield = target:FindFirstChild("Hitbox") and target.Hitbox:FindFirstChild("Shield")
 			if shield then
 				local sound = shield:FindFirstChild('Attack')
 				if sound and sound:IsA('Sound') then sound:Play() end
 			end
-		elseif lead and lead.Value and not (leadDetection and leadDetection.Value == true) then
+		elseif not DirectDamage.CanDamage(target, config) then
 			local ls = enemyStats:FindFirstChild("LeadSound")
 			if ls then ls:Play() end
 		else

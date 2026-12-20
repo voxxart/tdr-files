@@ -22,6 +22,7 @@ local EnemyRuntime = require(script.Parent:WaitForChild("EnemyRuntime"))
 local EnemyPaths = require(script.Parent:WaitForChild("EnemyPaths"))
 local EnemyFlags = require(script.Parent:WaitForChild("EnemyFlags"))
 local EnemyEffects = require(script.Parent:WaitForChild("EnemyEffects"))
+local Resistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
 local EnemyDamage = require(script.Parent:WaitForChild("EnemyDamage"))
 local LegacyEffects = require(script.Parent.LegacyEffects)
 local ProxyFactory = require(script.Parent.EnemyProxyFactory)
@@ -350,7 +351,7 @@ function EnemyService.Destroy(runtime, reason)
 	runtime.Map = nil
 end
 
-function EnemyService.Damage(runtimeOrModel, amount, damageType)
+function EnemyService.Damage(runtimeOrModel, amount, damageType, detectsLead)
 	local runtime = runtimeOrModel
 
 	if typeof(runtimeOrModel) == "Instance" then
@@ -361,6 +362,9 @@ function EnemyService.Damage(runtimeOrModel, amount, damageType)
 		return 0
 	end
 
+	if damageType == "Burn" then detectsLead = runtime.BurnLeadDetection
+	elseif damageType == "Bleed" then detectsLead = runtime.BleedLeadDetection end
+	amount = Resistance.Damage(runtime.Stats, amount, detectsLead)
 	local dealt = EnemyDamage.Damage(runtime, amount)
 	if damageType=="Burn" and runtime.QuestBurnOwner then QuestMetrics.Hit(runtime.QuestBurnOwner,runtime.Model,dealt,"Burn");QuestMetrics.Add(runtime.QuestBurnOwner,"Damage",dealt) end
 
@@ -445,7 +449,7 @@ function EnemyService.FacePart(runtimeOrModel, part, duration)
 	end
 end
 
-function EnemyService.ApplyBurn(runtimeOrModel, duration, damage)
+function EnemyService.ApplyBurn(runtimeOrModel, duration, damage, detectsLead)
 	local runtime = runtimeOrModel
 
 	if typeof(runtimeOrModel) == "Instance" then
@@ -453,11 +457,11 @@ function EnemyService.ApplyBurn(runtimeOrModel, duration, damage)
 	end
 
 	if runtime then
-		EnemyEffects.ApplyBurn(runtime, duration, damage)
+		EnemyEffects.ApplyBurn(runtime, duration, damage, nil, detectsLead)
 	end
 end
 
-function EnemyService.ApplyBleed(runtimeOrModel, duration, damage, multiplier)
+function EnemyService.ApplyBleed(runtimeOrModel, duration, damage, multiplier, detectsLead)
 	local runtime = runtimeOrModel
 
 	if typeof(runtimeOrModel) == "Instance" then
@@ -465,7 +469,7 @@ function EnemyService.ApplyBleed(runtimeOrModel, duration, damage, multiplier)
 	end
 
 	if runtime then
-		EnemyEffects.ApplyBleed(runtime, duration, damage, multiplier)
+		EnemyEffects.ApplyBleed(runtime, duration, damage, multiplier, nil, detectsLead)
 	end
 end
 

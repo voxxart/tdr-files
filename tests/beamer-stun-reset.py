@@ -19,6 +19,7 @@ local Match={Now=function() return now end,Capture=function() return 1 end,IsCur
 local lost=0
 local rep={Events={Beamer={LostTarget={FireAllClients=function() lost+=1 end}}}}
 local game={ServerScriptService={Simulation={MatchService=Match}},GetService=function() return rep end}
+local script={Parent={DirectDamage={Apply=function() error('stunned/recharging Beamer cannot hit') end}}}
 local require=function(m) return m end
 local workspace={Info={GameSpeed={Value=1}}}
 local task={spawn=function(f) f() end}

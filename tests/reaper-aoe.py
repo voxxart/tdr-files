@@ -9,7 +9,9 @@ tracking=tracking[:tracking.rfind('-- ==========================================
 aoe=source[source.index('function tower.AOE('):source.index('-- CORE ATTACK LOGIC')]
 aoe=aoe[:aoe.rfind('-- ============================================================')]
 damage=(root/'Tower Defense R/ServerScriptService/UnitSystem/Damage.luau').read_text()
-code=r'''
+resistance=(root/'Tower Defense R/ReplicatedStorage/GameModules/EnemyResistance.luau').read_text()
+direct=(root/'Tower Defense R/ServerScriptService/TowerSystem/DirectDamage.luau').read_text()
+code='local Resistance=(function()\n'+resistance+'\nend)()\n'+r'''
 local function signal()
  local s={Callbacks={}}
  function s:Connect(f) local c={Connected=true,F=f};table.insert(self.Callbacks,c);function c:Disconnect() self.Connected=false end;return c end
@@ -34,7 +36,7 @@ local souls=node({},0)
 local reaper=node({Souls=souls,SoulCollectionRate=node({},100),MaxSouls=node({},10)})
 local model=node({Config=node({TotalDamage=total,Reaper=reaper})});model.Parent=TowersWorkspace
 registerReaperSoulTracking(model)
-local game={ServerScriptService={EnemySystem={EnemyRuntime={Get=function() end}}},GetService=function() return {GetPlayers=function() return {} end} end}
+local game={ReplicatedStorage={GameModules={WaitForChild=function() return Resistance end,CombatProfiles={Resolve=function() return 'Melee' end}}},ServerScriptService={EnemySystem={EnemyRuntime={Get=function() end}}},GetService=function() return {GetPlayers=function() return {} end} end}
 local require=function(x) return x end
 local Damage=(function()
 '''+damage+r'''
@@ -59,6 +61,9 @@ assert(souls.Value==2,'reset counter stopped future direct souls')
 unregisterReaperSoulTracking(model)
 local vec
 vec=function(x) return setmetatable({X=x},{__sub=function(a,b) return {Magnitude=math.abs(a.X-b.X)} end}) end
+local DirectDamage=(function()
+'''+direct+r'''
+end)()
 local tower={};local MobSet={}
 '''+aoe+r'''
 local function mob(flag)

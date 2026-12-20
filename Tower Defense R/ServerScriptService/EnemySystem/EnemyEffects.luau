@@ -7,13 +7,14 @@ local EnemyData = require(ReplicatedStorage.GameModules:WaitForChild("EnemyData"
 local EnemyFlags = require(script.Parent:WaitForChild("EnemyFlags"))
 
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local Resistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
 local EnemyEffects = {}
 
 local FLAGS = EnemyData.Flags
 local BURN_TICK = EnemyData.Settings.BurnTick or 1
 local BLEED_TICK = EnemyData.Settings.BleedTick or 1
 
-function EnemyEffects.ApplyBurn(runtime, duration, damage, now)
+function EnemyEffects.ApplyBurn(runtime, duration, damage, now, detectsLead)
 	if not runtime or runtime.Dead then return end
 	if EnemyFlags.Has(runtime.Flags, FLAGS.Invincible) then return end
 
@@ -26,6 +27,7 @@ function EnemyEffects.ApplyBurn(runtime, duration, damage, now)
 
 	if (damage or 0) >= runtime.BurnDamage then
 		runtime.BurnDamage = damage or 0
+		runtime.BurnLeadDetection = detectsLead == true
 	end
 
 	if runtime.BurnNext <= now then
@@ -33,7 +35,7 @@ function EnemyEffects.ApplyBurn(runtime, duration, damage, now)
 	end
 end
 
-function EnemyEffects.ApplyBleed(runtime, duration, damage, multiplier, now)
+function EnemyEffects.ApplyBleed(runtime, duration, damage, multiplier, now, detectsLead)
 	if not runtime or runtime.Dead then return end
 	if EnemyFlags.Has(runtime.Flags, FLAGS.Invincible) then return end
 
@@ -46,6 +48,7 @@ function EnemyEffects.ApplyBleed(runtime, duration, damage, multiplier, now)
 
 	if (damage or 0) >= runtime.BleedDamage then
 		runtime.BleedDamage = damage or 0
+		runtime.BleedLeadDetection = detectsLead == true
 	end
 
 	runtime.BleedMultiplier = math.max(
@@ -60,7 +63,8 @@ end
 
 function EnemyEffects.ApplyStun(runtime, duration, now)
 	if not runtime or runtime.Dead then return end
-	if EnemyFlags.Has(runtime.Flags, FLAGS.NoStun) then return end
+	duration = Resistance.StunDuration(runtime.Stats, duration or 0, EnemyFlags.Has(runtime.Flags, FLAGS.NoStun))
+	if duration <= 0 then return end
 
 	now = now or Match.Now()
 
@@ -80,6 +84,7 @@ function EnemyEffects.Update(runtime, now, damageCallback)
 			runtime.BurnUntil = 0
 			runtime.BurnNext = 0
 			runtime.BurnDamage = 0
+			runtime.BurnLeadDetection = nil
 		elseif now >= runtime.BurnNext then
 			runtime.BurnNext += BURN_TICK
 			damageCallback(runtime, runtime.BurnDamage, "Burn")
@@ -92,6 +97,7 @@ function EnemyEffects.Update(runtime, now, damageCallback)
 			runtime.BleedUntil = 0
 			runtime.BleedNext = 0
 			runtime.BleedDamage = 0
+			runtime.BleedLeadDetection = nil
 			runtime.BleedMultiplier = 1
 		elseif now >= runtime.BleedNext then
 			runtime.BleedNext += BLEED_TICK

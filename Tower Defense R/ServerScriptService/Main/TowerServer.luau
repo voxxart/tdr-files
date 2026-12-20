@@ -34,6 +34,8 @@ local Targeting = require(TowerSystemFolder:WaitForChild("Targeting"))
 local SecondaryAttack = require(TowerSystemFolder:WaitForChild("SecondaryAttack"))
 local BurstAttack = require(TowerSystemFolder:WaitForChild("BurstAttack"))
 local PrimaryAttack = require(TowerSystemFolder:WaitForChild("PrimaryAttack"))
+local DirectDamage = require(TowerSystemFolder:WaitForChild("DirectDamage"))
+local EnemyResistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
 local CombatScheduler = require(TowerSystemFolder:WaitForChild("CombatScheduler"))
 local ProjectileService = require(TowerSystemFolder:WaitForChild("ProjectileService"))
 
@@ -3245,6 +3247,7 @@ end
 -- FIRE / BLEED / DEFENSE MELT / SLOWDOWN
 -- ============================================================
 function tower.Fire(newTower, target, duration, damage)
+	if not DirectDamage.CanDamage(target, newTower.Config) then return end
 	local effects = target:FindFirstChild("Effects")
 	if not effects then return end
 	local bt = effects:FindFirstChild("BurnTime")
@@ -3252,6 +3255,7 @@ function tower.Fire(newTower, target, duration, damage)
 	if not (bt and fd) then return end
 	if duration >= bt.Value then
 		bt.Value = duration; fd.Value = damage
+		effects:SetAttribute("BurnLeadDetection", EnemyResistance.LeadDetection(newTower.Config))
 		local owner=newTower.Config:FindFirstChild('Owner')
 		if owner then effects:SetAttribute('QuestBurnOwner',owner.Value) end
 		if QuestMetrics and damage>0 and duration>0 and not target.EnemyStats:FindFirstChild('Invincible') and target.EnemyStats.Health.Value>0 and newTower.Config:FindFirstChild('Flamethrower') then QuestMetrics.Unique(newTower.Config,target,'Ignites') end
@@ -3268,6 +3272,7 @@ function tower.Bleed(newTower, target, duration, damage, stacks, timePerStack)
 	if not (bt and bd) then return end
 	if duration >= bt.Value then
 		bt.Value = duration; bd.Value = damage
+		effects:SetAttribute("BleedLeadDetection", EnemyResistance.LeadDetection(newTower.Config))
 		if bs then bs.Value = stacks end
 		if tp then tp.Value = timePerStack end
 	end
@@ -3339,8 +3344,8 @@ function tower.Splash(centerPos, towerModel, mobSnapshot)
 		if (hit.Position - centerPos).Magnitude > radius then continue end
 		if stats:FindFirstChild("Invincible") then continue end
 
-		local expDef = stats:FindFirstChild("ExplosionDefense")
-		local adj    = expDef and math_round(dmg / (1 + expDef.DefenseValue.Value)) or dmg
+		local adj    = DirectDamage.Amount(stats, towerModel.Config, dmg, "ExplosionDefense")
+		if adj <= 0 then continue end
 		local old    = stats.Health.Value
 		if old <= 0 then continue end
 		local dealt  = math_min(adj, old)
@@ -3428,7 +3433,7 @@ function tower.Flamethrower(newTower, mobSnapshot)
 		if not (hit and stats) then continue end
 		if stats:FindFirstChild("Invincible") then continue end
 		local detectable = true
-		for _, flagName in {"Hidden", "Flying", "Lead"} do
+		for _, flagName in {"Hidden", "Flying"} do
 			local flag = stats:FindFirstChild(flagName)
 			local detection = cfg:FindFirstChild(flagName .. "Detection")
 			if flag and flag.Value and not (detection and detection.Value) then detectable = false; break end
@@ -3443,8 +3448,8 @@ function tower.Flamethrower(newTower, mobSnapshot)
 		local theta = math.acos(math_clamp(dot, -1, 1))
 		if theta > half then continue end
 
-		local expDef = stats:FindFirstChild("ExplosionDefense")
-		local adj    = expDef and math_round(dmg / (1 + expDef.DefenseValue.Value)) or dmg
+		local adj    = DirectDamage.Amount(stats, cfg, dmg, "ExplosionDefense")
+		if adj <= 0 then continue end
 		local old    = stats.Health.Value
 		if old <= 0 then continue end
 		local dealt  = math_min(adj, old)
@@ -3483,19 +3488,21 @@ function tower.AOE(targeted, obj, maxHits)
 		local stats = mob:FindFirstChild("EnemyStats")
 		local health = stats and stats:FindFirstChild("Health")
 		if not hit or not health or health.Value <= 0 or stats:FindFirstChild("Invincible") then continue end
-		local lead, flying, hidden = stats:FindFirstChild("Lead"), stats:FindFirstChild("Flying"), stats:FindFirstChild("Hidden")
-		if lead and lead.Value and not detects("LeadDetection") then continue end
+		local flying, hidden = stats:FindFirstChild("Flying"), stats:FindFirstChild("Hidden")
+		if not DirectDamage.CanDamage(mob, config) then continue end
 		if flying and flying.Value and not detects("FlyingDetection") then continue end
 		if hidden and hidden.Value and not detects("HiddenDetection") then continue end
 		if (hit.Position - obj.HumanoidRootPart.Position).Magnitude <= config.Range.Value then
+			local amount = DirectDamage.Amount(stats, config, config.Damage.Value, false)
+			if amount <= 0 then continue end
 			local shield = stats:FindFirstChild("ShieldHealth")
 			local before=if shield and shield.Health.Value>0 then shield.Health.Value else health.Value
 			if shield and shield.Health.Value > 0 then
-				shield.Health.Value = math_max(0, shield.Health.Value - config.Damage.Value)
+				shield.Health.Value = math_max(0, shield.Health.Value - amount)
 			else
-				health.Value = math_max(0, health.Value - config.Damage.Value)
+				health.Value = math_max(0, health.Value - amount)
 			end
-			if QuestMetrics then QuestMetrics.Hit(config,mob,math_min(config.Damage.Value,before));QuestMetrics.Add(config,"Damage",math_min(config.Damage.Value,before)) end
+			if QuestMetrics then QuestMetrics.Hit(config,mob,math_min(amount,before));QuestMetrics.Add(config,"Damage",math_min(amount,before)) end
 			count += 1
 		end
 	end
@@ -3840,10 +3847,11 @@ function tower.Shocker(targeted, towerModel, player)
 
 	local function applyDamage(mob)
 		local stats = mob:FindFirstChild("EnemyStats")
-		if not stats then return end
+		if not stats or stats:FindFirstChild("Invincible") then return end
 		local old   = stats.Health.Value
 		if old <= 0 then return end
-		local dealt = math_min(dmg, old)
+		local amount = DirectDamage.Amount(stats, config, dmg, false)
+		local dealt = math_min(amount, old)
 		local shield = stats:FindFirstChild("ShieldHealth")
 		local questActual=if shield and shield.Health.Value>0 then math_min(dealt,shield.Health.Value) else dealt
 		if shield and shield.Health.Value > 0 then shield.Health.Value -= dealt
@@ -3851,6 +3859,7 @@ function tower.Shocker(targeted, towerModel, player)
 		if QuestMetrics then QuestMetrics.Hit(towerModel.Config,mob,questActual) end
 		if tdv then tdv.Value += questActual end
 
+		local stunDuration = EnemyResistance.StunDuration(stats, StunTime.Value)
 		local effects = mob:FindFirstChild("Effects")
 		if effects then
 			local bt  = effects:FindFirstChild("StunTime")
@@ -3863,9 +3872,7 @@ function tower.Shocker(targeted, towerModel, player)
 			-- to think the stun was already running, so it returned early and
 			-- the enemy could remain permanently marked as stunned.
 			if bt and isS
-				and StunTime.Value > 0
-				and stats.MaxHealth.Value < 1500
-				and not stats:FindFirstChild("NoStun")
+				and stunDuration > 0
 				and not isS.Value
 			then
 				-- Start a fresh stun. Do not stack repeated Shocker hits while
@@ -3892,14 +3899,14 @@ function tower.Shocker(targeted, towerModel, player)
 					end
 					local track = animator:LoadAnimation(anim)
 					track.Priority = Enum.AnimationPriority.Action; track.Looped = true; track:Play()
-					task_delay(StunTime.Value / GAME_SPEED, function()
-						if track then track:Stop(0.2 / GAME_SPEED) end
+					Match.After(Match.Capture(), stunDuration, function()
+						if mob.Parent and track.IsPlaying then pcall(track.Stop, track, 0.2 / math_max(GAME_SPEED, 0.01)) end
 					end)
 				end
 			end
 		end
 
-		if player and player:FindFirstChild("Cash") and not stats:FindFirstChild("NoCash") then
+		if dealt > 0 and player and player:FindFirstChild("Cash") and not stats:FindFirstChild("NoCash") then
 			player.Cash.Value += math_max(1, math_round(dealt * 0.55))
 		end
 	end
@@ -3990,10 +3997,11 @@ function tower.SecondarySplash(targeted, obj)
 	if targeted and targeted:FindFirstChild("Hitbox") and targeted:FindFirstChild("EnemyStats") then
 		local inv = targeted.EnemyStats:FindFirstChild("Invincible")
 		if not inv then
+			local amount = DirectDamage.Amount(targeted.EnemyStats, obj.Config, damage, false, sec)
 			local sh = targeted.EnemyStats:FindFirstChild("ShieldHealth")
-			local questActual=math_min(damage,math_max(0,if sh and sh.Health.Value>0 then sh.Health.Value else targeted.EnemyStats.Health.Value))
-			if sh and sh.Health.Value > 0 then sh.Health.Value -= damage
-			else targeted.EnemyStats.Health.Value -= damage end
+			local questActual=math_min(amount,math_max(0,if sh and sh.Health.Value>0 then sh.Health.Value else targeted.EnemyStats.Health.Value))
+			if sh and sh.Health.Value > 0 then sh.Health.Value -= amount
+			else targeted.EnemyStats.Health.Value -= amount end
 			if QuestMetrics then QuestMetrics.Hit(obj.Config,targeted,questActual) end
 			if tdv then tdv.Value += questActual end
 		end
@@ -4011,8 +4019,7 @@ function tower.SecondarySplash(targeted, obj)
 		if stats:FindFirstChild("Invincible") then
 			local sh = mob.Hitbox:FindFirstChild("Shield"); if sh then sh.Attack:Play() end; continue
 		end
-		local expDef = stats:FindFirstChild("ExplosionDefense")
-		local fd     = expDef and math_round(damage / (1 + stats.ExplosionDefense.DefenseValue.Value)) or damage
+		local fd     = DirectDamage.Amount(stats, obj.Config, damage, "ExplosionDefense", sec)
 		local sh2    = stats:FindFirstChild("ShieldHealth")
 		local questActual=math_min(fd,math_max(0,if sh2 and sh2.Health.Value>0 then sh2.Health.Value else stats.Health.Value))
 		if sh2 and sh2.Health.Value > 0 then sh2.Health.Value -= fd
@@ -4461,7 +4468,7 @@ local function applyScramblerSlow(unit, enemy, stats, slowAmount, duration)
 	refreshScramblerSlow(enemy)
 end
 
-local function dealScramblerDamage(stats, rawDamage)
+local function dealScramblerDamage(stats, rawDamage, config)
 	if typeof(rawDamage) ~= "number"
 		or rawDamage ~= rawDamage
 		or rawDamage <= 0
@@ -4470,7 +4477,7 @@ local function dealScramblerDamage(stats, rawDamage)
 		return 0, 0
 	end
 
-	local damageRemaining = rawDamage
+	local damageRemaining = DirectDamage.Amount(stats, config, rawDamage, false)
 	local totalDamage, healthDamage = 0, 0
 
 	local shield = stats:FindFirstChild("ShieldHealth")
@@ -4587,7 +4594,7 @@ function tower.ScramblerUnits(unit, player)
 					if not stats then continue end
 
 					local dealt, dealtToHealth =
-						dealScramblerDamage(stats, damage.Value)
+						dealScramblerDamage(stats, damage.Value, unitConfig)
 					if QuestMetrics then QuestMetrics.UnitHit(parentConfig,enemy,dealt,true) end
 
 					if totalDamageValue and totalDamageValue.Parent and dealt > 0 then
@@ -5060,18 +5067,19 @@ function tower.Shotgunner(config, player, newTower)
 			if stats:FindFirstChild("Invincible") then continue end
 			if (stats:FindFirstChild("Hidden") and stats.Hidden.Value and not hiddenDet) then continue end
 			if (stats:FindFirstChild("Flying") and stats.Flying.Value and not flyingDet) then continue end
-			if (stats:FindFirstChild("Lead") and stats.Lead.Value and not LeadDet) then continue end
+			if not EnemyResistance.CanDamage(stats, LeadDet) then continue end
 			local toMob = hitbox.Position - towerPos; local dist = toMob.Magnitude
 			if dist > Range then continue end
 			local dot = pelletDir:Dot(toMob.Unit)
 			if math.acos(math_clamp(dot,-1,1)) <= halfSpread then
-				local questActual=math_min(Damage,math_max(0,stats.Health.Value))
-				stats.Health.Value -= Damage; shotTotal += questActual
+				local amount=DirectDamage.Amount(stats, config, Damage, false)
+				local questActual=math_min(amount,math_max(0,stats.Health.Value))
+				stats.Health.Value -= amount; shotTotal += questActual
 				if QuestMetrics then QuestMetrics.Hit(config,mob,questActual) end
 				local sh = stats:FindFirstChild("ShieldHealth")
 				if not (sh and sh.Health.Value > 0) then
-					if player and player:FindFirstChild("Cash") and not stats:FindFirstChild("NoCash") then
-						player.Cash.Value += math_max(1, math_round(Damage*0.55))
+					if questActual > 0 and player and player:FindFirstChild("Cash") and not stats:FindFirstChild("NoCash") then
+						player.Cash.Value += math_max(1, math_round(questActual*0.55))
 					end
 				end
 			end
