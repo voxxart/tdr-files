@@ -3251,11 +3251,11 @@ function tower.Fire(newTower, target, duration, damage)
 	local fd = effects:FindFirstChild("FireDamage")
 	if not (bt and fd) then return end
 	if duration >= bt.Value then
-  bt.Value = duration; fd.Value = damage
-  local owner=newTower.Config:FindFirstChild('Owner')
-  if owner then effects:SetAttribute('QuestBurnOwner',owner.Value) end
-  if QuestMetrics and damage>0 and duration>0 and not target.EnemyStats:FindFirstChild('Invincible') and target.EnemyStats.Health.Value>0 and newTower.Config:FindFirstChild('Flamethrower') then QuestMetrics.Unique(newTower.Config,target,'Ignites') end
- end
+		bt.Value = duration; fd.Value = damage
+		local owner=newTower.Config:FindFirstChild('Owner')
+		if owner then effects:SetAttribute('QuestBurnOwner',owner.Value) end
+		if QuestMetrics and damage>0 and duration>0 and not target.EnemyStats:FindFirstChild('Invincible') and target.EnemyStats.Health.Value>0 and newTower.Config:FindFirstChild('Flamethrower') then QuestMetrics.Unique(newTower.Config,target,'Ignites') end
+	end
 end
 
 function tower.Bleed(newTower, target, duration, damage, stacks, timePerStack)
@@ -3352,7 +3352,7 @@ function tower.Splash(centerPos, towerModel, mobSnapshot)
 		else
 			stats.Health.Value -= dealt
 			if QuestMetrics then QuestMetrics.Hit(towerModel.Config,mob,dealt) end
-		if tdv then tdv.Value += dealt end
+			if tdv then tdv.Value += dealt end
 			if not stats:FindFirstChild("NoCash") then
 				for _, plr in ipairs(CachedPlayers) do
 					local c = plr:FindFirstChild("Cash")
@@ -3625,31 +3625,31 @@ local function publishStunDeadline(config,state)
 	return deadline
 end
 clearTowerStun = function(towerModel, reason)
- local config=towerModel and towerModel:FindFirstChild("Config")
- if not config or not config.Parent then return end
- if reason=="Damage" then
-  -- Cover only this damage dispatch, not a timed immunity after the shield is gone.
-  local guard={};ShieldDamageStunGuards[config]=guard
-  task_defer(function()
-   if ShieldDamageStunGuards[config]==guard then ShieldDamageStunGuards[config]=nil end
-  end)
- end
- clearStunNow(config)
- -- Clear owned visuals even if the tower only had a stale marker/attribute.
- local head=getHeadPart(towerModel)
- if head and head.Parent then pcall(destroyOurFx,head) end
+	local config=towerModel and towerModel:FindFirstChild("Config")
+	if not config or not config.Parent then return end
+	if reason=="Damage" then
+		-- Cover only this damage dispatch, not a timed immunity after the shield is gone.
+		local guard={};ShieldDamageStunGuards[config]=guard
+		task_defer(function()
+			if ShieldDamageStunGuards[config]==guard then ShieldDamageStunGuards[config]=nil end
+		end)
+	end
+	clearStunNow(config)
+	-- Clear owned visuals even if the tower only had a stale marker/attribute.
+	local head=getHeadPart(towerModel)
+	if head and head.Parent then pcall(destroyOurFx,head) end
 end
 local function discardBlockedStun(config,marker)
- local state=StunState[config]
- if state then
-  state.Markers[marker]=nil
-  if not publishStunDeadline(config,state) then clearStunNow(config,true) end
- else config:SetAttribute("StunnedUntil",nil) end
- task_defer(function()
-  local current=StunState[config]
-  -- Do not erase a later, unshielded refresh that reused this same Instance.
-  if marker.Parent==config and not (current and current.Markers[marker]) then pcall(marker.Destroy,marker) end
- end)
+	local state=StunState[config]
+	if state then
+		state.Markers[marker]=nil
+		if not publishStunDeadline(config,state) then clearStunNow(config,true) end
+	else config:SetAttribute("StunnedUntil",nil) end
+	task_defer(function()
+		local current=StunState[config]
+		-- Do not erase a later, unshielded refresh that reused this same Instance.
+		if marker.Parent==config and not (current and current.Markers[marker]) then pcall(marker.Destroy,marker) end
+	end)
 end
 local function startOrRefreshStun(towerModel,config,marker)
 	if not towerModel.Parent or not config.Parent or marker.Parent~=config then return end
@@ -5007,7 +5007,7 @@ function tower.Cowboy(config, player, newTower)
 			local fxF = ReplicatedStorage.Events:FindFirstChild("TowerEffects")
 			local fo  = fxF and fxF:FindFirstChild("FarmOrbs")
 			if fo and newTower.HumanoidRootPart then
-				fo:FireAllClients("Coin", 0.5, 1, newTower.HumanoidRootPart.Position, player)
+				fo:FireAllClients("ArcadeCoins", 0.5, 1, newTower.HumanoidRootPart.Position, player)
 			end
 			task_delay(0.5, function() if cashGui and cashGui.Parent then cashGui.Enabled=false end end)
 		end
@@ -5266,7 +5266,7 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 	canBuff.Value = "No"
 	abilityActive.Value = true
 	QuestMetrics.Add(player,"Abilities",1)
-	
+
 	towerModel.HumanoidRootPart.Radio:Play()
 
 	-- ========================================================
@@ -5604,9 +5604,9 @@ local function performReaperSummon(player, towerModel, buttonName, summonAll)
 	else
 		QuestMetrics.Add(player,"Abilities",1)
 		if summonAll then
-		-- Only successful MAX summons enter the 2-game-second casting state.
-		-- A single summon never interrupts normal attacks or animations.
-		startReaperCast(towerModel)
+			-- Only successful MAX summons enter the 2-game-second casting state.
+			-- A single summon never interrupts normal attacks or animations.
+			startReaperCast(towerModel)
 		end
 	end
 	ReaperSpawnLocks[towerModel] = nil
@@ -5760,7 +5760,7 @@ local function placeBounty(player, towerModel, mousePosition)
 	config.Damage.Value  = math_round(config.Damage.Value + config.Buffs.DamageIncrease.Value)
 	config.CanBuff.Value   = "No"
 	config.ABILITYACTIVE.Value = true
-		QuestMetrics.Add(player,"Abilities",1)
+	QuestMetrics.Add(player,"Abilities",1)
 	local generation = Match.Capture()
 	local duration = math.max(0, config.BuffLegnth.Value)
 	local cooldown = math.max(duration, config.BuffCooldown.Value * getAbilityCooldownMultiplier())
@@ -5810,7 +5810,7 @@ events.Missiles.SRBM.OnServerEvent:Connect(function(player, towerModel)
 	local Sound     = hrp and hrp:FindFirstChild("Build")
 	local BuildTime = config.Settings.Missiles.SRBM.BuildTime.Value
 	config.CanBuff.Value = "No"; config.ABILITYACTIVE.Value = true
-		QuestMetrics.Add(player,"Abilities",1)
+	QuestMetrics.Add(player,"Abilities",1)
 
 	if Sound then
 		task_spawn(function()
@@ -5876,7 +5876,7 @@ if heliFolder then
 			local config = towerModel and towerModel:FindFirstChild("Config")
 			if not config then return end
 			config.CanBuff.Value = "No"; config.ABILITYACTIVE.Value = true
-		QuestMetrics.Add(player,"Abilities",1)
+			QuestMetrics.Add(player,"Abilities",1)
 			config.FlyingMode.Value = mode
 			task_wait(config.BuffLegnth.Value / getGameSpeed())
 			local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) / getGameSpeed() * getAbilityCooldownMultiplier()
