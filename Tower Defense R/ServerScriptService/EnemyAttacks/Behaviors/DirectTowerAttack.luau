@@ -3,6 +3,7 @@ local Match = require(game.ServerScriptService.Simulation.MatchService)
 local Amount = require(game.ServerScriptService.Simulation.DamageAmount)
 local Targeting = require(script.Parent.Parent.Targeting.NearestTower)
 local Damage = require(script.Parent.TowerDamage)
+local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 local Mob = require(game.ServerScriptService.Main.Mob)
 local Towers = workspace:WaitForChild('Towers')
 local Attack = {}
@@ -12,6 +13,9 @@ local function dealDamage(target, definition, generation)
 	local flatDamage = if workspace.Info.Modifiers['Death Wish'].Value then (definition.DeathWishDamage or definition.Damage) else definition.Damage
 	local amount = if definition.Lethal then target.Config.Health.HealthValue.Value else Amount.Flat(flatDamage)
 	Damage.Apply(target, amount, generation, definition.DeathDelay)
+	if definition.StunDuration and Targeting.Valid(target, Towers) then
+		StunLifetime.Apply(target.Config, definition.StunDuration)
+	end
 end
 
 function Attack.new(enemy, definition)

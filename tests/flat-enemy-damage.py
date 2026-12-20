@@ -14,6 +14,7 @@ local now=0
 local Match = {Capture=function() return 1 end, Now=function() return now end, Wait=function(_,seconds) now+=seconds;return true end}
 local Targeting = {Find=function() return target end,Valid=function() return true end}
 local Damage = {Apply=function(t,n) t.Config.Health.HealthValue.Value=math.max(0,t.Config.Health.HealthValue.Value-n) end}
+local StunLifetime = {Apply=function() end}
 local Mob = {FacePart=function() end}
 local Rep = {Events={AnimateEnemy={FireAllClients=function() end}}}
 local Random = {new=function() return {} end}

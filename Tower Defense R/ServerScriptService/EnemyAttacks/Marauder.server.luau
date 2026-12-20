@@ -6,7 +6,7 @@ local Rewards = require(script.Parent.Behaviors.MarauderRewards)
 local definition = {
 	Range = 8, RangeAttribute = true,
 	MinCooldown = 10, MaxCooldown = 11,
-	Damage = 300, ImpactDelay = 2, Hold = 4.15, DeathDelay = 0,
+	Damage = 300, StunDuration = 5, ImpactDelay = 2, Hold = 4.15, DeathDelay = 0,
 	Animation = 'Attack', Sound = 'Attack',
 }
 
