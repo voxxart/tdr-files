@@ -740,7 +740,7 @@ local function HoverOverMob(mob, mousePos)
 	local Val = EnemyStats:FindFirstChild("ArmorValue")
 	if armored then
 		hoverGui.Attributes.Lead.Visible = true
-		hoverGui.Attributes.Lead.Input.Text = Val.Value .. ""
+		hoverGui.Attributes.Lead.Input.Text = "Armored " .. Val.Value
 	else
 		hoverGui.Attributes.Lead.Visible = false
 	end
@@ -748,7 +748,7 @@ local function HoverOverMob(mob, mousePos)
 	local Val2 = EnemyStats:FindFirstChild("StunValue")
 	if armored then
 		hoverGui.Attributes.StunRes.Visible = true
-		hoverGui.Attributes.StunRes.Input.Text = Val2.Value .. ""
+		hoverGui.Attributes.StunRes.Input.Text = "Stun Res " .. Val2.Value
 	else
 		hoverGui.Attributes.StunRes.Visible = false
 	end
