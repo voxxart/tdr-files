@@ -719,7 +719,6 @@ local function HoverOverMob(mob, mousePos)
 	hoverGui.Attributes.Hidden.Visible = EnemyStats:FindFirstChild("Hidden") ~= nil
 	hoverGui.Attributes.NoCash.Visible = EnemyStats:FindFirstChild("NoCash") ~= nil
 	hoverGui.Attributes.Invincible.Visible = EnemyStats:FindFirstChild("Invincible") ~= nil
-	hoverGui.Attributes.Lead.Visible = EnemyStats:FindFirstChild("Lead") ~= nil
 	hoverGui.Attributes.ExplosionResist.Visible = EnemyStats:FindFirstChild("Lead") ~= nil
 	hoverGui.Attributes.NoStun.Visible = EnemyStats:FindFirstChild("NoStun") ~= nil
 	hoverGui.Attributes.Aggro.Visible = EnemyStats:FindFirstChild("Aggro") ~= nil
@@ -737,6 +736,14 @@ local function HoverOverMob(mob, mousePos)
 		hoverGui.Attributes.ExplosionResist.Input.Text = def2.DefensePercentValue.Value .. "%"
 	else
 		hoverGui.Attributes.ExplosionResist.Visible = false
+	end
+	local armored = EnemyStats:FindFirstChild("Lead")
+	local Val = EnemyStats:FindFirstChild("ArmorValue")
+	if armored then
+		hoverGui.Attributes.Lead.Visible = true
+		hoverGui.Attributes.Lead.Input.Text = Val.Value .. ""
+	else
+		hoverGui.Attributes.Lead.Visible = false
 	end
 	local shield = EnemyStats:FindFirstChild("ShieldHealth")
 	if shield and shield.Health.Value > 0 then
@@ -5295,9 +5302,17 @@ function SetUpBossGui(boss)
 		bossHealth.Attributes.ExplosionResist.Visible = false
 	end
 
+	bossHealth.Health.BossName.Text = string.upper(boss.Name)
+	local bossName = bossHealth.Health.BossName
+	local bossNameStroke = bossName:FindFirstChildOfClass("UIStroke")
+	local countLabel = bossHealth.Health.Count
+	local countStroke = countLabel:FindFirstChildOfClass("UIStroke")
+	bossName.TextTransparency = 1
+	if bossNameStroke then bossNameStroke.Transparency = 1 end
+
 	-- === APPEAR ANIMATION ===
 	bossHealth.Health.Count.TextTransparency = 1
-	bossHealth.Health.Count.UIStroke.Transparency = 1
+	if countStroke then countStroke.Transparency = 1 end
 	bossHealth.Attributes.Size = UDim2.new(0, 0, 0.418, 0)
 	for _, desc in ipairs(bossHealth.Attributes:GetDescendants()) do
 		if desc:IsA("UIStroke") then
@@ -5315,17 +5330,19 @@ function SetUpBossGui(boss)
 			TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 			{ TextTransparency = 0 }
 		)
-		local strokeFadeIn = TweenService:Create(bossHealth.Health.Count.UIStroke,
-			TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
-			{ Transparency = 0 }
-		)
+		local fadeInfo = TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		local strokeFadeIn = countStroke and TweenService:Create(countStroke, fadeInfo, { Transparency = 0 })
+		local nameFadeIn = TweenService:Create(bossName, fadeInfo, { TextTransparency = 0 })
+		local nameStrokeFadeIn = bossNameStroke and TweenService:Create(bossNameStroke, fadeInfo, { Transparency = 0 })
 		local attributesFadeIn = TweenService:Create(bossHealth.Attributes,
 			TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 			{ Size = UDim2.new(0.438, 0, 0.418, 0) }
 		)
 		task.wait(0.6)
 		textFadeIn:Play()
-		strokeFadeIn:Play()
+		if strokeFadeIn then strokeFadeIn:Play() end
+		nameFadeIn:Play()
+		if nameStrokeFadeIn then nameStrokeFadeIn:Play() end
 		attributesFadeIn:Play()
 		attributesFadeIn.Completed:Connect(function()
 			for _, desc in ipairs(bossHealth.Attributes:GetDescendants()) do
@@ -5363,16 +5380,18 @@ function SetUpBossGui(boss)
 				TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 				{ TextTransparency = 1 }
 			)
-			local strokeFadeOut = TweenService:Create(bossHealth.Health.Count.UIStroke,
-				TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
-				{ Transparency = 1 }
-			)
+			local fadeOutInfo = TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+			local strokeFadeOut = countStroke and TweenService:Create(countStroke, fadeOutInfo, { Transparency = 1 })
+			local nameFadeOut = TweenService:Create(bossName, fadeOutInfo, { TextTransparency = 1 })
+			local nameStrokeFadeOut = bossNameStroke and TweenService:Create(bossNameStroke, fadeOutInfo, { Transparency = 1 })
 			local attributesFadeOut = TweenService:Create(bossHealth.Attributes,
 				TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 				{ Size = UDim2.new(0, 0, 0.418, 0) }
 			)
 			textFadeOut:Play()
-			strokeFadeOut:Play()
+			if strokeFadeOut then strokeFadeOut:Play() end
+			nameFadeOut:Play()
+			if nameStrokeFadeOut then nameStrokeFadeOut:Play() end
 			attributesFadeOut:Play()
 			textFadeOut.Completed:Connect(function()
 				local tweenOut = TweenService:Create(bossHealth,
@@ -5418,7 +5437,7 @@ function SetUpBossGui(boss)
 
 		local totalHealth = health + shieldHealth
 		bossHealth.Health.Count.Text =
-			string.upper(boss.Name) .. " : " .. Comma(totalHealth) .. " / " .. Comma(maxHealth) .. " HP"
+			Comma(totalHealth) .. " / " .. Comma(maxHealth) .. " HP"
 	end
 
 	healthConnection = bossHumanoid.Health.Changed:Connect(update)
