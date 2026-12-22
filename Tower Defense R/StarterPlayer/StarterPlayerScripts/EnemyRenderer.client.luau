@@ -20,6 +20,7 @@ local EnemyVisuals = require(ReplicatedStorage.GameModules:WaitForChild("EnemyVi
 
 local Settings = EnemyData.Settings
 local SAMPLE_COUNT = Settings.PathSampleCount or 512
+local RETURN_TURN_DURATION = 0.25 -- Game seconds, after the attack-facing hold.
 
 local Events = ReplicatedStorage:WaitForChild("Events")
 local ReplicateMob = Events:WaitForChild("ReplicateMob")
@@ -196,6 +197,7 @@ local function removeState(state)
 	state.PathData = nil
 	state.RotationTarget = nil
 	state.RotationPosition = nil
+	state.ReturnRotation = nil
 end
 
 local function removeByModel(model)
@@ -380,6 +382,8 @@ local function registerMob(
 		RotationTarget = nil,
 		RotationPosition = nil,
 		RotationEndTime = 0,
+		ReturnRotation = nil,
+		ReturnStartTime = 0,
 
 		Removed = false,
 	}
@@ -470,6 +474,15 @@ Info.GameRunning.Changed:Connect(function()
 end)
 Info.Message.Changed:Connect(clearRenderer)
 
+local function beginReturnTurn(state, startTime)
+	if not state.RotationPosition then return end
+	state.ReturnRotation = state.Root.CFrame.Rotation
+	state.ReturnStartTime = startTime
+	state.RotationTarget = nil
+	state.RotationPosition = nil
+	state.RotationEndTime = 0
+end
+
 RotateMob.OnClientEvent:Connect(function(model, part, duration)
 	local state = ByModel[model]
 
@@ -478,14 +491,13 @@ RotateMob.OnClientEvent:Connect(function(model, part, duration)
 	end
 
 	if part then
+		state.ReturnRotation = nil
 		state.RotationTarget = part
 		state.RotationPosition = part.Position
 		state.RotationEndTime =
 			visualGameTime + (duration or 0)
 	else
-		state.RotationTarget = nil
-		state.RotationPosition = nil
-		state.RotationEndTime = 0
+		beginReturnTurn(state, visualGameTime)
 	end
 end)
 
@@ -557,7 +569,7 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 				elseif distanceSquared > (Settings.NearRenderDistance or 120)^2 then hz = Settings.MidRenderHz or 30 end
 				if delta:Dot(camera.CFrame.LookVector) < 0 then hz = Settings.FarRenderHz or 10 end
 			end
-			if emerging or (state.RotationPosition and now < state.RotationEndTime) then hz = Settings.NearRenderHz or 60 end
+			if emerging or state.RotationPosition or state.ReturnRotation then hz = Settings.NearRenderHz or 60 end
 			local interval = 1/math.max(hz,1)
 			if state.RenderHz ~= hz then
 				state.NextRender = wall + interval*(0.25+0.75*((state.Id*0.61803398875)%1))
@@ -627,8 +639,20 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 					baseCFrame = CFrame.lookAt(baseCFrame.Position, lookPos)
 				end
 			else
-				state.RotationTarget = nil
-				state.RotationPosition = nil
+				beginReturnTurn(state, state.RotationEndTime)
+			end
+
+			local returnRotation = state.ReturnRotation
+			if returnRotation then
+				local progress = math.clamp((now - state.ReturnStartTime) / RETURN_TURN_DURATION, 0, 1)
+				if progress >= 1 then
+					state.ReturnRotation = nil
+				else
+					local eased = progress * progress * (3 - 2 * progress)
+					-- Keep authoritative path progress/position; blend orientation only.
+					baseCFrame = CFrame.new(baseCFrame.Position)
+						* returnRotation:Lerp(baseCFrame.Rotation, eased)
+				end
 			end
 
 			state.Position = baseCFrame.Position

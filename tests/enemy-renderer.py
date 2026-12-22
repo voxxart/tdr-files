@@ -36,8 +36,22 @@ vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z,Dot=function(self,b) return
 mt.__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 mt.__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 local function frame(p,look)
- return setmetatable({Position=p,LookVector=look or vec(1,0,0),Lerp=function(self,b,a) return frame(vec(self.Position.X+(b.Position.X-self.Position.X)*a,0,0),self.LookVector) end},
- {__add=function(a,b) return frame(a.Position+b,a.LookVector) end})
+ local result={Position=p,LookVector=look or vec(1,0,0)}
+ function result:Lerp(other,alpha)
+  local yaw=math.atan2(self.LookVector.Z,self.LookVector.X)
+  local nextYaw=math.atan2(other.LookVector.Z,other.LookVector.X)
+  local delta=math.atan2(math.sin(nextYaw-yaw),math.cos(nextYaw-yaw))
+  local angle=yaw+delta*alpha
+  return frame(vec(self.Position.X+(other.Position.X-self.Position.X)*alpha,self.Position.Y+(other.Position.Y-self.Position.Y)*alpha,self.Position.Z+(other.Position.Z-self.Position.Z)*alpha),vec(math.cos(angle),0,math.sin(angle)))
+ end
+ return setmetatable(result,{
+  __index=function(self,key) if key=='Rotation' then return frame(vec(0,0,0),self.LookVector) end end,
+  __add=function(a,b) return frame(a.Position+b,a.LookVector) end,
+  __mul=function(a,b)
+   local yaw=math.atan2(a.LookVector.Z,a.LookVector.X)+math.atan2(b.LookVector.Z,b.LookVector.X)
+   return frame(a.Position+b.Position,vec(math.cos(yaw),0,math.sin(yaw)))
+  end,
+ })
 end
 local function lookAt(p,target)
  local delta=target-p;local length=math.sqrt(delta:Dot(delta))
@@ -120,7 +134,12 @@ for _,rate in {1,1.5,2} do
  step(.02/rate);facingZ(1) -- Still aimed after the two-second shot.
  target.Parent=nil
  step(2.13/rate);facingZ(1) -- Remains aimed at the last position at 4.14s.
- step(.04/rate);pathFacing()
+ step(.04/rate)
+ local turn=initial.PrimaryPart.CFrame.LookVector
+ assert(turn.X>0 and turn.X<.99 and turn.Z>0,'return must blend after the full hold instead of snapping')
+ step(.12/rate)
+ assert(initial.PrimaryPart.CFrame.LookVector.X>turn.X,'return must progress toward path heading')
+ step(.13/rate);pathFacing()
 end
 -- Moving targets update the remembered point; target loss freezes that latest point.
 setSpeed(1)
@@ -137,14 +156,52 @@ setSpeed(0);step(10)
 assert(math.abs(initial.PrimaryPart.CFrame.LookVector.Z-direction.Z)<1e-8)
 setSpeed(2);step(2.14/2)
 assert(initial.PrimaryPart.CFrame.LookVector.Z>.7)
-step(.04/2);pathFacing()
--- A newer request replaces the old target; an explicit clear cancels immediately.
+step(.04/2);step(.25/2);pathFacing()
+-- A newer request replaces the old target; an explicit clear starts a smooth return.
 target.Parent=true;target.Position=vec(initial.PrimaryPart.Position.X,1,40)
 events.RotateMob.OnClientEvent:Fire(initial,target,4.15);step(.1);facingZ(1)
 local replacement={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,-40)}
 events.RotateMob.OnClientEvent:Fire(initial,replacement,1);step(.1);facingZ(-1)
-events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.1);pathFacing()
+events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.05)
+local returning=initial.PrimaryPart.CFrame.LookVector
+assert(returning.X>0 and returning.Z<0,'clearing facing must also turn smoothly')
+step(.1);pathFacing()
 events.RotateMob.OnClientEvent:Fire(initial,target,0);step(.1);pathFacing()
+setSpeed(1)
+
+-- Return progress is based on game time, independent of render rate, and pauses.
+data.Settings.NearRenderHz=120 -- Let every sampled test frame render.
+for _,fps in {30,60,120} do
+ local aim={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,40)}
+ events.RotateMob.OnClientEvent:Fire(initial,aim,1);step(.1);facingZ(1)
+ events.RotateMob.OnClientEvent:Fire(initial,nil,0)
+ for _=1,math.floor(fps*.1) do step(1/fps) end
+ local partway=initial.PrimaryPart.CFrame.LookVector
+ assert(partway.X>.50 and partway.X<.55 and partway.Z>.84,'orientation at 0.1 seconds depends on FPS')
+ setSpeed(0);step(10)
+ assert(math.abs(initial.PrimaryPart.CFrame.LookVector.X-partway.X)<1e-8,'pause advanced return rotation')
+ setSpeed(1)
+ for _=1,math.ceil(fps*.16) do step(1/fps) end
+ pathFacing()
+end
+data.Settings.NearRenderHz=60
+-- Clearing twice must not restart the transition; a new attack supersedes it.
+local aim={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,40)}
+events.RotateMob.OnClientEvent:Fire(initial,aim,1);step(.1);facingZ(1)
+events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.1)
+events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.16);pathFacing()
+events.RotateMob.OnClientEvent:Fire(initial,aim,1);step(.1)
+events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.1)
+local otherAim={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,-40)}
+events.RotateMob.OnClientEvent:Fire(initial,otherAim,1);step(.1);facingZ(-1)
+step(.5);facingZ(-1) -- Old return must not overwrite the new attack.
+-- Blending orientation must not drag/freeze path progress or height.
+events.RotateMob.OnClientEvent:Fire(initial,nil,0)
+codecModule.Encode({{Id=1,Alpha=.5,Speed=10}},11,wall,function(r) return r.Speed end,function(packet) events.EnemySync.OnClientEvent:Fire(packet) end)
+local beforeX=initial.PrimaryPart.Position.X
+step(.1)
+assert(math.abs(initial.PrimaryPart.Position.X-beforeX-1)<1e-8 and initial.PrimaryPart.Position.Y==1,'return blended position instead of only rotation')
+step(.2);pathFacing()
 setSpeed(1)
 -- Attribute replication can arrive after ChildAdded, without per-model connections.
 local delayed=enemy(2,false); delayed.Attributes.EnemyHeight=nil
@@ -167,7 +224,7 @@ waypoints.Parent=nil
 info.GameRunning.Value=true; info.GameRunning.Changed:Fire()
 local fresh=enemy(6000,false); step(0.1); assert(fresh.PrimaryPart.Position.Y==0)
 waypoints.Parent=map; step(0.6); assert(builds==2 and fresh.PrimaryPart.Position.Y==1,'late waypoint geometry must recover without a new match')
-print('Enemy renderer passed: initial recovery, delayed metadata, deduplication, stale sync rejection, full facing duration at 1x/1.5x/2x, lost/moving targets, pause/speed changes, explicit facing cancellation, root removal, 5000 far enemies at reduced visual rate, restart/cache cleanup (mock engine)')
+print('Enemy renderer passed: initial recovery, delayed metadata, deduplication, stale sync rejection, full facing duration at 1x/1.5x/2x, lost/moving targets, pause/speed changes, smooth timed returns, FPS/pause independence, return interruption, position preservation, explicit facing cancellation, root removal, 5000 far enemies at reduced visual rate, restart/cache cleanup (mock engine)')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:
  f.write(code); f.flush(); subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True,cwd=root)
