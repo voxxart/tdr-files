@@ -77,12 +77,50 @@ function Visuals:Impact(enemy,id,position,radius)
   if flight.Source==enemy and flight.Id==id then self:Retire(index);break end
  end
  if #self.Bursts>=32 then return end
- local orb=Instance.new('Part');orb.Name='DoombringerMissileImpact';orb.Shape=Enum.PartType.Ball
- orb.Anchored=true;orb.CanCollide=false;orb.CanTouch=false;orb.CanQuery=false
- orb.Material=Enum.Material.Neon;orb.Color=Color3.fromRGB(255,100,35)
- orb.Size=Vector3.one;orb.CFrame=CFrame.new(position);orb.Parent=self.Parent
- local light=Instance.new('PointLight');light.Color=orb.Color;light.Range=radius*3;light.Brightness=3;light.Parent=orb
- table.insert(self.Bursts,{Source=enemy,Object=orb,Light=light,Time=0,Radius=radius})
+ local folder=self.Rep:FindFirstChild('Particles')
+ local legacy=self.Rep:FindFirstChild('Particle')
+ local template=(folder and folder:FindFirstChild('DemoExplosion')) or (legacy and legacy:FindFirstChild('DemoExplosion'))
+ if not template or not (template:IsA('Model') or template:IsA('BasePart')) then return end
+ local object=template:Clone()
+ if not object then return end
+ local parts,emitters,lights={},{},{}
+ local lifetime=4.35
+ local function prepare(part)
+  part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
+  table.insert(parts,part)
+ end
+ if object:IsA('BasePart') then prepare(object) end
+ for _,child in object:GetDescendants() do
+  if child:IsA('Script') or child:IsA('LocalScript') then child:Destroy()
+  elseif child:IsA('BasePart') then prepare(child)
+  elseif child:IsA('ParticleEmitter') then
+   child.Enabled=false -- This is a one-shot burst, never a continuous emitter.
+   table.insert(emitters,child)
+   local rate=child.TimeScale or 1
+   if rate<=0 then rate=1 end
+   lifetime=math.max(lifetime,child.Lifetime.Max/rate+.25)
+  elseif child:IsA('PointLight') or child:IsA('SpotLight') or child:IsA('SurfaceLight') then
+   table.insert(lights,{Object=child,Brightness=child.Brightness})
+  end
+ end
+ if #parts==0 then object:Destroy();return end
+ local inner=object:FindFirstChild('Inner',true)
+ if not inner or not inner:IsA('BasePart') then inner=parts[1] end
+ local outer=object:FindFirstChild('Outer',true)
+ if outer and not outer:IsA('BasePart') then outer=nil end
+ -- Place Inner exactly at the hit, preserving the model's authored relative layout.
+ object:PivotTo(object:GetPivot()+(position-inner.CFrame.Position));object.Parent=self.Parent
+ inner.Transparency=0
+ for _,emitter in emitters do if emitter.Parent then emitter:Emit(15) end end
+ local sound=inner:FindFirstChild('Explosion',true)
+ if sound and sound:IsA('Sound') then
+  sound.Looped=false;sound.TimePosition=0;sound:Play()
+  lifetime=math.max(lifetime,sound.TimeLength/math.max(.01,sound.PlaybackSpeed)+.25)
+ else sound=nil end
+ local started=os.clock()
+ table.insert(self.Bursts,{Source=enemy,Object=object,Parts=parts,Lights=lights,Time=0,Radius=radius,
+  Inner=inner,InnerSize=inner.Size,Outer=outer,OuterSize=outer and outer.Size,
+  Sound=sound,SoundLoaded=sound and sound.TimeLength>0,ExpiresAt=started+lifetime})
 end
 function Visuals:Step(dt)
  table.clear(self.Parts);table.clear(self.Frames)
@@ -114,13 +152,34 @@ function Visuals:Step(dt)
   local retired=self.Retired[index];retired.Time-=dt
   if retired.Time<=0 or not retired.Source.Parent then retired.Object:Destroy();remove(self.Retired,index) end
  end
+ local wall=os.clock()
  for index=#self.Bursts,1,-1 do
   local burst=self.Bursts[index];burst.Time+=dt
-  if burst.Time>=.35 or not burst.Source.Parent or not burst.Object.Parent then burst.Object:Destroy();remove(self.Bursts,index)
-  else
-   local p=burst.Time/.35;local eased=1-(1-p)^3
-   burst.Object.Size=Vector3.one*(1+burst.Radius*2*eased)
-   burst.Object.Transparency=.15+.85*p;burst.Light.Brightness=3*(1-p)
+  local sound=burst.Sound
+  if sound and sound.Parent and not burst.SoundLoaded and sound.TimeLength>0 then
+   burst.SoundLoaded=true
+   burst.ExpiresAt=math.max(burst.ExpiresAt,wall+sound.TimeLength/math.max(.01,sound.PlaybackSpeed)+.25)
+  end
+  if wall>=burst.ExpiresAt or not burst.Source.Parent or not burst.Object.Parent then
+   burst.Object:Destroy();remove(self.Bursts,index)
+  elseif not burst.Hidden then
+   if burst.Time>=.65 then
+    for _,part in burst.Parts do if part.Parent then part.Transparency=1 end end
+    for _,light in burst.Lights do if light.Object.Parent then light.Object.Brightness=0 end end
+    burst.Hidden=true
+   else
+    local phase=math.clamp(burst.Time/.3,0,2)
+    local pulse=phase<=1 and 1-(1-phase)^3 or 1-(phase-1)^3
+    if burst.Inner.Parent then
+     burst.Inner.Size=burst.InnerSize+(Vector3.one*burst.Radius-burst.InnerSize)*pulse
+    end
+    if burst.Outer and burst.Outer.Parent then
+     burst.Outer.Size=burst.OuterSize+(Vector3.one*(burst.Radius*2)-burst.OuterSize)*pulse
+    end
+    for _,light in burst.Lights do
+     if light.Object.Parent then light.Object.Brightness=light.Brightness*(1-burst.Time/.65) end
+    end
+   end
   end
  end
 end
