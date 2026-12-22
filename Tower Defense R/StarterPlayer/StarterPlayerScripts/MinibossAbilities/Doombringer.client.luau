@@ -1,106 +1,116 @@
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- Cosmetic gun/slam effects follow authoritative cast milestones.
+local Rep = game:GetService('ReplicatedStorage')
+local RunService = game:GetService('RunService')
+local Settings = require(Rep.GameModules:WaitForChild('DoombringerSettings'))
+local Remote = Rep:WaitForChild('Events'):WaitForChild('DoombringerEvents'):WaitForChild('Ability')
+local Info = workspace:WaitForChild('Info')
+local Active = {}
+local heartbeat
 
-local events = ReplicatedStorage:WaitForChild("Events")
-local jugEvents = events:WaitForChild("DoombringerEvents")
-local MinigunSpray = jugEvents:WaitForChild("Minigun"):WaitForChild("Minigun")
-local RAILGUN = jugEvents:WaitForChild("Railgun"):WaitForChild("ShouldRailgun")
-local RocketStorm = jugEvents:WaitForChild("Railgun"):WaitForChild("ShouldRailgun")
-
-local ACTIVE = {} -- [enemy] = token
-local SPIN_TIME = 1
-local FIRE_TIME = 4 -- total firing time after spin
-
-local function setEffectsEnabled(startFolder, enabled)
-	local smoke = startFolder:FindFirstChild("Smoke")
-	local spark = startFolder:FindFirstChild("Spark")
-	local flash = startFolder:FindFirstChild("flash1")
-
-	if smoke then smoke.Enabled = enabled end
-	if spark then spark.Enabled = enabled end
-	if flash then flash.Enabled = enabled end
+local function enabled(folder,value)
+ if not folder or not folder.Parent then return end
+ for _,name in {'Smoke','Spark','flash1'} do
+  local effect=folder:FindFirstChild(name)
+  if effect then effect.Enabled=value end
+ end
 end
-
-MinigunSpray.OnClientEvent:Connect(function(enemy)
-	if not enemy or not enemy.Parent then return end
-
-	local weaponModel = enemy:FindFirstChild("ArmMinigun")
-	if not weaponModel then return end
-
-	local weapon = weaponModel:FindFirstChild("Spin")
-	if not weapon then return end
-
-	local hrp = enemy:FindFirstChild("HumanoidRootPart")
-	if not hrp then return end
-
-	local attackSound = hrp:FindFirstChild("MingunSpray")
-	local spinSound = hrp:FindFirstChild("Spin")
-
-	local startFolder = weapon:FindFirstChild("Start")
-	if not startFolder then return end
-
-	-- cancel/replace any currently running minigun sequence for this enemy
-	local token = (ACTIVE[enemy] or 0) + 1
-	ACTIVE[enemy] = token
-
-	-- clean start
-	setEffectsEnabled(startFolder, false)
-	if spinSound and spinSound.IsPlaying then spinSound:Stop() end
-	if attackSound and attackSound.IsPlaying then attackSound:Stop() end
-
-	-- startup spin
-	if spinSound then
-		spinSound:Play()
-	end
-
-	task.delay(SPIN_TIME, function()
-		if not enemy or not enemy.Parent then return end
-		if ACTIVE[enemy] ~= token then return end
-
-		setEffectsEnabled(startFolder, true)
-
-		if attackSound then
-			attackSound:Play()
-		end
-	end)
-
-	task.delay(SPIN_TIME + FIRE_TIME, function()
-		if ACTIVE[enemy] ~= token then return end
-
-		setEffectsEnabled(startFolder, false)
-
-		if spinSound and spinSound.IsPlaying then
-			spinSound:Stop()
-		end
-		if attackSound and attackSound.IsPlaying then
-			attackSound:Stop()
-		end
-
-		ACTIVE[enemy] = nil
-	end)
+local function startFolder(enemy,name)
+ local model=enemy:FindFirstChild(name=='Minigun' and 'ArmMinigun' or 'Gun')
+ local weapon=model and model:FindFirstChild(name=='Minigun' and 'Spin' or 'Handle')
+ return weapon and weapon:FindFirstChild('Start')
+end
+local function stopSound(entry)
+ local effect=entry.Sound
+ if effect.Parent then
+  effect:Stop();effect.Looped=entry.Looped;effect.PlaybackSpeed=entry.Speed
+ end
+end
+local function stop(enemy)
+ local state=Active[enemy]
+ if not state then return end
+ enabled(state.Folder,false)
+ for _,entry in state.Sounds do stopSound(entry) end
+ if state.Slam then state.Slam:Destroy() end
+ Active[enemy]=nil
+ if next(Active)==nil and heartbeat then heartbeat:Disconnect();heartbeat=nil end
+end
+local function play(state,name)
+ local root=state.Enemy:FindFirstChild('HumanoidRootPart')
+ local effect=root and root:FindFirstChild(name)
+ if not effect or not effect:IsA('Sound') then return end
+ local entry={Sound=effect,Looped=effect.Looped,Speed=effect.PlaybackSpeed}
+ state.Sounds[name]=entry
+ effect.Looped=true;effect.PlaybackSpeed=math.max(Info.GameSpeed.Value,0.01);effect:Play()
+end
+local function stopChannel(state)
+ enabled(state.Folder,false)
+ for name,entry in state.Sounds do stopSound(entry);state.Sounds[name]=nil end
+end
+local function step(dt)
+ local speed=math.max(0,Info.GameSpeed.Value)
+ for enemy,state in Active do
+  if not enemy.Parent or not Info.GameRunning.Value then stop(enemy)
+  else
+   state.Elapsed+=dt*speed
+   if state.Elapsed>Settings.Abilities[state.Name].Duration+0.5 then stop(enemy)
+   else
+    for _,entry in state.Sounds do
+     local effect=entry.Sound
+     if effect.Parent then
+      if speed==0 and effect.IsPlaying then effect:Pause();entry.Paused=true
+      elseif speed>0 then
+       effect.PlaybackSpeed=speed
+       if entry.Paused then entry.Paused=nil;effect:Resume() end
+      end
+     end
+    end
+    if state.Pulse then
+     state.Pulse-=dt*speed
+     if state.Pulse<=0 then enabled(state.Folder,false);state.Pulse=nil end
+    end
+    if state.Slam then
+     state.SlamTime+=dt*speed
+     local progress=math.clamp((state.SlamTime-0.16)/0.4,0,1)
+     state.Slam.Position=state.SlamPosition-Vector3.new(0,3*progress*progress,0)
+     if progress>=1 then state.Slam:Destroy();state.Slam=nil end
+    end
+   end
+  end
+ end
+end
+local function start(enemy,name)
+ stop(enemy)
+ local state={Enemy=enemy,Name=name,Sounds={},Elapsed=0}
+ Active[enemy]=state
+ if name=='Minigun' or name=='Railgun' then state.Folder=startFolder(enemy,name);enabled(state.Folder,false) end
+ if name=='Minigun' then play(state,'Spin') end
+ if not heartbeat then heartbeat=RunService.Heartbeat:Connect(step) end
+end
+local connection=Remote.OnClientEvent:Connect(function(action,enemy,name,position)
+ if not enemy then return end
+ if action=='End' then stop(enemy);return end
+ if not enemy.Parent or not Settings.Abilities[name] then return end
+ if action=='Start' then start(enemy,name);return end
+ local state=Active[enemy]
+ if not state or state.Name~=name then return end
+ if action=='ChannelEnd' then stopChannel(state)
+ elseif action=='Impact' then
+  if name=='Minigun' then enabled(state.Folder,true);play(state,'MingunSpray')
+  elseif name=='Railgun' then
+   enabled(state.Folder,true);state.Pulse=Settings.Abilities.Railgun.Duration-Settings.Abilities.Railgun.ImpactAt
+  elseif name=='Slam' and position then
+   local particles=Rep:FindFirstChild('Particle')
+   local template=particles and particles:FindFirstChild('Slam')
+   local visual=workspace:FindFirstChild('Visual')
+   if template and template:IsA('BasePart') and visual then
+    local effect=template:Clone();effect.Anchored=true;effect.CanCollide=false;effect.CanQuery=false
+    effect.Position=position-Vector3.new(0,2,0);effect.Parent=visual
+    state.Slam=effect;state.SlamPosition=effect.Position;state.SlamTime=0
+   end
+  end
+ end
 end)
-
-RAILGUN.OnClientEvent:Connect(function(enemy)
-	if not enemy or not enemy.Parent then return end
-
-	local weaponModel = enemy:FindFirstChild("Gun")
-	if not weaponModel then return end
-
-	local weapon = weaponModel:FindFirstChild("Handle")
-	if not weapon then return end
-
-	local hrp = enemy:FindFirstChild("HumanoidRootPart")
-	if not hrp then return end
-	
-	local startFolder = weapon:FindFirstChild("Start")
-	if not startFolder then return end
-
-	-- cancel/replace any currently running minigun sequence for this enemy
-	local token = (ACTIVE[enemy] or 0) + 1
-	ACTIVE[enemy] = token
-
-	task.wait(0.75)
-	setEffectsEnabled(startFolder, true)
-	task.delay(0.22, function()
-		setEffectsEnabled(startFolder, false)
-	end)
+script.Destroying:Connect(function()
+ connection:Disconnect()
+ for enemy in Active do stop(enemy) end
 end)

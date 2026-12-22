@@ -2238,6 +2238,14 @@ local PendingAnimationPlay = setmetatable({}, { __mode = "k" })
 local AnimationRequestSerial = setmetatable({}, { __mode = "k" })
 -- Local gate handles network-order races between attributes and remotes.
 local ActiveReaperTowerCasts = setmetatable({}, { __mode = "k" })
+-- Doombringer's ability tracks are server-owned; only its cached locomotion is local.
+local DoombringerAnimationLocks = setmetatable({}, { __mode = "k" })
+local function doombringerCasting(object)
+	local locked=DoombringerAnimationLocks[object]
+	if locked~=nil then return locked end
+	return object:GetAttribute("DoombringerAbilityActive")==true
+		and object:GetAttribute("DoombringerCurrentAbility")~="Summon"
+end
 local PreloadingAnimationIds = {}
 
 local function warmAnimationAsset(animation)
@@ -2740,6 +2748,7 @@ function playAnimation(object, animName, bypassReaperCast)
 	if not (object and object.Parent and typeof(animName) == "string") then
 		return nil
 	end
+	if doombringerCasting(object) then return nil end
 	-- Don't let delayed Attack/Idle events or in-place upgrades interrupt
 	-- the Summon animation. End explicitly bypasses this lock for Idle.
 	if not bypassReaperCast and animName ~= "Summon"
@@ -2864,6 +2873,25 @@ local function handleReaperAbilityAnimation(action, reaper, abilityName, duratio
 		end
 	end
 end
+
+-- Stop only cached local tracks. The server's Action4 ability track replicates
+-- independently and must not be loaded/played a second time on this client.
+task.spawn(function()
+	local remote=events:WaitForChild("DoombringerEvents"):WaitForChild("Ability")
+	remote.OnClientEvent:Connect(function(action,model,name)
+		if not (model and model.Parent) then return end
+		if action=="Start" then
+			if name=="Summon" then DoombringerAnimationLocks[model]=false;return end
+			DoombringerAnimationLocks[model]=true
+			stopAllModelAnimationTracks(model,0.05)
+		elseif action=="End" then
+			DoombringerAnimationLocks[model]=false
+			local stats=model:FindFirstChild("EnemyStats")
+			local hp=stats and stats:FindFirstChild("Health")
+			if not hp or hp.Value>0 then playAnimation(model,"Walk") end
+		end
+	end)
+end)
 
 -- Reaper TOWER max-summon animation. Separate from the enemy boss Reaper
 -- ability event; never use the enemy Walk animation on a tower.

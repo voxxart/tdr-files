@@ -1,137 +1,74 @@
--- Boss ability logic is isolated per entity; BossScope owns all delayed work.
+-- Server-authoritative, bounded FIFO casts. BossScope owns asynchronous work.
 local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
+local Rep = game:GetService('ReplicatedStorage')
+local Players = game:GetService('Players')
+local TweenService = game:GetService('TweenService')
+local Settings = require(Rep.GameModules:WaitForChild('DoombringerSettings'))
+local Mob = require(game.ServerScriptService.Main.Mob)
+
+local Events = Rep:WaitForChild('Events')
+local DoombringerEvents = Events:WaitForChild('DoombringerEvents')
+local function remote(parent,name)
+ local event=parent:FindFirstChild(name)
+ if not event then event=Instance.new('RemoteEvent');event.Name=name;event.Parent=parent end
+ assert(event:IsA('RemoteEvent'),name..' must be a RemoteEvent')
+ return event
+end
+local Ability = remote(DoombringerEvents,'Ability')
+local Lightning = remote(Events,'LightningImpactFX')
+
 return function(boss)
 local scope = Scope.new(boss)
 local task = scope.Task
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
-
-local TOWERDEATH_MOD = require(game.ServerScriptService.Main.TowerDeath)
-local MOB_MOD = require(game.ServerScriptService.Main.Mob)
-
-local TAG = "Doombringer"
-
-local TowersFolder = workspace:WaitForChild("Towers")
-local Info = workspace:WaitForChild("Info")
-local GameSpeedValue = Info:WaitForChild("GameSpeed")
-local PlayerCountValue = Info:WaitForChild("PlrValue")
-local DeathWishInfo = Info.Modifiers:FindFirstChild("DeathWishInfo")
-local EcoDebuff = DeathWishInfo:FindFirstChild("EcoDebuff").Value
-
-local Events = ReplicatedStorage:WaitForChild("Events")
-local AnimateEnemyEvent = Events:WaitForChild("AnimateEnemy")
-local AnimateBossEvent = Events:WaitForChild("AnimateBoss")
-local AnimateTowerDeathEvent = Events:WaitForChild("AnimateTowerDeath")
-local ShockWaveEvent = Events:WaitForChild("Stomp")
-local SummonEnemyEvent = Events:WaitForChild("SummonEnemy")
-
-local DoombringerEvents = Events:WaitForChild("DoombringerEvents")
-local MinigunClientEvent = DoombringerEvents:WaitForChild("Minigun"):WaitForChild("Minigun")
-local RailgunClient = DoombringerEvents:WaitForChild("Railgun"):WaitForChild("ShouldRailgun")
-local Particles = ReplicatedStorage:WaitForChild("Particle")
-local SlamParticleTemplate = Particles:WaitForChild("Slam")
-local LightningTemplate = Particles:WaitForChild("Lightning")
-local VisualFolder = workspace:WaitForChild("Visual")
-
-local State = setmetatable({}, { __mode = "k" })
-
-local REWARD_THRESHOLDS = {45000, 38000, 30000, 23000, 18000, 12500, 5000, 2500}
-local ENRAGE_THRESHOLD = 17500
-local Extra_Threshold = 250
-local COOLDOWNS = {
-	Minigun = 38,
-	Railgun = 30,
-	Slam = 15,
-	Stomp = 32,
-	Summon = 70,
+local Info = workspace:WaitForChild('Info')
+local GameSpeedValue = Info:WaitForChild('GameSpeed')
+local Towers = workspace:WaitForChild('Towers')
+local stats = boss:FindFirstChild('EnemyStats')
+local health = stats and stats:FindFirstChild('Health')
+local maximum = stats and stats:FindFirstChild('MaxHealth')
+local speed = stats and stats:FindFirstChild('Speed')
+local originalSpeed = stats and stats:FindFirstChild('OrigSpeed')
+local generation = Match.Capture()
+local now = Match.Now()
+local state = {
+ boss=boss, queue={}, queued={}, nextReady={}, readyAt=now,
+ awarded={}, killedTowers=setmetatable({}, {__mode='k'}), tracks={},
+ spawnHealth=health and health.Value or 1,
+ lastPosition=boss:FindFirstChild('Hitbox') and boss.Hitbox.Position,
+ cashTweenToken=0, castEffects={}, castSounds={},
 }
+local State = {[boss]=state} -- Existing optional cash-counter presentation.
+for _,name in Settings.Order do state.nextReady[name]=now+Settings.Abilities[name].Cooldown end
 
-local STOMP_RADIUS = 250
-local STOMP_DURATION = 2
-
-local MINIGUN_CHANNEL = 5
-local DOT_DURATION = 5
-local DOT_TICK = 0.5
-local DOT_DAMAGE = 5
-local MINIGUN_DIRECT_DAMAGE
-if workspace.Info.Modifiers["Death Wish"].Value == true then 
-	MINIGUN_DIRECT_DAMAGE = 3.13
-else
-	MINIGUN_DIRECT_DAMAGE = 2.5
+local function getGameSpeed() return math.max(0, GameSpeedValue.Value) end
+local function alive(model) return model and model.Parent and model:IsDescendantOf(workspace) end
+local function ratio()
+ local maxHP=maximum and maximum.Value or state.spawnHealth
+ if not health or maxHP<=0 then return 1 end
+ return math.clamp(health.Value/maxHP, 0, 1)
 end
-local MINIGUN_SPLASH_RADIUS = 5
-local MINIGUN_CONE_ANGLE = 20
-
-local MANAGER_TICK = 0.1
-
-local function getGameSpeed()
-	local v = GameSpeedValue.Value
-	if v <= 0 then
-		return 1
-	end
-	return v
+local function deathWish()
+ local modifier=Info.Modifiers:FindFirstChild('Death Wish')
+ return modifier and modifier.Value==true
 end
-
-local function alive(model)
-	return model and model.Parent and model:IsDescendantOf(workspace)
-end
-
-local function getBossStats(boss)
-	return boss:FindFirstChild("EnemyStats")
-end
-
-local function getBossHealth(boss)
-	local stats = getBossStats(boss)
-	local hp = stats and stats:FindFirstChild("Health")
-	return hp and hp.Value
-end
-
-local function setBossSpeed(boss, speed)
-	local stats = getBossStats(boss)
-	if not stats then return end
-	local speedVal = stats:FindFirstChild("Speed")
-	if speedVal then
-		speedVal.Value = speed
-	end
-end
-
-local function restoreBossSpeed(boss)
-	local stats = getBossStats(boss)
-	if not stats then return end
-	local speedVal = stats:FindFirstChild("Speed")
-	local origSpeed = stats:FindFirstChild("OrigSpeed")
-	if speedVal and origSpeed then
-		speedVal.Value = origSpeed.Value
-	end
-end
-
 local function getRewardAmount()
-	local count = math.max(1, PlayerCountValue.Value)
-	local Amount
-	if workspace.Info.Modifiers["Death Wish"].Value == true then 
-		Amount = math.round(17500 * EcoDebuff - ((Info.PlrValue.Value - 1) * 0.05))
-	else
-		Amount = 17500
-	end
-	return math.round(Amount / count)
+ local count=math.max(1, Info.PlrValue.Value)
+ local amount=Settings.RewardPool
+ if deathWish() then
+  local folder=Info.Modifiers:FindFirstChild('DeathWishInfo')
+  local eco=folder and folder:FindFirstChild('EcoDebuff')
+  amount=math.round(amount*(eco and eco.Value or 1)-((count-1)*0.05))
+ end
+ return math.round(amount/count)
 end
-
-
-local function awardMoneyToPlayer(player, amount)
-	local cash = player:FindFirstChild("Cash")
-	if cash then
-		cash.Value += amount
-	end
-end
-
 local function awardAll(amount)
-	for _, plr in ipairs(Players:GetPlayers()) do
-		awardMoneyToPlayer(plr, amount)
-	end
+ for _,player in Players:GetPlayers() do
+  local cash=player:FindFirstChild('Cash')
+  if cash then cash.Value+=amount end
+ end
 end
-
 local function playCashTween(boss, amount)
 	local head = boss:FindFirstChild("Head")
 	local awardAtt = head and head:FindFirstChild("AwardMoneyAttachment")
@@ -201,605 +138,317 @@ local function playCashTween(boss, amount)
 	end)
 end
 
-local function isValidTower(tower, state)
-	if not (tower and tower.Parent == TowersFolder and tower:IsA("Model") and tower.PrimaryPart) then
-		return false
-	end
-
-	local config = tower:FindFirstChild("Config")
-	if not config or not config:FindFirstChild("Health") then return false end
-	if not config.Health:FindFirstChild("HealthValue") or not config.Health:FindFirstChild("MaxHealth") then return false end
-
-	-- check if already killed by this boss
-	if state and state.killedTowers[tower] then
-		return false
-	end
-
-	return true
+local function valid(tower)
+ if not tower or tower.Parent~=Towers or not tower:IsA('Model') or not tower.PrimaryPart
+  or state.killedTowers[tower] or tower:GetAttribute('Dying') then return false end
+ local config=tower:FindFirstChild('Config')
+ local folder=config and config:FindFirstChild('Health')
+ local hp=folder and folder:FindFirstChild('HealthValue')
+ return hp~=nil and hp.Value>0 and folder:FindFirstChild('MaxHealth')~=nil
 end
-
-local function isFlyingTower(tower)
-	local flying = tower.Config:FindFirstChild("Flying")
-	return flying ~= nil and ((flying:IsA("BoolValue") and flying.Value) or true)
+local function flying(tower)
+ local flag=tower.Config:FindFirstChild('Flying')
+ return flag~=nil and (not flag:IsA('BoolValue') or flag.Value==true)
 end
-
-local function findNearestTower(boss, maxDistance)
-	local best, bestDist = nil, maxDistance or math.huge
-	local hitbox = boss:FindFirstChild("Hitbox")
-	if not hitbox then return nil end
-
-	for _, tower in ipairs(TowersFolder:GetChildren()) do
-		if isValidTower(tower) and not isFlyingTower(tower) then
-			local dist = (tower.PrimaryPart.Position - hitbox.Position).Magnitude
-			if dist < bestDist then
-				bestDist = dist
-				best = tower
-			end
-		end
-	end
-
-	return best
+local function nearest(range)
+ local hitbox=boss:FindFirstChild('Hitbox')
+ if not hitbox then return nil end
+ local chosen,distance=nil,range
+ for _,tower in Towers:GetChildren() do
+  if valid(tower) and not flying(tower) then
+   local d=(tower.PrimaryPart.Position-hitbox.Position).Magnitude
+   if d<distance then chosen,distance=tower,d end
+  end
+ end
+ return chosen
 end
-
-local function findRandomTower()
-	local valid = {}
-	for _, tower in ipairs(TowersFolder:GetChildren()) do
-		if isValidTower(tower) then
-			table.insert(valid, tower)
-		end
-	end
-	if #valid == 0 then
-		return nil
-	end
-	return valid[math.random(1, #valid)]
+local function railTarget()
+ local chosen,score=nil,-math.huge
+ local fallback={}
+ for _,tower in Towers:GetChildren() do
+  if valid(tower) then
+   table.insert(fallback,tower)
+   if flying(tower) then
+    local dps=tower.Config:FindFirstChild('DPS')
+    local sell=tower.Config:FindFirstChild('SellValue')
+    local value=(dps and dps.Value or 0)*(sell and sell.Value or 0)
+    if value>score then chosen,score=tower,value end
+   end
+  end
+ end
+ return chosen or nearest(9999) or (#fallback>0 and fallback[math.random(#fallback)] or nil)
 end
-
-local function killTower(tower, state)
-	if not isValidTower(tower, state) then return end
-
-	-- mark tower as killed for this boss
-	if state then
-		state.killedTowers[tower] = true
-	end
-
-	local ownerValue = tower.Config:FindFirstChild("Owner")
-	local ownerName = ownerValue and ownerValue.Value
-	local ownerPlayer = ownerName and Players:FindFirstChild(ownerName)
-
-	AnimateTowerDeathEvent:FireAllClients(tower, "TowerDeath", tower)
-	scope:KillTower(tower, ownerPlayer or ownerName)
+local function killTower(tower)
+ if not valid(tower) then return end
+ state.killedTowers[tower]=true
+ local owner=tower.Config:FindFirstChild('Owner')
+ local player=owner and Players:FindFirstChild(owner.Value)
+ Events.AnimateTowerDeath:FireAllClients(tower,'TowerDeath',tower)
+ scope:KillTower(tower,player)
 end
-
-local function damageTowerFlat(tower, amount, state)
-	if not isValidTower(tower, state) then return false end
-
-	local health = tower.Config.Health.HealthValue
-	health.Value = math.max(0, health.Value - amount)
-
-	if health.Value <= 0 then
-		killTower(tower, state)
-		return true
-	end
-
-	return false
+local function damageTower(tower,amount)
+ if not valid(tower) then return end
+ local hp=tower.Config.Health.HealthValue
+ hp.Value=math.max(0,hp.Value-amount)
+ if hp.Value<=0 then
+  -- valid() intentionally rejects zero-health towers; commit this death once.
+  if not state.killedTowers[tower] then
+   state.killedTowers[tower]=true
+   local owner=tower.Config:FindFirstChild('Owner')
+   Events.AnimateTowerDeath:FireAllClients(tower,'TowerDeath',tower)
+   scope:KillTower(tower,owner and Players:FindFirstChild(owner.Value))
+  end
+ end
 end
-
-local function startDot(state, tower)
-	if not isValidTower(tower) then return end
-	if state.activeDots[tower] then return end
-
-	state.activeDots[tower] = true
-
-	task.spawn(function()
-		local ticks = math.floor(DOT_DURATION / DOT_TICK + 0.5)
-		for _ = 1, ticks do
-			if not alive(state.boss) then break end
-			if not isValidTower(tower) then break end
-			damageTowerFlat(tower, DOT_DAMAGE)
-			task.wait(DOT_TICK)
-		end
-		state.activeDots[tower] = nil
-	end)
+local function sound(name)
+ local root=boss:FindFirstChild('HumanoidRootPart')
+ local effect=root and root:FindFirstChild(name)
+ if effect and effect:IsA('Sound') then
+  effect.PlaybackSpeed=math.max(getGameSpeed(),0.01)
+  scope:Play(effect);state.castSounds[effect]=true
+ end
 end
-
-local function checkRewardThresholds(boss, state)
-	local hp = getBossHealth(boss)
-	if not hp then return end
-
-	local amount = getRewardAmount()
-	for i, threshold in ipairs(REWARD_THRESHOLDS) do
-		if not state.awarded[i] and hp <= threshold then
-			state.awarded[i] = true
-			awardAll(amount)
-			playCashTween(boss, amount)
-		end
-	end
+local function claimHealthRewards()
+ if state.cancelled or Match.Capture()~=generation then return end
+ local current=ratio()
+ local count=0
+ for index,threshold in Settings.RewardRatios do
+  if not state.awarded[index] and current<=threshold then state.awarded[index]=true;count+=1 end
+ end
+ if count>0 then
+  local amount=getRewardAmount()*count
+  awardAll(amount);playCashTween(boss,amount)
+ end
+ if not state.rewarded and current<=Settings.NearDefeatRatio then
+  state.rewarded=true
+  local hitbox=boss:FindFirstChild('Hitbox')
+  local currency=Events:FindFirstChild('BPCurrency')
+  local position=hitbox and hitbox.Position or state.lastPosition
+  if position and currency then
+   for _,player in Players:GetPlayers() do
+    currency:FireClient(player,'ReleaseBPCurrency',0.3,8,position,player)
+   end
+  end
+ end
 end
-
-local function tryEnrage(boss, state)
-	if state.enraged then return end
-
-	local hp = getBossHealth(boss)
-	if not hp or hp > ENRAGE_THRESHOLD then return end
-	state.enraged = true
-
-	playTrackedAnimation(boss, state, "Scream")
-
-	local hrp = boss:FindFirstChild("HumanoidRootPart")
-	if hrp and hrp:FindFirstChild("Scream") then
-		scope:Play(hrp.Scream)
-	end
-
-	local torso = boss:FindFirstChild("Torso")
-	if torso then
-		local specks = torso:FindFirstChild("SPECKS")
-		local spikes = torso:FindFirstChild("SPIKES")
-		if specks then scope:Set(specks, "Enabled", true) end
-		if spikes then scope:Set(spikes, "Enabled", true) end
-		task.delay(1.5, function()
-			if specks then specks.Enabled = false end
-			if spikes then spikes.Enabled = false end
-		end)
-	end
-
-	local stats = getBossStats(boss)
-	if stats then
-		local speed = stats:FindFirstChild("Speed")
-		local origSpeed = stats:FindFirstChild("OrigSpeed")
-		if speed and origSpeed then
-			origSpeed.Value = origSpeed.Value * 1.3
-			speed.Value = origSpeed.Value
-		end
-	end
-
-	local allTowers = {}
-	for _, tower in ipairs(TowersFolder:GetChildren()) do
-		if isValidTower(tower) then
-			table.insert(allTowers, tower)
-		end
-	end
-
-	local killCount
-	if workspace.Info.Modifiers["Death Wish"].Value == true then 
-		killCount = math.max(1, math.floor(#allTowers * 0.33))
-	else
-		killCount = math.max(1, math.floor(#allTowers * 0.25))
-	end
-	for i = #allTowers, 2, -1 do
-		local j = math.random(i)
-		allTowers[i], allTowers[j] = allTowers[j], allTowers[i]
-	end
-
-	for i = 1, math.min(killCount, #allTowers) do
-		local tower = allTowers[i]
-		if tower and tower.PrimaryPart then
-			local lightClone = scope:Own(LightningTemplate:Clone())
-			lightClone.Parent = VisualFolder
-
-			local lightningFolder = lightClone:FindFirstChild("LIGHTNING")
-			local electric = lightningFolder and lightningFolder:FindFirstChild("ELECTRIC")
-			if electric and electric:IsA("ParticleEmitter") then
-				electric:Emit(1)
-			end
-
-			local residue = lightClone:FindFirstChild("RESIDUE")
-			if residue and residue:IsA("ParticleEmitter") then
-				residue:Emit(50)
-			end
-
-			if lightClone:IsA("BasePart") then
-				lightClone.CFrame = CFrame.new(tower.PrimaryPart.Position + Vector3.new(0, -0.4, 0))
-			end
-
-			task.delay(2, function()
-				if lightClone then
-					scope:Destroy(lightClone)
-				end
-			end)
-
-			if tower.Config:FindFirstChild("Range") then
-				tower.Config.Range.Value = 0
-			end
-			tower.Config.Health.HealthValue.Value = 0
-
-			task.delay(0.5, function()
-				if isValidTower(tower) then
-					killTower(tower)
-				end
-			end)
-		end
-	end
+local function enqueue(name,priority)
+ if state.currentAbility==name or state.queued[name] then return end
+ state.queued[name]=true
+ if priority then table.insert(state.queue,1,name) else table.insert(state.queue,name) end
 end
-
-local function tryReward(boss, state)
-	if state.rewarded then return end
-
-	local hp = getBossHealth(boss)
-	if not hp or hp > Extra_Threshold then return end
-
-	state.rewarded = true
-
-	local hrp = boss:FindFirstChild("HumanoidRootPart")
-	if not hrp then return end
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		ReplicatedStorage.Events.BPCurrency:FireClient(
-			plr,
-			"ReleaseBPCurrency",
-			0.3,
-			8,
-			boss.Hitbox.Position,
-			plr
-		)
-	end
+local function canCast(name)
+ if name=='Slam' then return nearest(15)~=nil end
+ if name=='Minigun' then return nearest(10)~=nil end
+ if name=='Railgun' then return railTarget()~=nil end
+ return true
 end
-local function beginAbility(state, name, duration)
-	if state.currentAbility then
-		return false
-	end
-	state.currentAbility = name
-	state.busyUntil = Match.Now() + duration
-	return true
+local function collectDue()
+ if not state.rageQueued and ratio()<=Settings.EnrageRatio then
+  state.rageQueued=true;enqueue('Scream',true)
+ end
+ local due={}
+ local current=Match.Now()
+ for order,name in Settings.Order do
+  if state.currentAbility~=name and not state.queued[name] and current>=state.nextReady[name] and canCast(name) then
+   table.insert(due,{Name=name,Due=state.nextReady[name],Order=order})
+  end
+ end
+ table.sort(due,function(a,b) return a.Due<b.Due or (a.Due==b.Due and a.Order<b.Order) end)
+ for _,entry in due do enqueue(entry.Name) end
 end
-
-local function endAbility(state, name)
-	if state.currentAbility == name then
-		state.currentAbility = nil
-		state.busyUntil = 0
-	end
+local function animatorForBoss()
+ local controller=boss:FindFirstChild('AnimationController') or boss:FindFirstChildOfClass('Humanoid')
+ if not controller then return nil end
+ local animator=controller:FindFirstChildOfClass('Animator')
+ if not animator then animator=Instance.new('Animator');animator.Parent=controller end
+ return animator
 end
-
-local function stopAbilityTracks(state)
-	if not state or not state.loadedTracks then return end
-	for _, track in pairs(state.loadedTracks) do
-		if track and track.IsPlaying then
-			track:Stop(0.1)
-		end
-	end
+local function trackFor(name)
+ if state.tracks[name] then return state.tracks[name] end
+ local animations=boss:FindFirstChild('Animations')
+ local animation=animations and animations:FindFirstChild(Settings.Abilities[name].Animation)
+ local animator=animatorForBoss()
+ if not animation or not animator then
+  warn('[Doombringer] Missing animation for '..name);return nil
+ end
+ local ok,track=pcall(animator.LoadAnimation,animator,animation)
+ if not ok then warn('[Doombringer] '..tostring(track));return nil end
+ track=scope:Own(track);track.Looped=false;track.Priority=Enum.AnimationPriority.Action4
+ state.tracks[name]=track
+ return track
 end
-
-local function playTrackedAnimation(boss, state, animName)
-	local controller = boss:FindFirstChild("AnimationController")
-	local animations = boss:FindFirstChild("Animations")
-	local animObj = animations and animations:FindFirstChild(animName)
-	if not controller or not animObj then
-		warn("[Doombringer] Missing animation:", animName, "for", boss:GetFullName())
-		return nil
-	end
-
-	state.loadedTracks = state.loadedTracks or {}
-
-	local track = state.loadedTracks[animName]
-	if not track then
-		track = scope:Own(controller:LoadAnimation(animObj))
-		state.loadedTracks[animName] = track
-	end
-
-	-- stop other server-side ability tracks first so they don't visually overlap
-	stopAbilityTracks(state)
-
-	scope:Play(track)
-	return track
+local function syncAnimation()
+ local track=state.track
+ if not track then return end
+ local cfg=Settings.Abilities[state.currentAbility]
+ local factor=track.Length>0 and track.Length/cfg.Duration or 1
+ if track.Length>0 and state.animationLength~=track.Length then
+  state.animationLength=track.Length
+  track.TimePosition=math.clamp((Match.Now()-state.startedAt)*factor,0,track.Length)
+ end
+ track:AdjustSpeed(getGameSpeed()*factor)
 end
-
-local function resetBossMovement(boss)
-	if not alive(boss) then return end
-
-	local stats = getBossStats(boss)
-	if not stats then return end
-
-	local speed = stats:FindFirstChild("Speed")
-	local origSpeed = stats:FindFirstChild("OrigSpeed")
-	if speed and origSpeed then
-		speed.Value = origSpeed.Value
-	end
+local function waitUntil(offset)
+ local remaining=state.startedAt+offset-Match.Now()
+ if remaining>0 then task.wait(remaining) end
 end
-
-local function finishAbility(boss, state, name, shouldRestoreMovement)
-	if shouldRestoreMovement then
-		resetBossMovement(boss)
-	end
-	endAbility(state, name)
+local function impact(name,target)
+ local position=target and target.PrimaryPart and target.PrimaryPart.Position
+ Ability:FireAllClients('Impact',boss,name,position)
 end
-
-local function runAbility(boss, state, name, duration, shouldFreezeMovement, fn)
-	if not beginAbility(state, name, duration) then
-		return false
-	end
-
-	task.spawn(function()
-		if shouldFreezeMovement then
-			setBossSpeed(boss, 0)
-		end
-
-		local ok, err = xpcall(fn, debug.traceback)
-
-		if not ok and scope:Active() then
-			warn(("[Doombringer %s Error] %s"):format(name, err))
-		end
-
-		finishAbility(boss, state, name, shouldFreezeMovement)
-	end)
-
-	return true
+local function endVisuals(name)
+ if state.track then pcall(state.track.Stop,state.track,0.05);state.track=nil end
+ for effect,previous in state.castEffects do if effect.Parent then effect.Enabled=previous end end
+ table.clear(state.castEffects)
+ for effect in state.castSounds do if effect.Parent and effect.Looped then effect:Stop() end end
+ table.clear(state.castSounds)
+ if boss.Parent then
+  boss:SetAttribute('DoombringerAbilityActive',false)
+  boss:SetAttribute('DoombringerCurrentAbility',nil)
+ end
+ Ability:FireAllClients('End',boss,name)
 end
-
-local function doSlam(boss, state)
-	state.nextSlam = Match.Now() + (COOLDOWNS.Slam)
-
-	runAbility(boss, state, "Slam", 2.4, false, function()
-		local target = findNearestTower(boss, 15)
-		if not target then return end
-
-		local hitbox = boss:FindFirstChild("Hitbox")
-		local hrp = boss:FindFirstChild("HumanoidRootPart")
-		if not hitbox or not hrp then return end
-
-		hitbox.CFrame = CFrame.lookAt(
-			hitbox.Position,
-			Vector3.new(target.PrimaryPart.Position.X, hitbox.Position.Y, target.PrimaryPart.Position.Z)
-		)
-
-		task.wait(1)
-		if not alive(boss) or not isValidTower(target) then return end
-
-		AnimateEnemyEvent:FireAllClients(boss, "Slam", target)
-
-		local slamSound = hrp:FindFirstChild("Slam")
-		if slamSound then scope:Play(slamSound) end
-
-		local slamParticle = scope:Own(SlamParticleTemplate:Clone())
-		local targetHRP = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
-		local startPos = targetHRP.Position + Vector3.new(0, -targetHRP.Size.Y - 3, 0)
-		local endPos = targetHRP.Position + Vector3.new(0, -targetHRP.Size.Y, 0)
-
-		if slamParticle:IsA("BasePart") then
-			slamParticle.Position = startPos
-		end
-		slamParticle.Parent = VisualFolder
-
-		local tweenUp = scope:Own(TweenService:Create(
-			slamParticle,
-			TweenInfo.new(0.4 / getGameSpeed(), Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Position = endPos }
-		))
-		local tweenDown = scope:Own(TweenService:Create(
-			slamParticle,
-			TweenInfo.new(0.4 / getGameSpeed(), Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ Position = startPos }
-		))
-
-		scope:Play(tweenUp)
-		tweenUp.Completed:Wait()
-		task.wait(0.5)
-		scope:Play(tweenDown)
-		tweenDown.Completed:Wait()
-
-		scope:Destroy(slamParticle)
-
-		if isValidTower(target) then
-			killTower(target)
-		end
-	end)
+local handlers={}
+handlers.Railgun=function(cfg,target)
+ waitUntil(cfg.ImpactAt)
+ sound('Railgun');impact('Railgun',target)
+ if valid(target) then killTower(target) end
 end
-
-local function doStomp(boss, state)
-	state.nextStomp = Match.Now() + (COOLDOWNS.Stomp)
-
-	runAbility(boss, state, "Stomp", STOMP_DURATION, true, function()
-		AnimateBossEvent:FireAllClients(boss, "Stomp", "Stomp")
-
-		local hitbox = boss:FindFirstChild("Hitbox")
-		if hitbox then
-			ShockWaveEvent:FireAllClients(hitbox.Position - Vector3.new(0, 0.5, 0), STOMP_RADIUS)
-		end
-
-		for _, tower in ipairs(TowersFolder:GetChildren()) do
-			if isValidTower(tower) and not isFlyingTower(tower) then
-				local towerHRP = tower:FindFirstChild("HumanoidRootPart") or tower.PrimaryPart
-				if hitbox and towerHRP then
-					local distance = (hitbox.Position - towerHRP.Position).Magnitude
-					if distance < STOMP_RADIUS then
-						local config = tower.Config
-						local stunned = config:FindFirstChild("Stunned")
-						if stunned then
-							stunned.Value = 5
-						elseif not config:FindFirstChild("CliffTower") then
-							local newStun = Instance.new("NumberValue")
-							newStun.Name = "Stunned"
-							newStun.Value = 5
-							newStun.Parent = config
-						end
-
-						damageTowerFlat(tower, 10)
-					end
-				end
-			end
-		end
-
-		task.wait(STOMP_DURATION)
-	end)
+handlers.Slam=function(cfg,target)
+ waitUntil(cfg.ImpactAt)
+ sound('Slam');impact('Slam',target)
+ if valid(target) then killTower(target) end
 end
-
-local function doMinigun(boss, state)
-	state.nextMinigun = Match.Now() + (COOLDOWNS.Minigun)
-
-	runAbility(boss, state, "Minigun", MINIGUN_CHANNEL, true, function()
-		local target = findNearestTower(boss, 10)
-		if not target then return end
-
-		AnimateEnemyEvent:FireAllClients(boss, "MinigunSpray", target)
-		MinigunClientEvent:FireAllClients(boss)
-
-		MOB_MOD.FacePart(boss, target.PrimaryPart, 5 / getGameSpeed())
-
-		damageTowerFlat(target, MINIGUN_DIRECT_DAMAGE)
-		startDot(state, target)
-
-		local enemyOrigin = boss:FindFirstChild("HumanoidRootPart") and boss.HumanoidRootPart.Position
-		local targetOrigin = target.PrimaryPart.Position
-		if enemyOrigin then
-			local attackDir = (targetOrigin - enemyOrigin).Unit
-
-			for _, otherTower in ipairs(TowersFolder:GetChildren()) do
-				if otherTower ~= target and isValidTower(otherTower) then
-					local fromTarget = otherTower.PrimaryPart.Position - targetOrigin
-					local distFromTarget = fromTarget.Magnitude
-					if distFromTarget <= MINIGUN_SPLASH_RADIUS then
-						local fromEnemy = otherTower.PrimaryPart.Position - enemyOrigin
-						local dirFromEnemy = fromEnemy.Unit
-						local dot = attackDir:Dot(dirFromEnemy)
-
-						if dot > 0 then
-							local angle = math.deg(math.acos(math.clamp(dot, -1, 1)))
-							if angle <= MINIGUN_CONE_ANGLE then
-								damageTowerFlat(otherTower, MINIGUN_DIRECT_DAMAGE)
-								startDot(state, otherTower)
-							end
-						end
-					end
-				end
-			end
-		end
-
-		task.wait(MINIGUN_CHANNEL)
-	end)
+handlers.Stomp=function(cfg)
+ waitUntil(cfg.ImpactAt)
+ sound('Stomp');impact('Stomp')
+ local hitbox=boss:FindFirstChild('Hitbox')
+ if not hitbox then return end
+ Events.Stomp:FireAllClients(hitbox.Position-Vector3.new(0,0.5,0),250)
+ for _,tower in Towers:GetChildren() do
+  if valid(tower) and not flying(tower) and (tower.PrimaryPart.Position-hitbox.Position).Magnitude<250 then
+   damageTower(tower,10)
+   if valid(tower) and (not tower.Config:FindFirstChild('CliffTower') or tower.Config:FindFirstChild('Stunned')) then
+    StunLifetime.Apply(tower.Config,5)
+   end
+  end
+ end
 end
-
-local function findPriorityFlyingTower(boss)
-	local bestTower, bestScore = nil, -math.huge
-	local hitbox = boss:FindFirstChild("Hitbox")
-	if not hitbox then return nil end
-
-	for _, tower in ipairs(TowersFolder:GetChildren()) do
-		if isValidTower(tower) and tower:FindFirstChild("Config") then
-			local cfg = tower.Config
-			if cfg:FindFirstChild("Flying") and cfg.Flying.Value then
-				-- Score = DPS * SellValue
-				local dps = cfg:FindFirstChild("DPS") and cfg.DPS.Value or 0
-				local sell = cfg:FindFirstChild("SellValue") and cfg.SellValue.Value or 0
-				local score = dps * sell
-
-				if score > bestScore then
-					bestScore = score
-					bestTower = tower
-				end
-			end
-		end
-	end
-
-	return bestTower
+handlers.Minigun=function(cfg,target)
+ waitUntil(cfg.ImpactAt)
+ impact('Minigun',target)
+ local targets={}
+ if valid(target) then
+  table.insert(targets,target)
+  local root=boss:FindFirstChild('HumanoidRootPart')
+  if root then
+   local delta=target.PrimaryPart.Position-root.Position
+   if delta.Magnitude>0 then
+    local direction=delta.Unit
+    for _,other in Towers:GetChildren() do
+     if other~=target and valid(other) and (other.PrimaryPart.Position-target.PrimaryPart.Position).Magnitude<=5 then
+      local toOther=other.PrimaryPart.Position-root.Position
+      if toOther.Magnitude>0 and direction:Dot(toOther.Unit)>=math.cos(math.rad(20)) then table.insert(targets,other) end
+     end
+    end
+   end
+  end
+ end
+ local initial=deathWish() and 3.13 or 2.5
+ for _,tower in targets do damageTower(tower,initial) end
+ -- Preserve the old 10 x 5 damage ticks, now entirely inside the firing window.
+ for tick=1,cfg.Ticks do
+  waitUntil(cfg.ImpactAt+(cfg.ChannelEnd-cfg.ImpactAt)*tick/cfg.Ticks)
+  for _,tower in targets do damageTower(tower,5) end
+ end
+ Ability:FireAllClients('ChannelEnd',boss,'Minigun')
 end
-
-local function doRailgun(boss, state)
-	state.nextRailgun = Match.Now() + (COOLDOWNS.Railgun)
-
-	runAbility(boss, state, "Railgun", 2.2, true, function()
-		-- 🔹 Priority: flying tower with strongest DPS*SellValue
-		local target = findPriorityFlyingTower(boss)
-
-		-- 🔹 Fallback to nearest/random tower if no flying tower
-		if not target then
-			target = findNearestTower(boss, 9999) or findRandomTower()
-		end
-		if not target then return end
-
-		playTrackedAnimation(boss, state, "RailgunShot")
-
-		local hrp = boss:FindFirstChild("HumanoidRootPart")
-		local railgunSound = hrp and hrp:FindFirstChild("Railgun")
-		if railgunSound then
-			scope:Play(railgunSound)
-		end
-		RailgunClient:FireAllClients(boss)
-
-		MOB_MOD.FacePart(boss, target.PrimaryPart, 1 / getGameSpeed())
-
-		task.wait(0.8)
-
-		if isValidTower(target) then
-			killTower(target)
-		end
-
-		task.wait(0.4)
-	end)
+handlers.Scream=function(cfg)
+ local candidates={}
+ for _,tower in Towers:GetChildren() do if valid(tower) then table.insert(candidates,tower) end end
+ for index=#candidates,2,-1 do
+  local other=math.random(index);candidates[index],candidates[other]=candidates[other],candidates[index]
+ end
+ local count=math.min(#candidates,math.max(1,math.floor(#candidates*(deathWish() and 0.33 or 0.25))))
+ local positions={}
+ for index=1,count do table.insert(positions,candidates[index].PrimaryPart.Position) end
+ -- Start the shared bolt's .15-second build before the animation impact.
+ waitUntil(math.max(0,cfg.ImpactAt-Settings.LightningBuildTime))
+ if #positions>0 then Lightning:FireAllClients('DoombringerStrikes',positions) end
+ waitUntil(cfg.ImpactAt)
+ state.enraged=true;sound('Scream');impact('Scream')
+ if originalSpeed then originalSpeed.Value*=1.3 end
+ local torso=boss:FindFirstChild('Torso')
+ if torso then
+  for _,name in {'SPECKS','SPIKES'} do
+   local effect=torso:FindFirstChild(name)
+   if effect then state.castEffects[effect]=effect.Enabled;scope:Set(effect,'Enabled',true) end
+  end
+ end
+ for index=1,count do killTower(candidates[index]) end
 end
-
-local function doSummon(boss, state)
-	state.nextSummon = Match.Now() + (COOLDOWNS.Summon)
-
-	runAbility(boss, state, "Summon", 1.5, false, function()
-		playTrackedAnimation(boss, state, "Summon")
-
-		local hrp = boss:FindFirstChild("HumanoidRootPart")
-		local scream = hrp and hrp:FindFirstChild("Scream")
-		if scream then scope:Play(scream) end
-
-		SummonEnemyEvent:Fire(boss, function() return scope:Active() end)
-		task.wait(1.5)
-	end)
+handlers.Summon=function(cfg)
+ waitUntil(cfg.ImpactAt)
+ sound('Scream');impact('Summon')
+ Events.SummonEnemy:Fire(boss,function() return scope:Active() end)
 end
-
-local function initBoss(boss)
-	if State[boss] then return end
-
-	local now = Match.Now()
-	local gs = getGameSpeed()
-
-	State[boss] = {
-		boss = boss,
-		currentAbility = nil,
-		busyUntil = 0,
-		loadedTracks = {},
-
-		nextSlam = now + (COOLDOWNS.Slam),
-		nextStomp = now + (COOLDOWNS.Stomp),
-		nextMinigun = now + (COOLDOWNS.Minigun),
-		nextRailgun = now + (COOLDOWNS.Railgun),
-		nextSummon = now + (COOLDOWNS.Summon),
-
-		enraged = false,
-		rewarded = false,
-		awarded = {false, false, false, false, false},
-
-		activeDots = {},
-
-		cashTweenToken = 0,
-		activePopTween = nil,
-		activeFloatTween = nil,
-
-		killedTowers = {}, -- <<< ADD THIS
-	}
+local function execute(name)
+ if state.currentAbility or not scope:Active() then return end
+ local cfg=Settings.Abilities[name]
+ local target=name=='Railgun' and railTarget() or (name=='Slam' and nearest(15) or (name=='Minigun' and nearest(10) or nil))
+ state.currentAbility=name;state.startedAt=Match.Now();state.animationLength=nil
+ state.previousSpeed=speed and speed.Value
+ if cfg.Freeze and speed then scope:Set(speed,'Value',0) end
+ boss:SetAttribute('DoombringerAbilityActive',true)
+ boss:SetAttribute('DoombringerCurrentAbility',name)
+ Ability:FireAllClients('Start',boss,name)
+ if cfg.Face and valid(target) then Mob.FacePart(boss,target.PrimaryPart,cfg.Duration) end
+ task.spawn(function()
+  local ok,err=xpcall(function()
+   state.track=trackFor(name)
+   if state.track then state.track:Play(0.05,1,1);syncAnimation() end
+   handlers[name](cfg,target)
+   waitUntil(cfg.Duration)
+  end,debug.traceback)
+  endVisuals(name)
+  if cfg.Freeze and speed and speed.Parent then speed.Value=originalSpeed and originalSpeed.Value or state.previousSpeed end
+  state.currentAbility=nil
+  if cfg.Cooldown then state.nextReady[name]=Match.Now()+cfg.Cooldown end
+  state.readyAt=Match.Now()+Settings.Recovery
+  if not ok and scope:Active() then warn('[Doombringer '..name..'] '..tostring(err)) end
+ end)
 end
-
-initBoss(boss)
+local function cancel()
+ if state.cancelled then return end
+ -- A fatal hit can remove the boss before the next manager pass.
+ if health and health.Value<=0 and state.attached then claimHealthRewards() end
+ state.cancelled=true
+ endVisuals(state.currentAbility)
+ scope:Cancel()
+ if speed and speed.Parent and originalSpeed then speed.Value=originalSpeed.Value end
+ state.currentAbility=nil;table.clear(state.queue);table.clear(state.queued)
+ State[boss]=nil
+end
 return {
-	Cooldown = function() return 0.1 end,
-	InitialCooldown = function() return 0 end,
-	Run = function(active)
-		if not active() or not scope:Active() then return end
-		scope:Sweep()
-		local state = State[boss]
-		if not state then return end
-		local now = Match.Now()
-		checkRewardThresholds(boss, state)
-		tryEnrage(boss, state)
-		tryReward(boss, state)
-		if state.currentAbility then return end
-		if now >= state.nextRailgun then doRailgun(boss, state)
-		elseif now >= state.nextSlam and findNearestTower(boss, 15) then doSlam(boss, state)
-		elseif now >= state.nextMinigun and findNearestTower(boss, 10) then doMinigun(boss, state)
-		elseif now >= state.nextStomp then doStomp(boss, state)
-		elseif now >= state.nextSummon then doSummon(boss, state) end
-	end,
-	Cancel = function()
-		scope:Cancel()
-		local state = State[boss]
-		if state then
-			if state.activePopTween then state.activePopTween:Cancel() end
-			if state.activeFloatTween then state.activeFloatTween:Cancel() end
-		end
-		State[boss] = nil
-	end,
+ InitialCooldown=function() return 0 end,
+ Cooldown=function() return 0.1 end,
+ Attach=function()
+  state.attached=true
+  animatorForBoss() -- Create the replicated Animator before clients cache locomotion.
+  if health then scope:Own(health:GetPropertyChangedSignal('Value'):Connect(claimHealthRewards)) end
+  scope:Own(GameSpeedValue:GetPropertyChangedSignal('Value'):Connect(syncAnimation))
+ end,
+ Run=function(active)
+  if not active() or not scope:Active() then return end
+  local hitbox=boss:FindFirstChild('Hitbox')
+  if hitbox then state.lastPosition=hitbox.Position end
+  scope:Sweep();claimHealthRewards();collectDue();syncAnimation()
+  if state.currentAbility or Match.Now()<state.readyAt then return end
+  for _=1,#state.queue do
+   local name=table.remove(state.queue,1);state.queued[name]=nil
+   if canCast(name) then execute(name);break end
+  end
+ end,
+ Cancel=cancel,
 }
 end

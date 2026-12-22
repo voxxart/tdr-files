@@ -703,6 +703,16 @@ Remote.OnClientEvent:Connect(function(action, data, duration, radius)
 		-- Play the original lightning effects.
 		LightningStrike(data)
 
+	elseif action == "DoombringerStrikes" and type(data)=="table" then
+		-- Reuse the tower's exact bolt/impact effect without clearing boss warnings.
+		task.spawn(function()
+			local speed=math.max(GameSpeedValue.Value,0.01)
+			for index,position in ipairs(data) do
+				if typeof(position)=="Vector3" then LightningStrike(position,speed) end
+				if index%4==0 then task.wait() end -- Bound large rage bursts per frame.
+			end
+		end)
+
 	elseif action == "Electrocute" then
 
 		-- Play the original R6 electrocution effects.
