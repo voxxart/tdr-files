@@ -35,9 +35,14 @@ local mt={}
 vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z,Dot=function(self,b) return self.X*b.X+self.Y*b.Y+self.Z*b.Z end},mt) end
 mt.__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 mt.__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
-local function frame(p)
- return setmetatable({Position=p,Lerp=function(self,b,a) return frame(vec(self.Position.X+(b.Position.X-self.Position.X)*a,0,0)) end},
- {__add=function(a,b) return frame(a.Position+b) end})
+local function frame(p,look)
+ return setmetatable({Position=p,LookVector=look or vec(1,0,0),Lerp=function(self,b,a) return frame(vec(self.Position.X+(b.Position.X-self.Position.X)*a,0,0),self.LookVector) end},
+ {__add=function(a,b) return frame(a.Position+b,a.LookVector) end})
+end
+local function lookAt(p,target)
+ local delta=target-p;local length=math.sqrt(delta:Dot(delta))
+ assert(length>0,'invalid look direction')
+ return frame(p,vec(delta.X/length,delta.Y/length,delta.Z/length))
 end
 local wall=0
 local world=node('Workspace'); local mobs=node('Folder','Mobs'); mobs.Parent=world
@@ -69,7 +74,7 @@ local data={Settings={PathSampleCount=4,RegistrationBudget=64,RegistrationTimeou
 local render=signal()
 local env=setmetatable({script={Destroying=signal()},workspace=world,game={GetService=function(_,key)
  if key=='Workspace' then return world elseif key=='ReplicatedStorage' then return rep elseif key=='RunService' then return {BindToRenderStep=function(_,_,priority,fn) assert(priority==210); render:Connect(fn) end,UnbindFromRenderStep=function() end} else return {} end
-end},Vector3={new=vec},CFrame={new=frame,lookAt=function(p) return frame(p) end},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
+end},Vector3={new=vec},CFrame={new=frame,lookAt=lookAt},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
  require=function(id) if id=='bezier' then return bezier elseif id=='data' then return data elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
  os={clock=function() return wall end}},{__index=getfenv()})
 local function enemy(id,far)
@@ -95,6 +100,52 @@ sync(9,0.1); step(0.1); assert(initial.PrimaryPart.Position.X==corrected,'old sy
 info.GameSpeed.Value=0; info.GameSpeed:GetPropertyChangedSignal('Value'):Fire()
 local paused=initial.PrimaryPart.Position.X; step(1); assert(initial.PrimaryPart.Position.X==paused)
 info.GameSpeed.Value=1; info.GameSpeed:GetPropertyChangedSignal('Value'):Fire()
+
+-- RotateMob durations are game seconds. Keep facing through impact and recovery,
+-- even if the target is sold/destroyed while the enemy's movement is held.
+local function setSpeed(value)
+ info.GameSpeed.Value=value;info.GameSpeed:GetPropertyChangedSignal('Value'):Fire()
+end
+local function facingZ(sign)
+ assert(initial.PrimaryPart.CFrame.LookVector.Z*sign>.99,'attack facing ended before its deadline')
+end
+local function pathFacing()
+ assert(initial.PrimaryPart.CFrame.LookVector.X>.99,'path facing did not resume after hold/cancel')
+end
+for _,rate in {1,1.5,2} do
+ setSpeed(rate)
+ local target={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,40)}
+ events.RotateMob.OnClientEvent:Fire(initial,target,4.15)
+ step(1.99/rate);facingZ(1)
+ step(.02/rate);facingZ(1) -- Still aimed after the two-second shot.
+ target.Parent=nil
+ step(2.13/rate);facingZ(1) -- Remains aimed at the last position at 4.14s.
+ step(.04/rate);pathFacing()
+end
+-- Moving targets update the remembered point; target loss freezes that latest point.
+setSpeed(1)
+local target={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,40)}
+events.RotateMob.OnClientEvent:Fire(initial,target,4.15)
+step(.5);facingZ(1)
+target.Position=vec(initial.PrimaryPart.Position.X+40,1,40);step(.5)
+local direction=initial.PrimaryPart.CFrame.LookVector
+assert(direction.X>.7 and direction.Z>.7)
+target.Parent=nil;step(1)
+assert(initial.PrimaryPart.CFrame.LookVector==direction or math.abs(initial.PrimaryPart.CFrame.LookVector.Z-direction.Z)<1e-8,'lost target discarded the latest aim point')
+-- Pausing and changing timescale do not consume or shorten the remaining hold.
+setSpeed(0);step(10)
+assert(math.abs(initial.PrimaryPart.CFrame.LookVector.Z-direction.Z)<1e-8)
+setSpeed(2);step(2.14/2)
+assert(initial.PrimaryPart.CFrame.LookVector.Z>.7)
+step(.04/2);pathFacing()
+-- A newer request replaces the old target; an explicit clear cancels immediately.
+target.Parent=true;target.Position=vec(initial.PrimaryPart.Position.X,1,40)
+events.RotateMob.OnClientEvent:Fire(initial,target,4.15);step(.1);facingZ(1)
+local replacement={Parent=true,Position=vec(initial.PrimaryPart.Position.X,1,-40)}
+events.RotateMob.OnClientEvent:Fire(initial,replacement,1);step(.1);facingZ(-1)
+events.RotateMob.OnClientEvent:Fire(initial,nil,0);step(.1);pathFacing()
+events.RotateMob.OnClientEvent:Fire(initial,target,0);step(.1);pathFacing()
+setSpeed(1)
 -- Attribute replication can arrive after ChildAdded, without per-model connections.
 local delayed=enemy(2,false); delayed.Attributes.EnemyHeight=nil
 step(0.1); delayed.Attributes.EnemyHeight=1; step(0.1)
@@ -116,7 +167,7 @@ waypoints.Parent=nil
 info.GameRunning.Value=true; info.GameRunning.Changed:Fire()
 local fresh=enemy(6000,false); step(0.1); assert(fresh.PrimaryPart.Position.Y==0)
 waypoints.Parent=map; step(0.6); assert(builds==2 and fresh.PrimaryPart.Position.Y==1,'late waypoint geometry must recover without a new match')
-print('Enemy renderer passed: initial recovery, delayed metadata, deduplication, stale sync rejection, pause, root removal, 5000 far enemies at reduced visual rate, restart/cache cleanup (mock engine)')
+print('Enemy renderer passed: initial recovery, delayed metadata, deduplication, stale sync rejection, full facing duration at 1x/1.5x/2x, lost/moving targets, pause/speed changes, explicit facing cancellation, root removal, 5000 far enemies at reduced visual rate, restart/cache cleanup (mock engine)')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:
  f.write(code); f.flush(); subprocess.run(['/workspace/tools/luau-0.745/luau',f.name],check=True,cwd=root)

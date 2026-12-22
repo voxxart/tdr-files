@@ -71,7 +71,7 @@ local rep={Events={AnimateEnemy={FireAllClients=function(_,enemy,animation,targe
  animCount+=1
 end},AnimateTowerDeath={FireAllClients=function() end}}}
 local players={FindFirstChild=function() end}
-local game={ServerScriptService={Simulation={MatchService=Match},Main={Mob={FacePart=function() faceCount+=1 end},TowerDeath={KillTower=function() killCount+=1 end}}}}
+local game={ServerScriptService={Simulation={MatchService=Match},Main={Mob={FacePart=function(_,_,duration) assert(duration==4.15,'facing duration must use game seconds without timescale division');faceCount+=1 end},TowerDeath={KillTower=function() killCount+=1 end}}}}
 function game:GetService(name)
  if name=='RunService' then return {Heartbeat=heartbeat} elseif name=='CollectionService' then return collection elseif name=='ReplicatedStorage' then return rep elseif name=='Players' then return players end
  error(name)

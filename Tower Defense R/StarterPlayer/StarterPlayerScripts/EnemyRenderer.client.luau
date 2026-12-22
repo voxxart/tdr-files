@@ -195,6 +195,7 @@ local function removeState(state)
 	state.Root = nil
 	state.PathData = nil
 	state.RotationTarget = nil
+	state.RotationPosition = nil
 end
 
 local function removeByModel(model)
@@ -377,6 +378,7 @@ local function registerMob(
 		),
 
 		RotationTarget = nil,
+		RotationPosition = nil,
 		RotationEndTime = 0,
 
 		Removed = false,
@@ -477,10 +479,12 @@ RotateMob.OnClientEvent:Connect(function(model, part, duration)
 
 	if part then
 		state.RotationTarget = part
+		state.RotationPosition = part.Position
 		state.RotationEndTime =
 			visualGameTime + (duration or 0)
 	else
 		state.RotationTarget = nil
+		state.RotationPosition = nil
 		state.RotationEndTime = 0
 	end
 end)
@@ -553,7 +557,7 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 				elseif distanceSquared > (Settings.NearRenderDistance or 120)^2 then hz = Settings.MidRenderHz or 30 end
 				if delta:Dot(camera.CFrame.LookVector) < 0 then hz = Settings.FarRenderHz or 10 end
 			end
-			if emerging or state.RotationTarget then hz = Settings.NearRenderHz or 60 end
+			if emerging or (state.RotationPosition and now < state.RotationEndTime) then hz = Settings.NearRenderHz or 60 end
 			local interval = 1/math.max(hz,1)
 			if state.RenderHz ~= hz then
 				state.NextRender = wall + interval*(0.25+0.75*((state.Id*0.61803398875)%1))
@@ -605,24 +609,26 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 					)
 			end
 
-			local rotationTarget = state.RotationTarget
-
-			if rotationTarget
-				and rotationTarget.Parent
-				and now < state.RotationEndTime
-			then
-				local lookPos = Vector3.new(
-					rotationTarget.Position.X,
-					baseCFrame.Position.Y,
-					rotationTarget.Position.Z
-				)
-
-				baseCFrame = CFrame.lookAt(
-					baseCFrame.Position,
-					lookPos
-				)
+			if now < state.RotationEndTime then
+				local rotationTarget = state.RotationTarget
+				if rotationTarget and rotationTarget.Parent then
+					state.RotationPosition = rotationTarget.Position
+				else
+					-- A sold/destroyed target must not end the attack's recovery.
+					state.RotationTarget = nil
+				end
+				local rotationPosition = state.RotationPosition
+				if rotationPosition then
+					local lookPos = Vector3.new(
+						rotationPosition.X,
+						baseCFrame.Position.Y,
+						rotationPosition.Z
+					)
+					baseCFrame = CFrame.lookAt(baseCFrame.Position, lookPos)
+				end
 			else
 				state.RotationTarget = nil
+				state.RotationPosition = nil
 			end
 
 			state.Position = baseCFrame.Position

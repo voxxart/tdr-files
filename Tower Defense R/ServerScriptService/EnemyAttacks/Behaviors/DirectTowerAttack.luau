@@ -51,7 +51,8 @@ function Attack.new(enemy, definition)
 				if impactDelay == 0 then dealDamage(target, definition, generation) end
 				if definition.Hold then
 					if speed then speed.Value = 0 end
-					Mob.FacePart(enemy, target.PrimaryPart, definition.Hold / math.max(workspace.Info.GameSpeed.Value, 0.0001))
+					-- RotateMob uses the client's game clock, just like this hold.
+					Mob.FacePart(enemy, target.PrimaryPart, definition.Hold)
 				else
 					local root = enemy:FindFirstChild('HumanoidRootPart')
 					if root then
