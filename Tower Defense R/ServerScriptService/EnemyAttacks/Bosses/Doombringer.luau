@@ -200,11 +200,12 @@ local function damageTower(tower,amount)
   end
  end
 end
-local function sound(name)
+local function sound(name,restart)
  local root=boss:FindFirstChild('HumanoidRootPart')
  local effect=root and root:FindFirstChild(name)
  if effect and effect:IsA('Sound') then
   effect.PlaybackSpeed=math.max(getGameSpeed(),0.01)
+  if restart then effect.TimePosition=0 end
   scope:Play(effect);state.castSounds[effect]=true
  end
 end
@@ -232,7 +233,14 @@ local function claimHealthRewards()
  end
 end
 local function enqueue(name,priority)
- if state.currentAbility==name or state.queued[name] then return end
+ if state.currentAbility==name then return end
+ if state.queued[name] then
+  if priority then
+   local index=table.find(state.queue,name)
+   if index then table.remove(state.queue,index);table.insert(state.queue,1,name) end
+  end
+  return
+ end
  state.queued[name]=true
  if priority then table.insert(state.queue,1,name) else table.insert(state.queue,name) end
 end
@@ -307,6 +315,50 @@ local function endVisuals(name)
   boss:SetAttribute('DoombringerCurrentAbility',nil)
  end
  Ability:FireAllClients('End',boss,name)
+end
+local function missileMuzzle()
+ local missiles=boss:FindFirstChild('Missiles')
+ local cannon=missiles and missiles:FindFirstChild('Cannon')
+ local start=cannon and cannon:FindFirstChild('Start')
+ if start and start:IsA('Attachment') then return start.WorldCFrame end
+ if start and start:IsA('BasePart') then return start.CFrame end
+end
+local function missileImpact(id,position)
+ local cfg=Settings.Missiles
+ Ability:FireAllClients('MissileImpact',boss,'Scream',{Id=id,Position=position,Radius=cfg.Radius})
+ for _,tower in Towers:GetChildren() do
+  if valid(tower) and (tower.PrimaryPart.Position-position).Magnitude<=cfg.Radius then
+   damageTower(tower,cfg.Damage)
+   if valid(tower) then StunLifetime.Apply(tower.Config,cfg.StunDuration) end
+  end
+ end
+end
+local function rageMissiles(cfg,fallback)
+ if not missileMuzzle() then warn('[Doombringer] Missing Missiles.Cannon.Start');return end
+ local targets={}
+ for _,tower in Towers:GetChildren() do if valid(tower) then table.insert(targets,tower) end end
+ local missiles=Settings.Missiles
+ for index=1,missiles.Count do
+  waitUntil(cfg.ImpactAt+(index-1)*missiles.LaunchSpacing)
+  local muzzle=missileMuzzle()
+  if not muzzle then break end
+  for i=#targets,1,-1 do if not valid(targets[i]) then table.remove(targets,i) end end
+  local target=#targets>0 and targets[math.random(#targets)]
+  local hitbox=boss:FindFirstChild('Hitbox')
+  local position=target and target.PrimaryPart.Position
+   or (#fallback>0 and fallback[math.random(#fallback)]) or (hitbox and hitbox.Position or muzzle.Position)
+  local duration=missiles.FlightMin+math.random()*(missiles.FlightMax-missiles.FlightMin)
+  state.missileId=(state.missileId or 0)+1
+  local id=state.missileId
+  local data={Id=id,From=muzzle.Position,To=position,Duration=duration,
+   Height=missiles.HeightMin+math.random()*(missiles.HeightMax-missiles.HeightMin),
+   Side=Vector3.new(math.random(-12,12),0,math.random(-12,12)),
+   Phase=math.random()*math.pi*2,Turns=1.2+math.random(),Curl=missiles.Curl}
+  sound('Rocket',true)
+  Ability:FireAllClients('MissileLaunch',boss,'Scream',data)
+  state.rageMissilesEnd=math.max(state.rageMissilesEnd or 0,Match.Now()+duration)
+  task.delay(duration,function() missileImpact(id,position) end)
+ end
 end
 local handlers={}
 handlers.Railgun=function(cfg,target)
@@ -386,6 +438,11 @@ handlers.Scream=function(cfg)
   end
  end
  for index=1,count do killTower(candidates[index]) end
+ for _,tower in Towers:GetChildren() do
+  if valid(tower) then StunLifetime.Apply(tower.Config,Settings.RageStunDuration) end
+ end
+ rageMissiles(cfg,positions)
+ enqueue('Summon',true) -- Rage's follow-up precedes any regular ability already waiting.
 end
 handlers.Summon=function(cfg)
  waitUntil(cfg.ImpactAt)
@@ -415,6 +472,7 @@ local function execute(name)
   state.currentAbility=nil
   if cfg.Cooldown then state.nextReady[name]=Match.Now()+cfg.Cooldown end
   state.readyAt=Match.Now()+Settings.Recovery
+  if name=='Scream' then state.readyAt=math.max(state.readyAt,state.rageMissilesEnd or 0) end
   if not ok and scope:Active() then warn('[Doombringer '..name..'] '..tostring(err)) end
  end)
 end
@@ -423,6 +481,7 @@ local function cancel()
  -- A fatal hit can remove the boss before the next manager pass.
  if health and health.Value<=0 and state.attached then claimHealthRewards() end
  state.cancelled=true
+ Ability:FireAllClients('MissileClear',boss)
  endVisuals(state.currentAbility)
  scope:Cancel()
  if speed and speed.Parent and originalSpeed then speed.Value=originalSpeed.Value end

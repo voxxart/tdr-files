@@ -4,6 +4,8 @@ local RunService = game:GetService('RunService')
 local Settings = require(Rep.GameModules:WaitForChild('DoombringerSettings'))
 local Remote = Rep:WaitForChild('Events'):WaitForChild('DoombringerEvents'):WaitForChild('Ability')
 local Info = workspace:WaitForChild('Info')
+local MissileVisuals = require(Rep.GameModules:WaitForChild('DoombringerMissileVisuals'))
+local Missiles = MissileVisuals.new(workspace,workspace:WaitForChild('Visual'),Rep)
 local Active = {}
 local heartbeat
 
@@ -32,7 +34,7 @@ local function stop(enemy)
  for _,entry in state.Sounds do stopSound(entry) end
  if state.Slam then state.Slam:Destroy() end
  Active[enemy]=nil
- if next(Active)==nil and heartbeat then heartbeat:Disconnect();heartbeat=nil end
+ if next(Active)==nil and not Missiles:HasWork() and heartbeat then heartbeat:Disconnect();heartbeat=nil end
 end
 local function play(state,name)
  local root=state.Enemy:FindFirstChild('HumanoidRootPart')
@@ -48,6 +50,8 @@ local function stopChannel(state)
 end
 local function step(dt)
  local speed=math.max(0,Info.GameSpeed.Value)
+ if not Info.GameRunning.Value then Missiles:Clear() end
+ Missiles:Step(dt*speed)
  for enemy,state in Active do
   if not enemy.Parent or not Info.GameRunning.Value then stop(enemy)
   else
@@ -77,6 +81,7 @@ local function step(dt)
    end
   end
  end
+ if next(Active)==nil and not Missiles:HasWork() and heartbeat then heartbeat:Disconnect();heartbeat=nil end
 end
 local function start(enemy,name)
  stop(enemy)
@@ -88,6 +93,18 @@ local function start(enemy,name)
 end
 local connection=Remote.OnClientEvent:Connect(function(action,enemy,name,position)
  if not enemy then return end
+ if action=='MissileClear' then
+  Missiles:Clear(enemy)
+  if next(Active)==nil and not Missiles:HasWork() and heartbeat then heartbeat:Disconnect();heartbeat=nil end
+  return
+ end
+ if action=='MissileLaunch' or action=='MissileImpact' then
+  if not enemy.Parent or not Info.GameRunning.Value or type(position)~='table' then return end
+  if action=='MissileLaunch' then Missiles:Launch(enemy,position)
+  else Missiles:Impact(enemy,position.Id,position.Position,position.Radius) end
+  if Missiles:HasWork() and not heartbeat then heartbeat=RunService.Heartbeat:Connect(step) end
+  return
+ end
  if action=='End' then stop(enemy);return end
  if not enemy.Parent or not Settings.Abilities[name] then return end
  if action=='Start' then start(enemy,name);return end
@@ -112,5 +129,7 @@ local connection=Remote.OnClientEvent:Connect(function(action,enemy,name,positio
 end)
 script.Destroying:Connect(function()
  connection:Disconnect()
+ Missiles:Clear()
  for enemy in Active do stop(enemy) end
+ if heartbeat then heartbeat:Disconnect();heartbeat=nil end
 end)

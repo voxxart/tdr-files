@@ -7,6 +7,11 @@ return {
  EnrageRatio = 0.30,
  LightningBuildTime = 0.15,
  NearDefeatRatio = 0.005,
+ RageStunDuration = 5,
+ Missiles = {
+  Count=8, Damage=80, StunDuration=3, Radius=5, LaunchSpacing=0.08,
+  FlightMin=3, FlightMax=4, HeightMin=55, HeightMax=80, Curl=8,
+ },
  Abilities = {
   Railgun = {Cooldown=30, Animation='RailgunShot', Duration=1.35, ImpactAt=1.23, Freeze=true, Face=true},
   Minigun = {Cooldown=38, Animation='MinigunSpray', Duration=3.82, ImpactAt=0.30, ChannelEnd=3.50, Ticks=10, Freeze=true, Face=true},

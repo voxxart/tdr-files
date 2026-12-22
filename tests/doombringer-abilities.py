@@ -127,7 +127,8 @@ local function makeBoss(name,maxHP)
  local hp=val(stats,'Health',maxHP or 52500);val(stats,'MaxHealth',maxHP or 52500);val(stats,'Speed',8);val(stats,'OrigSpeed',8)
  local root=node('Part','HumanoidRootPart',b);root.Position=vec(0,0,0);b.PrimaryPart=root
  local hit=node('Part','Hitbox',b);hit.Position=root.Position
- for _,sound in {'Scream','Stomp','Railgun','Slam'} do node('Sound',sound,root) end
+ local missiles=node('Model','Missiles',b);local cannon=node('Part','Cannon',missiles);local start=node('Attachment','Start',cannon);start.WorldCFrame={Position=vec(0,5,0)}
+ for _,sound in {'Scream','Stomp','Railgun','Slam','Rocket'} do node('Sound',sound,root) end
  local animations=node('Folder','Animations',b);local controller=node('AnimationController','AnimationController',b);local animator=node('Animator','Animator',controller)
  function controller:FindFirstChildOfClass(k) return self:FindFirstChildWhichIsA(k) end
  function b:FindFirstChildOfClass(k) return self:FindFirstChildWhichIsA(k) end
@@ -218,13 +219,13 @@ local strike=rows('LightningImpactFX','DoombringerStrikes')[#rows('LightningImpa
 assert(#strike.Args[2]==5,'rage must use Reaper lightning for its quarter of towers')
 advance(1.46);assert(b.EnemyStats.Speed.Value==10.4 and not b:GetAttribute('DoombringerAbilityActive'))
 b.EnemyStats.Health.Value=b.EnemyStats.MaxHealth.Value*.5;b.EnemyStats.Health.Value=b.EnemyStats.MaxHealth.Value*.2;advance(5)
-assert(#rows('Ability','Start',b)==1 and b.EnemyStats.OrigSpeed.Value==10.4,'rage repeated after healing')
+assert(#rows('Ability','Start',b)==2 and rows('Ability','Start',b)[2].Args[3]=='Summon' and b.EnemyStats.OrigSpeed.Value==10.4,'rage repeated or forced summon was skipped')
 -- FIFO regular queue plus priority rage, full recovery, cooldown after completion.
 b,behavior=makeBoss('all');for i=1,30 do tower(i) end
 at=start(b);advance(.2);b.EnemyStats.Health.Value=b.EnemyStats.MaxHealth.Value*.3
 advance(75)
 local starts=rows('Ability','Start',b);local ends=rows('Ability','End',b)
-assert(starts[1].Args[3]=='Railgun' and starts[2].Args[3]=='Scream' and starts[3].Args[3]=='Slam')
+assert(starts[1].Args[3]=='Railgun' and starts[2].Args[3]=='Scream' and starts[3].Args[3]=='Summon')
 for i=2,#starts do assert(starts[i].At>=ends[i-1].At+settings.Recovery-1e-7,'abilities overlapped or skipped recovery') end
 -- Pause and variable game speed keep animation/impact clocks aligned.
 b,behavior=makeBoss('Railgun');primary=tower(5);at=start(b);advance(.5)
@@ -237,6 +238,62 @@ speed.Value=1;b,behavior=makeBoss('Railgun');primary=tower(5);start(b);advance(.
 behavior.Cancel();casts[#casts].Cancelled=true;advance(5)
 assert(primary.Config.Health.HealthValue.Value==1000 and not b:GetAttribute('DoombringerAbilityActive') and b.EnemyStats.Speed.Value==8)
 
+
+-- Rage fear + eight staggered cannon launches, each with authoritative AOE/stun.
+do
+ wish.Value=false
+ b,behavior=makeBoss('none')
+ for i=1,20 do tower(i*20) end
+ b.EnemyStats.Health.Value=b.EnemyStats.MaxHealth.Value*.3
+ advance(.001);local began=rows('Ability','Start',b)[1].At
+ advance(.418)
+ for _,t in towers:GetChildren() do assert(not t.Config.Stunned,'scream stunned before impact') end
+ advance(.003)
+ local survivors=0
+ for _,t in towers:GetChildren() do
+  if t.Config.Health.HealthValue.Value>0 then survivors+=1;assert(t.Config.Stunned.Value==5) end
+ end
+ assert(survivors==15)
+ advance(.561)
+ local launches=rows('Ability','MissileLaunch',b)
+ assert(#launches==8 and b.HumanoidRootPart.Rocket.PlayCalls==8,'rage must fire exactly eight rockets with its Rocket sound')
+ local lastArrival=0;local firstPosition=launches[1].Args[4].To;local firstCount=0
+ for i,entry in launches do
+  local data=entry.Args[4]
+  assert(data.Id==i and data.From.Y==5 and data.Duration>=3 and data.Duration<=4)
+  assert(math.abs(entry.At-began-.42-(i-1)*.08)<1e-7,'launch stagger drifted from the scream impact')
+  lastArrival=math.max(lastArrival,entry.At+data.Duration)
+  if (data.To-firstPosition).Magnitude<1e-7 then firstCount+=1 end
+ end
+ local edge=tower(firstPosition.X+5,firstPosition.Z,{Flying=true})
+ local outside=tower(firstPosition.X+5.01,firstPosition.Z)
+ local beforeHP=0;for _,t in towers:GetChildren() do beforeHP+=t.Config.Health.HealthValue.Value end
+ advance(1.9)
+ assert(#rows('Ability','MissileImpact',b)==0 and b.EnemyStats.Speed.Value==10.4,'missiles impacted early or extended the scream movement hold')
+ speed.Value=0;paused(10);assert(#rows('Ability','MissileImpact',b)==0,'pause advanced missile damage')
+ speed.Value=1.5;advance(lastArrival-clock.Time+.001)
+ local hits=rows('Ability','MissileImpact',b);assert(#hits==8)
+ local afterHP=0;for _,t in towers:GetChildren() do afterHP+=t.Config.Health.HealthValue.Value end
+ assert(beforeHP-afterHP==(8+firstCount)*80,'missile damage was not 80 per explosion inside its AOE')
+ assert(edge.Config.Health.HealthValue.Value==1000-firstCount*80 and edge.Config.Stunned.Value==3,'5-stud edge did not receive damage/stun')
+ assert(outside.Config.Health.HealthValue.Value==1000 and not outside.Config.Stunned,'blast exceeded its five-stud radius')
+ for _,entry in hits do
+  local data=entry.Args[4];local launch=launches[data.Id]
+  assert(data.Radius==5 and (data.Position-launch.Args[4].To).Magnitude<1e-7 and entry.At>=launch.At+launch.Args[4].Duration-1e-7)
+ end
+ advance(began+6.8-clock.Time)
+ local starts=rows('Ability','Start',b)
+ assert(starts[2].Args[3]=='Summon' and starts[2].At>=lastArrival,'Summon did not follow the completed rocket raid')
+ speed.Value=1
+ -- Cancel in flight: no delayed explosions; fear markers still expire independently.
+ b,behavior=makeBoss('none');for i=1,12 do tower(i*20) end
+ b.EnemyStats.Health.Value=b.EnemyStats.MaxHealth.Value*.3;advance(1.1)
+ assert(#rows('Ability','MissileLaunch',b)==8)
+ b.EnemyStats.Health.Value=0;behavior.Cancel();casts[#casts].Cancelled=true
+ assert(#rows('Ability','MissileClear',b)==1)
+ advance(10);assert(#rows('Ability','MissileImpact',b)==0,"dead caster's rockets applied late damage")
+ for _,t in towers:GetChildren() do assert(not t.Config.Stunned,'caster death stranded scream stun') end
+end
 -- Per-ability cooldown starts at completion, independently of the global recovery.
 b,behavior=makeBoss('Slam');primary=tower(5);local spare=tower(6)
 settings.Abilities.Slam.Cooldown=10

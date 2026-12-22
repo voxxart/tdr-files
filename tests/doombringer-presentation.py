@@ -24,12 +24,19 @@ local vec
 vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end}) end
 local world=node('Workspace','Workspace');local info=node('Folder','Info',world);local visual=node('Folder','Visual',world)
 value(info,'GameSpeed',1);value(info,'GameRunning',true)
-local rep=node('Folder','Rep');local gm=node('Folder','GameModules',rep);local settingsModule=node('ModuleScript','DoombringerSettings',gm)
+local rep=node('Folder','Rep');local gm=node('Folder','GameModules',rep);local settingsModule=node('ModuleScript','DoombringerSettings',gm);local missileModule=node('ModuleScript','DoombringerMissileVisuals',gm)
 local events=node('Folder','Events',rep);local doom=node('Folder','DoombringerEvents',events);local ability=node('RemoteEvent','Ability',doom);ability.OnClientEvent=signal()
 local particles=node('Folder','Particle',rep);local slam=node('BasePart','Slam',particles)
 local beat=signal();local script=node('LocalScript','DoombringerFX')
 local task={spawn=function(fn) fn() end,wait=function() end}
-local env=setmetatable({game={GetService=function(_,name) if name=='ReplicatedStorage' then return rep elseif name=='RunService' then return {Heartbeat=beat} end;error(name) end},workspace=world,script=script,Vector3={new=vec},require=function(module) assert(module==settingsModule);return Settings end},{__index=getfenv()})
+local missileMock={Work=0}
+function missileMock:HasWork() return self.Work>0 end
+function missileMock:Launch(enemy,data) self.Work+=1;self.LastLaunch=data end
+function missileMock:Impact(enemy,id,position,radius) self.Work=math.max(0,self.Work-1);self.LastImpact={id,position,radius} end
+function missileMock:Step() end
+function missileMock:Clear() self.Work=0 end
+local missileClass={new=function() return missileMock end}
+local env=setmetatable({game={GetService=function(_,name) if name=='ReplicatedStorage' then return rep elseif name=='RunService' then return {Heartbeat=beat} end;error(name) end},workspace=world,script=script,Vector3={new=vec},require=function(module) if module==missileModule then return missileClass end;assert(module==settingsModule);return Settings end},{__index=getfenv()})
 local fn=assert(loadstring([====['''+client+r''']====]));setfenv(fn,env);fn()
 local function enemy()
  local model=node('Model','Doombringer',world);local root=node('Part','HumanoidRootPart',model)
@@ -76,7 +83,18 @@ model.Parent=nil;beat:Fire(.01)
 assert(not root.Spin.IsPlaying and not root.MingunSpray.IsPlaying and not muzzle.Smoke.Enabled and liveSignals(beat)==0)
 model.Parent=world;ability.OnClientEvent:Fire('Start',model,'Minigun');info.GameRunning.Value=false;beat:Fire(.01)
 assert(liveSignals(beat)==0 and not root.Spin.IsPlaying)
-info.GameRunning.Value=true;ability.OnClientEvent:Fire('Start',model,'Minigun');script.Destroying:Fire()
+info.GameRunning.Value=true
+ability.OnClientEvent:Fire('Start',model,'Scream')
+local payload={Id=7,Position=vec(4,0,2),Radius=5}
+ability.OnClientEvent:Fire('MissileLaunch',model,'Scream',payload)
+ability.OnClientEvent:Fire('End',model,'Scream')
+assert(missileMock.LastLaunch==payload and liveSignals(beat)==1,'cast End erased missiles still in flight')
+ability.OnClientEvent:Fire('MissileImpact',model,'Scream',payload);beat:Fire(.01)
+assert(missileMock.LastImpact[1]==7 and missileMock.LastImpact[3]==5 and liveSignals(beat)==0)
+ability.OnClientEvent:Fire('MissileLaunch',model,'Scream',payload)
+ability.OnClientEvent:Fire('MissileClear',model)
+assert(not missileMock:HasWork() and liveSignals(beat)==0,'caster cancellation retained flights')
+ability.OnClientEvent:Fire('Start',model,'Minigun');script.Destroying:Fire()
 assert(liveSignals(beat)==0 and liveSignals(ability.OnClientEvent)==0)
 -- Execute actual global animation lock/stop path. Server ability track is not cached locally.
 local workspace=world
@@ -114,7 +132,8 @@ assert(walks==beforeWalks,'dead boss restarted its walk animation')
 -- Execute the real Reaper remote dispatch; Doombringer uses its exact LightningStrike function.
 local Remote={OnClientEvent=signal()};local GameSpeedValue=info.GameSpeed
 local strikes,warningsRemoved,yields={},0,0
-local function LightningStrike(position,speed) table.insert(strikes,{position,speed}) end
+local CONFIG={DoombringerColor='red',MainColor='blue'}
+local function LightningStrike(position,speed,color) table.insert(strikes,{position,speed,color}) end
 local function removeWarning() warningsRemoved+=1 end
 local function createStrikeWarning() end
 local function ElectrocuteCharacter() end
@@ -123,7 +142,7 @@ task.wait=function() yields+=1 end
 '''+lightning+r'''
 local positions={};for i=1,9 do table.insert(positions,vec(i,0,0)) end
 info.GameSpeed.Value=1.5;Remote.OnClientEvent:Fire('DoombringerStrikes',positions)
-assert(#strikes==9 and strikes[1][1]==positions[1] and strikes[1][2]==1.5 and warningsRemoved==0 and yields==2,'rage lightning did not reuse the existing renderer with a bounded burst')
+assert(#strikes==9 and strikes[1][1]==positions[1] and strikes[1][2]==1.5 and strikes[1][3]=='red' and CONFIG.MainColor=='blue' and warningsRemoved==0 and yields==2,'rage lightning did not reuse the existing renderer with a bounded burst')
 print('Doombringer presentation passed: authoritative minigun/rail/slam effects, pause/speed, no lingering loops, cleanup, server-owned animation exclusivity/late observers, and exact Reaper lightning reuse without clearing warnings')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:

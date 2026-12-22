@@ -27,6 +27,7 @@ local CONFIG = {
 	Segments = 70,
 
 	MainColor = Color3.fromRGB(0, 170, 255),
+	DoombringerColor = Color3.fromRGB(255, 0, 0),
 	ImpactColor = Color3.fromRGB(0, 170, 255),
 
 	ImpactSize = 8,
@@ -61,7 +62,7 @@ end
 -- LIGHTNING IMPACT
 --------------------------------------------------------
 
-local function createImpact(position, visualSpeed)
+local function createImpact(position, visualSpeed, color)
 	visualSpeed = visualSpeed or 1
 	local orb = Instance.new("Part")
 	orb.Name = "LightningImpact"
@@ -71,14 +72,14 @@ local function createImpact(position, visualSpeed)
 	orb.CanTouch = false
 	orb.CanQuery = false
 	orb.Material = Enum.Material.Neon
-	orb.Color = CONFIG.ImpactColor
+	orb.Color = color or CONFIG.ImpactColor
 	orb.Transparency = 0.15
 	orb.Size = Vector3.new(1, 1, 1)
 	orb.Position = position
 	orb.Parent = workspace
 
 	local light = Instance.new("PointLight")
-	light.Color = CONFIG.ImpactColor
+	light.Color = color or CONFIG.ImpactColor
 	light.Brightness = 8
 	light.Range = 25
 	light.Parent = orb
@@ -109,7 +110,7 @@ end
 -- LIGHTNING BRANCHES
 --------------------------------------------------------
 
-local function createBranches(position, visualSpeed)
+local function createBranches(position, visualSpeed, color)
 	visualSpeed = visualSpeed or 1
 	for i = 1, CONFIG.BranchCount do
 		local angle = math.random() * math.pi * 2
@@ -129,7 +130,7 @@ local function createBranches(position, visualSpeed)
 
 		local branch = LightningBolt.new(a0, a1, 12)
 
-		branch.Color = CONFIG.MainColor
+		branch.Color = color or CONFIG.MainColor
 		branch.Thickness = 0.28
 		branch.MinRadius = 0
 		branch.MaxRadius = 1.3
@@ -193,7 +194,7 @@ end
 -- LIGHTNING STRIKE
 --------------------------------------------------------
 
-local function LightningStrike(hitPosition, visualSpeed)
+local function LightningStrike(hitPosition, visualSpeed, color)
 	visualSpeed = math.max(visualSpeed or 1, 0.01)
 	local startPosition = hitPosition + Vector3.new(
 		math.random(-7, 7),
@@ -213,7 +214,7 @@ local function LightningStrike(hitPosition, visualSpeed)
 		CONFIG.Segments
 	)
 
-	bolt.Color = CONFIG.MainColor
+	bolt.Color = color or CONFIG.MainColor
 	bolt.Thickness = CONFIG.Thickness
 
 	bolt.MinRadius = 0
@@ -284,8 +285,8 @@ local function LightningStrike(hitPosition, visualSpeed)
 	--------------------------------------------------------
 
 	task.delay(build, function()
-		createImpact(hitPosition, visualSpeed)
-		createBranches(hitPosition, visualSpeed)
+		createImpact(hitPosition, visualSpeed, color)
+		createBranches(hitPosition, visualSpeed, color)
 
 		PlayLightningSound(
 			hitPosition,
@@ -708,7 +709,7 @@ Remote.OnClientEvent:Connect(function(action, data, duration, radius)
 		task.spawn(function()
 			local speed=math.max(GameSpeedValue.Value,0.01)
 			for index,position in ipairs(data) do
-				if typeof(position)=="Vector3" then LightningStrike(position,speed) end
+				if typeof(position)=="Vector3" then LightningStrike(position,speed,CONFIG.DoombringerColor) end
 				if index%4==0 then task.wait() end -- Bound large rage bursts per frame.
 			end
 		end)
