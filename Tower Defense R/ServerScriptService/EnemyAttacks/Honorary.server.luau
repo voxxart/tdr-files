@@ -7,6 +7,7 @@ local CollectionService = game:GetService("CollectionService")
 --// Modules
 local TOWERDEATH_MOD = require(game.ServerScriptService.Main.TowerDeath)
 local MOB_MOD = require(game.ServerScriptService.Main.Mob)
+local UnitAreaDamage = require(script.Parent.Behaviors.UnitAreaDamage)
 
 --// Tag
 local TAG = "Honorary"
@@ -44,6 +45,7 @@ local COOLDOWNS = {
 	Summon = 50,
 }
 
+local STOMP_UNIT_DAMAGE = 100 -- Independent of tower damage.
 local STOMP_RADIUS = 250
 local STOMP_RADIUS_SQ = STOMP_RADIUS * STOMP_RADIUS
 local STOMP_DURATION = 1.3
@@ -484,6 +486,7 @@ function doStomp(boss, state)
 	AnimateBossEvent:FireAllClients(boss, "Stomp", "Stomp")
 	
 	ShockWaveEvent:FireAllClients(hitbox.Position, STOMP_RADIUS)
+	UnitAreaDamage.Apply(hitbox.Position, STOMP_RADIUS, STOMP_UNIT_DAMAGE, true)
 
 	for _, t in ipairs(TowerList) do
 		if isValidTower(t, state) and not isFlyingTower(t) then

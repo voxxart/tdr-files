@@ -3,6 +3,7 @@ local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 local Settings = require(script.Parent.NoobicusSettings)
+local UnitAreaDamage = require(script.Parent.Parent.Behaviors.UnitAreaDamage)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
@@ -351,6 +352,7 @@ local function doStomp(enemy, state)
 		local sound=hrp and hrp:FindFirstChild("Stomp")
 		if sound then scope:Play(sound) end
 		ShockWaveEvent:FireAllClients(hitbox.Position, STOMP_RADIUS)
+		UnitAreaDamage.Apply(hitbox.Position, STOMP_RADIUS, Settings.Abilities.Stomp.UnitDamage)
 
 		local towersToKill = {}
 

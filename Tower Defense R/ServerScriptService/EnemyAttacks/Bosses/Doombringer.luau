@@ -2,6 +2,7 @@
 local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
+local UnitAreaDamage = require(script.Parent.Parent.Behaviors.UnitAreaDamage)
 local Rep = game:GetService('ReplicatedStorage')
 local Players = game:GetService('Players')
 local TweenService = game:GetService('TweenService')
@@ -377,6 +378,7 @@ handlers.Stomp=function(cfg)
  local hitbox=boss:FindFirstChild('Hitbox')
  if not hitbox then return end
  Events.Stomp:FireAllClients(hitbox.Position-Vector3.new(0,0.5,0),250)
+ UnitAreaDamage.Apply(hitbox.Position,250,cfg.UnitDamage)
  for _,tower in Towers:GetChildren() do
   if valid(tower) and not flying(tower) and (tower.PrimaryPart.Position-hitbox.Position).Magnitude<250 then
    damageTower(tower,10)

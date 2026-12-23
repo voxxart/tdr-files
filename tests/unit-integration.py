@@ -7,6 +7,7 @@ def literal(text):
     while ']'+eq+']' in text: eq+='='
     return '['+eq+'['+text+']'+eq+']'
 paths={
+    'unitDamage':'ServerScriptService/EnemyAttacks/Behaviors/UnitAreaDamage.luau',
     'resistance':'ReplicatedStorage/GameModules/EnemyResistance.luau',
     'detection':'ServerScriptService/UnitSystem/Targeting.luau',
     'runtime':'ServerScriptService/UnitSystem/Runtime.luau',
@@ -37,6 +38,7 @@ local function vec(x,y,z)
         __add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end,
         __sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end,
         __index=function(a,key)
+            if key=='Dot' then return function(a,b) return a.X*b.X+a.Y*b.Y+a.Z*b.Z end end
             if key=='Magnitude' then return math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z) end
         end,
     })
@@ -63,6 +65,7 @@ local modules={policy={Better=function(_,best) return best==nil end},match=Match
 local info=node({GameSpeed={Value=1},EnemyInGame=node({Value=0})})
 local workspace={Info=info,Mobs=node({})}
 local moved=0
+function workspace:FindFirstChild(key) return self[key] end
 function workspace:WaitForChild(key) return self[key] end
 function workspace:BulkMoveTo(parts,frames)
     moved+=#parts
@@ -137,7 +140,15 @@ definitions.Units.Dying={Death={Behavior='Custom',Animation='Fade',Duration=2,Ex
 local dying=unit('Dying'); dying.DeathEffects=node({Class='Folder'})
 info.GameSpeed.Value=1; info.EnemyInGame.Value=1
 service.Move(dying,{},path,100,vec(0,0,0))
-dying.EnemyStats.Health.Value=0; tick(0.1)
+dying.Class='Model';dying.EnemyStats.Health.Class='NumberValue';dying.Hitbox.Class='BasePart'
+workspace.Units=node({})
+workspace.Units.GetChildren=function() return {dying} end
+dying.Parent=workspace.Units
+local unitDamage=load('unitDamage')
+unitDamage.Apply(vec(0,0,0),250,100)
+unitDamage.Apply(vec(0,0,0),250,100)
+assert(dying.EnemyStats.Health.Value==0 and info.EnemyInGame.Value==1 and modules.runtime.Get(dying),'stomp bypassed unit death lifecycle')
+tick(0.1)
 assert(deaths==1 and info.EnemyInGame.Value==0 and dying.Parent~=nil and modules.runtime.Get(dying)==nil)
 assert(dying:GetAttribute('UnitDeathAnimation')=='Fade')
 info.GameSpeed.Value=0; tick(10)

@@ -17,7 +17,7 @@ return {
   Minigun = {Cooldown=38, Animation='MinigunSpray', Duration=3.82, ImpactAt=0.30, ChannelEnd=3.50, Ticks=10, Freeze=true, Face=true},
   Scream = {Animation='Scream', Duration=1.88, ImpactAt=0.42, Freeze=true},
   Slam = {Cooldown=15, Animation='Slam', Duration=1.75, ImpactAt=1.19, Freeze=true, Face=true},
-  Stomp = {Cooldown=32, Animation='Stomp', Duration=1.21, ImpactAt=0.67, Freeze=true},
+  Stomp = {Cooldown=32, Animation='Stomp', Duration=1.21, ImpactAt=0.67, Freeze=true, UnitDamage=100},
   Summon = {Cooldown=70, Animation='Summon', Duration=0.75, ImpactAt=0, Freeze=false},
  },
 }

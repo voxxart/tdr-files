@@ -10,6 +10,7 @@ paths={
  'clock':base/'ServerScriptService/Simulation/MatchClock.luau',
  'tasks':base/'ServerScriptService/Simulation/TaskScope.luau',
  'scope':base/'ServerScriptService/EnemyAttacks/BossScope.luau',
+ 'unitDamage':base/'ServerScriptService/EnemyAttacks/Behaviors/UnitAreaDamage.luau',
  'stun':base/'ServerScriptService/TowerSystem/StunLifetime.luau',
  'boss':base/'ServerScriptService/EnemyAttacks/Bosses/Doombringer.luau',
 }
@@ -28,6 +29,7 @@ vector.__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 vector.__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vector) end
 local world=node('Workspace','Workspace');local mobs=node('Folder','Mobs',world);local towers=node('Folder','Towers',world)
+local units=node('Folder','Units',world)
 local info=node('Folder','Info',world);local speed=val(info,'GameSpeed',1);val(info,'PlrValue',2)
 local mods=node('Folder','Modifiers',info);local wish=val(mods,'Death Wish',false,'BoolValue')
 local wishInfo=node('Folder','DeathWishInfo',mods);val(wishInfo,'EcoDebuff',.5)
@@ -79,7 +81,7 @@ end
 local env=setmetatable({game=game,workspace=world,task=native,os={clock=function() return wall end},Vector3={new=vec},
  Instance={new=function(class) return node(class,class) end},Enum={AnimationPriority={Action4=4}},
  typeof=function(v) if type(v)=='table' and v.Connected~=nil and v.Disconnect then return 'RBXScriptConnection' end;return type(v)=='table' and v.Class and 'Instance' or typeof(v) end,
- warn=function(message) table.insert(warnings,message) end,script={Parent={Parent={BossScope='scope'}}}},{__index=getfenv()})
+ warn=function(message) table.insert(warnings,message) end,script={Parent={Parent={BossScope='scope',Behaviors={UnitAreaDamage='unitDamage'}}}}},{__index=getfenv()})
 local function load(id)
  if type(id)=='table' and id.Name=='DoombringerSettings' then id='settings' end
  if deps[id] then return deps[id] end
@@ -122,6 +124,7 @@ end
 local function makeBoss(name,maxHP)
  for _,entry in casts do if not entry.Cancelled then entry.Cancelled=true;entry.Behavior.Cancel() end end
  for _,t in towers:GetChildren() do t.Parent=nil end
+ for _,u in units:GetChildren() do u.Parent=nil end
  for _,ability in settings.Order do settings.Abilities[ability].Cooldown=if ability==name or name=='all' then 1 else 1000 end
  local b=node('Model','Doombringer',mobs);local stats=node('Folder','EnemyStats',b)
  local hp=val(stats,'Health',maxHP or 52500);val(stats,'MaxHealth',maxHP or 52500);val(stats,'Speed',8);val(stats,'OrigSpeed',8)
@@ -186,11 +189,24 @@ wish.Value=true;b,behavior=makeBoss('Minigun');primary=tower(5);start(b);advance
 assert(math.abs(primary.Config.Health.HealthValue.Value-946.87)<1e-7)
 -- Stomp: no early damage/stun; tower-owned five-second marker survives boss death.
 wish.Value=false;b,behavior=makeBoss('Stomp');primary=tower(5);local cliff=tower(6,0,{Cliff=true});local flying=tower(7,0,{Flying=true});local distant=tower(300)
+local function friendly(x,hp)
+ local u=node('Model','Unit',units);local stats=node('Folder','EnemyStats',u)
+ val(stats,'Health',hp);local hit=node('BasePart','Hitbox',u);hit.Position=vec(x,0,0)
+ return u
+end
+local near=friendly(5,250);local weak=friendly(6,50);local far=friendly(251,250)
+local cancelled=friendly(7,250)
+settings.Abilities.Stomp.UnitDamage=125 -- Custom damage must never change tower damage.
 at=start(b);advance(.668);assert(primary.Config.Health.HealthValue.Value==1000 and not primary.Config.Stunned)
+assert(near.EnemyStats.Health.Value==250 and weak.EnemyStats.Health.Value==50,'stomp unit damage arrived before impact')
 advance(.003);assert(primary.Config.Health.HealthValue.Value==990 and primary.Config.Stunned.Value==5)
+assert(near.EnemyStats.Health.Value==125 and weak.EnemyStats.Health.Value==0 and far.EnemyStats.Health.Value==250)
+assert(weak.Parent==units,'stomp must leave death cleanup to UnitSystem')
+settings.Abilities.Stomp.UnitDamage=100
 assert(cliff.Config.Health.HealthValue.Value==990 and not cliff.Config.Stunned and flying.Config.Health.HealthValue.Value==1000 and distant.Config.Health.HealthValue.Value==1000)
 local marker=primary.Config.Stunned;b.EnemyStats.Health.Value=0;behavior.Cancel();casts[#casts].Cancelled=true
 advance(5.01);assert(not marker.Parent,'source death stranded stomp stun')
+assert(cancelled.EnemyStats.Health.Value==125,'cancelled boss leaked unit damage')
 -- Summon remains mobile, sends one existing summon, and lasts 0.75 seconds.
 b,behavior=makeBoss('Summon');at=start(b)
 assert(b.EnemyStats.Speed.Value==8 and #rows('SummonEnemy',nil,nil)>0)

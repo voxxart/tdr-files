@@ -6,6 +6,7 @@ lifetime=(root/'Tower Defense R/ServerScriptService/TowerSystem/StunLifetime.lua
 noobicus=(root/'Tower Defense R/ServerScriptService/EnemyAttacks/Bosses/Noobicus.luau').read_text()
 a=noobicus.index('local function doStomp(');b=noobicus.index('-- 👹 Summon',a)
 stomp=noobicus[a:b]
+unit_damage=(root/'Tower Defense R/ServerScriptService/EnemyAttacks/Behaviors/UnitAreaDamage.luau').read_text()
 a=noobicus.index('local function doAirStrike(');b=noobicus.index('-- 🛡 Shield',a)
 airstrike=noobicus[a:b]
 code=r'''
@@ -26,7 +27,11 @@ end
 local time=0
 local os={clock=function() return time end}
 local game={GetService=function() return {Heartbeat=heartbeat} end}
-local workspace={Info={GameSpeed={Value=1}}}
+local workspace={Info={GameSpeed={Value=1}},FindFirstChild=function() return nil end}
+local UnitAreaDamage=(function()
+'''+unit_damage+r'''
+end)()
+local Settings={Abilities={Stomp={UnitDamage=100},AirStrike={ImpactAt=3}}}
 local Instance={new=function() return node() end}
 local StunLifetime=(function()
 '''+lifetime+r'''
@@ -68,7 +73,7 @@ local primary=towerAt(1);local nearby=towerAt(2);local distant=towerAt(20)
 TowersFolder.GetChildren=function() return {primary,nearby,distant} end
 local getRandomTower=function() return primary end
 local killingInProgress={}
-local Settings={Abilities={AirStrike={ImpactAt=3}}}
+
 runAbility=function(_,_,_,_,_,callback) callback() end
 local AIRSTRIKE_SPLASH_RADIUS=5;local AIRSTRIKE_STUN_DURATION=5
 local AirStrikeEvent={FireAllClients=function() end}
