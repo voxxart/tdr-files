@@ -61,7 +61,9 @@ roll=.99
 local replay=request('Open','Hallow','opening-0001')
 assert(replay.Ok and replay.Duplicate and replay.Reward.Skin==result.Reward.Skin and loaded[1].CrateInventory.Hallow.Earned==1)
 assert(not request('Open','Deluxe','opening-0001').Ok)
-assert(policyCalls==1,'policy should be cached')
+local cachedPolicyCalls=policyCalls
+request('Snapshot');request('Snapshot')
+assert(policyCalls==cachedPolicyCalls,'read-only snapshots should reuse the policy cache')
 -- Paid stock is receipt-only and replay-safe, including ambiguous save failures.
 local receipt={ProductId=3752501192,PurchaseId='purchase-0001'}
 assert(service:Receipt(p,receipt));assert(service:Receipt(p,receipt))
@@ -110,15 +112,37 @@ assert(saved.Gems==300 and saved.Coins==630)
 assert(saved.CrateVersion==profiles[1].CrateVersion and #saved.CrateOpenReceipts==#profiles[1].CrateOpenReceipts)
 for _,skin in profiles[1].OwnedSkins do assert(table.find(saved.OwnedSkins,skin)) end
 -- Paid random policy: browsing is allowed, earned stock opens, paid stock does not.
-allow=false;now+=301
+allow=false -- A cached allow must not authorize a newly restricted purchase/open.
+local denied=request('Purchase','Hallow',{PaidAllowed=true})
+assert(not denied.Ok and denied.Restricted and denied.ProductId==nil and denied.Snapshot.PaidAllowed==false,'purchase trusted a cached/client policy value')
 local restricted=request('Snapshot').Snapshot
 assert(#restricted.Crates.Hallow.Rewards==6 and not restricted.Crates.Hallow.CanPurchase)
+local stockBefore=Profile.Copy(profiles[1].CrateInventory.Hallow)
+local writesBefore=Store.Writes
+allow=true;assert(service:PaidAllowed(p,true));allow=false
+assert(not service:Receipt(p,{ProductId=3752501192,PurchaseId='restricted-direct-prompt'}),'direct product prompt bypassed the receipt policy gate')
+assert(profiles[1].CrateInventory.Hallow.Paid==stockBefore.Paid and not profiles[1].DeveloperProductReceipts['restricted-direct-prompt'] and Store.Writes==writesBefore)
+assert(service:Receipt(p,receipt),'a previously fulfilled receipt must still acknowledge safely under restriction')
+assert(profiles[1].CrateInventory.Hallow.Paid==stockBefore.Paid,'duplicate restricted receipt granted new paid stock')
+assert(request('Open','Hallow','opening-0001').Duplicate,'recovery of an already-saved opening must not grant or consume again')
 assert(service:GrantEarned(p,'Deluxe',1))
 assert(request('Open','Deluxe','earned-policy').Ok)
 loaded[1].CrateInventory.Deluxe={Earned=0,Paid=1};profiles[1].CrateInventory.Deluxe={Earned=0,Paid=1}
-assert(not request('Open','Deluxe','paid-policy').Ok)
-policyFail=true;now+=301;assert(not request('Snapshot').Snapshot.PaidAllowed)
-policyFail=false;allow=true;now+=16
+allow=true;assert(service:PaidAllowed(p,true));allow=false
+assert(not request('Open','Deluxe','paid-policy').Ok,'paid opening trusted a cached allow after policy changed')
+policyFail=true
+local policyDenied=request('Purchase','Deluxe')
+assert(not policyDenied.Ok and policyDenied.Restricted and not policyDenied.Snapshot.PaidAllowed,'failed policy lookup did not fail closed')
+assert(not service:Receipt(p,{ProductId=3752501192,PurchaseId='policy-failed-receipt'}))
+local policyCallsBeforeCurrency=policyCalls
+assert(service:Receipt(p,{ProductId=8,PurchaseId='currency-still-allowed'}),'non-random currency product was blocked')
+assert(policyCalls==policyCallsBeforeCurrency)
+assert(not request('Snapshot').Snapshot.PaidAllowed)
+local originalGetPolicy=options.GetPolicy
+options.GetPolicy=function() return {} end
+assert(not request('Purchase','Hallow').Ok,'missing policy field authorized a purchase')
+options.GetPolicy=originalGetPolicy
+policyFail=false;allow=true;now+=301
 assert(request('Snapshot').Snapshot.PaidAllowed)
 -- Finished collections consume nothing and cannot be purchased, even with stock.
 for _,reward in Catalog.Hallow.Rewards do Profile.UnionSkins(profiles[1],{reward.Skin});Profile.UnionSkins(loaded[1],{reward.Skin}) end

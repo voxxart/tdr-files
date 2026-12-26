@@ -19,7 +19,9 @@ end
 local now=0;local tracks,jobs,logs={},{},{}
 local node
 local function configure(n)
- if n.Class=='Model' then
+ if n.Class=='ImageLabel' then
+  local basic=n.IsA;rawset(n,'IsA',function(self,k) return k=='GuiObject' or basic(self,k) end)
+ elseif n.Class=='Model' then
   rawset(n,'GetBoundingBox',function(self) return self:GetPivot()*C.new(self.BoundsOffset or V.zero),V.new(2,4,2) end)
  elseif n.Class=='Animator' then
   rawset(n,'LoadAnimation',function(_,animation)
@@ -36,7 +38,6 @@ local function configure(n)
 end
 node=function(class,name,parent)
  local n=geometry.Node(class,name)
- if class=='ImageLabel' then local basic=n.IsA;rawset(n,'IsA',function(self,k) return k=='GuiObject' or basic(self,k) end) end
  n.MouseEnter=engine.Signal();n.MouseLeave=engine.Signal()
  local clone=n.Clone
  rawset(n,'Clone',function(self) return configure(clone(self)) end)
@@ -112,7 +113,7 @@ local template=node('ImageButton','Template',itemScroll);node('ImageLabel','Icon
 local authoredStroke=node('UIStroke','UIStroke',template);authoredStroke.Thickness=3
 node('UIGradient','Default',authoredStroke).Enabled=true;node('UIGradient','Selected',authoredStroke).Enabled=false
 local detail=node('Frame','Template',inventory);local buy=node('Frame','Buy',detail);local buttons=node('Frame','Buttons',buy);node('TextLabel','Description',buy)
-local purchase=node('Frame','Purchase',buttons);node('ImageButton','Button',purchase);node('TextLabel','PurchaseText',purchase);node('TextLabel','OwnedText',purchase);node('ImageLabel','PurchaseIcon',purchase)
+local purchase=node('Frame','Purchase',buttons);node('ImageButton','Button',purchase);node('TextLabel','PurchaseText',purchase);node('TextLabel','OwnedText',purchase);node('ImageLabel','PurchaseIcon',purchase);node('TextLabel','RestrictedLabel',purchase).Text='Restricted';node('ImageLabel','RestrictedIcon',purchase)
 local view=node('Frame','View',buttons);node('ImageButton','Button',view);node('TextLabel','ViewText',view)
 local vp=node('Frame','Viewport',detail);node('TextLabel','Main',node('Frame','Name',vp));node('ImageLabel','Icon',vp)
 local skinArea=node('Frame','SkinArea',inventory);local skinScroll=node('ScrollingFrame','ScrollingFrame',skinArea)
@@ -157,10 +158,11 @@ end
 env.require=load
 local Profile=load('profile');local data={Coins=150,Gems=0,OwnedSkins={}};local stored
 local store={UpdateAsync=function(_,_,fn) stored=fn(Profile.Copy(stored)) or stored;return Profile.Copy(stored) end}
+local policyRestricted=false
 local service=load('service').new({Catalog=catalog,Profile=Profile,Store=store,GetData=function() return data end,Products={},Now=function() return now end,Roll=function() return 0 end,
- GetPolicy=function() return {ArePaidRandomItemsRestricted=false} end,Publish=function() updated.OnClientEvent:Fire(service:Snapshot(data,true)) end})
+ GetPolicy=function() return {ArePaidRandomItemsRestricted=policyRestricted} end,Publish=function() updated.OnClientEvent:Fire(service:Snapshot(data,true)) end})
 -- Luau's initializer scope does not expose service to its own closure.
-service.Options.Publish=function() updated.OnClientEvent:Fire(service:Snapshot(data,true)) end
+service.Options.Publish=function() updated.OnClientEvent:Fire(service:Snapshot(data,not policyRestricted)) end
 local loseResponse=false;local tokens={}
 function request:InvokeServer(action,crate,token)
  if action=='Open' then table.insert(tokens,token) end
@@ -218,7 +220,7 @@ market.PromptProductPurchaseFinished:Fire(1,3752501192,false)
 press(active.Buy.Buttons.View.Button)
 assert(skinArea.Visible and not itemArea.Visible and #skinScroll:GetChildren()==7,'contents must be visible with zero owned crates')
 assert(skinScroll['Ghost Trooper'].Icon.Image=='rbxassetid://'..load('icons').Trooper['Ghost Trooper'].IconID,'existing SkinArea icon behavior changed')
-assert(skinScroll['Ghost Trooper'].Chance.Text=='16.7% Chance','odds must round to one decimal with the Chance suffix')
+assert(skinScroll['Ghost Trooper'].Chance.Text=='16.6667% Chance','odds must use four decimals with the Chance suffix')
 press(active.Buy.Buttons.Purchase.Button)
 assert(#market.Prompts==2 and market.Prompts[2]==3752501192 and skinArea.Visible and not data.CrateInventory,'buy must also work from the contents page without granting a crate')
 service:Receipt(player,{ProductId=3752501192,PurchaseId='paid-1'})
@@ -264,7 +266,7 @@ assert(tracks[#tracks].IsPlaying and tracks[#tracks].Looped,'claim idle is not p
 press(claimButton)
 assert(not claim.Visible and not gui:GetAttribute('CrateOpening') and shop.Visible and camera.CameraType=='Custom' and camera.FieldOfView==70)
 assert(not area.Hallow and not area['Ghost Trooper'] and not claimViewport:FindFirstChild('CrateSkinPreview'))
-assert(skinScroll['Ghost Trooper'].Chance.Text=='0.0% Chance' and skinScroll['Hallow Knifer'].Chance.Text=='20.0% Chance')
+assert(skinScroll['Ghost Trooper'].Chance.Text=='0.0000% Chance' and skinScroll['Hallow Knifer'].Chance.Text=='20.0000% Chance')
 -- A lost response retries the same token without consuming a second crate.
 assert(service:GrantEarned(player,'Hallow',2))
 loseResponse=true
@@ -276,6 +278,33 @@ assert(tokens[#tokens]==tokens[#tokens-1] and data.CrateInventory.Hallow.Earned=
 player.CharacterRemoving:Fire()
 assert(not gui:GetAttribute('CrateOpening') and not area.Hallow,'character removal did not cancel presentation')
 assert(#data.OwnedSkins==2,'cancelling an opening changed its saved grant')
+-- Restricted players see the authored restriction widgets and can open earned stock.
+policyRestricted=true
+local restrictedReply=service:Handle(player,'Purchase','Hallow')
+assert(not restrictedReply.Ok and restrictedReply.Restricted)
+updated.OnClientEvent:Fire(restrictedReply.Snapshot)
+local purchaseFrame=active.Buy.Buttons.Purchase
+-- One earned Hallow remains from the interrupted/recovered opening.
+assert(purchaseFrame.OwnedText.Visible and purchaseFrame.OwnedText.Text=='Open' and not purchaseFrame.RestrictedLabel.Visible and not purchaseFrame.RestrictedIcon.Visible)
+assert(not purchaseFrame.PurchaseText.Visible and not purchaseFrame.PurchaseIcon.Visible and purchaseFrame.Button.Interactable)
+press(purchaseFrame.Button)
+assert(gui:GetAttribute('CrateOpening'),'earned opening was blocked by paid-random policy')
+player.CharacterRemoving:Fire()
+assert(data.CrateInventory.Hallow.Earned==0)
+assert(purchaseFrame.RestrictedLabel.Visible and purchaseFrame.RestrictedIcon.Visible and purchaseFrame.RestrictedLabel.Text=='Restricted')
+assert(not purchaseFrame.PurchaseText.Visible and not purchaseFrame.PurchaseIcon.Visible and not purchaseFrame.OwnedText.Visible and not purchaseFrame.Button.Interactable)
+local promptsBefore= #market.Prompts
+press(purchaseFrame.Button)
+assert(#market.Prompts==promptsBefore,'restricted UI prompted a Robux purchase')
+-- Paid-only stock stays saved and cannot be opened while restricted.
+data.CrateInventory.Hallow.Paid=1;stored.CrateInventory.Hallow.Paid=1
+updated.OnClientEvent:Fire(service:Snapshot(data,false))
+assert(purchaseFrame.RestrictedLabel.Visible and purchaseFrame.RestrictedIcon.Visible and not purchaseFrame.Button.Interactable)
+-- A later eligible policy hides the restriction widgets and restores normal pricing.
+data.CrateInventory.Hallow.Paid=0;stored.CrateInventory.Hallow.Paid=0
+policyRestricted=false;service:PaidAllowed(player,true)
+updated.OnClientEvent:Fire(service:Snapshot(data,true))
+assert(not purchaseFrame.RestrictedLabel.Visible and not purchaseFrame.RestrictedIcon.Visible and purchaseFrame.PurchaseText.Visible and purchaseFrame.PurchaseIcon.Visible and purchaseFrame.Button.Interactable)
 -- Actual tower skin cache notices off-sale skins unlocked by a crate.
 local SkinModule={Trooper={Ghost={SkinName='Ghost Trooper',OnSale=false},Beach={SkinName='Beach Trooper',OnSale=true}}}
 local owned={}

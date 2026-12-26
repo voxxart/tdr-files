@@ -46,6 +46,7 @@ Shop.Inventory
       Buttons
         Purchase
           Button, PurchaseText, OwnedText, PurchaseIcon
+          RestrictedLabel, RestrictedIcon
         View
           Button, ViewText
     Viewport
@@ -88,7 +89,7 @@ CrateDefinitions uses the ZIP's Hallow and Deluxe skin pools. The Hallow develop
 
 Fill each definition's **IconID** with the desired uploaded crate thumbnail; both icon IDs were blank in the ZIP. The same icon is used on the inventory tile and details panel. As of Batch 91, the PurchaseText label uses the current player's final developer-product price from MarketplaceService, including applicable Roblox Plus adjustments; the legacy **PriceRobux** field no longer overrides the display. The details panel uses the icon rather than generating a crate viewport.
 
-View/Back toggles the contents list without requiring crate ownership. Each unowned skin has an equal chance; owned skins display 0%. The actual server snapshot supplies the chances; labels round to one decimal and use the format `16.7% Chance` (Batch 90). Buy prompts the developer product from either the catalog or contents page, without switching pages (updated in Batch 90). A confirmed receipt adds one paid crate to inventory and does not automatically open it. Purchase prompt completion only unlocks the UI. Paid purchases/openings respect PolicyService restrictions; earned crates remain usable. View/Back remains available to inspect the contents and current odds.
+View/Back toggles the contents list without requiring crate ownership. Each unowned skin has an equal chance; owned skins display 0%. The actual server snapshot supplies the chances; labels use four decimals and the format `16.6667% Chance` (Batch 92). Buy prompts the developer product from either the catalog or contents page, without switching pages (updated in Batch 90). A confirmed receipt adds one paid crate to inventory and does not automatically open it. Purchase prompt completion only unlocks the UI. Paid purchases/openings and new crate receipts recheck PolicyService on the server; earned crates remain usable. RestrictedLabel/RestrictedIcon replace paid purchase widgets when no eligible earned opening is available (Batch 92). View/Back remains available to inspect the contents and current odds.
 
 Open consumes one eligible crate and adds the chosen skin to the existing **OwnedSkins** list in the same successful UpdateAsync transaction on **OfficialTDRGameData**. It does not require owning the base tower. Owned skins are excluded, including skins unlocked through other existing systems. If every skin in a pool is owned, buying/opening is disabled and stock is not consumed. The normal skin shop can equip crate rewards once its existing tower requirements are met; cached skin grids rebuild when a newly unlocked off-sale skin appears.
 

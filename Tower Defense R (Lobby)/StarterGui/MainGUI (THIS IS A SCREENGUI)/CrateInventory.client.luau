@@ -153,7 +153,7 @@ local function purchaseOrOpen()
 	if not info then return end
 	local action=if openTokens[id] or (info.Amount>0 and info.CanOpen) then 'Open' else 'Purchase'
 	if action=='Purchase' then
-		if not info.CanPurchase then return end
+		if snapshot.PaidAllowed~=true or not info.CanPurchase then return end
 	else
 		openTokens[id]=openTokens[id] or HttpService:GenerateGUID(false)
 	end
@@ -213,8 +213,7 @@ local function renderSkins(info)
 			local source=Preview.SkinSource(Rep,reward)
 			if viewport and source then previews[reward.Skin]=Preview.new(viewport,source,false) end
 		end
-		local chance=math.round(reward.Chance*10)/10
-		text(tile:FindFirstChild('Chance'),string.format('%.1f%% Chance',chance))
+		text(tile:FindFirstChild('Chance'),string.format('%.4f%% Chance',reward.Chance))
 		visible(tile:FindFirstChild('Owned'),reward.Owned)
 	end
 	visible(skinArea:FindFirstChild('NoSkins'),#info.Rewards==0)
@@ -236,16 +235,21 @@ render=function()
 	local purchase=controls:FindFirstChild('Purchase')
 	local view=controls:FindFirstChild('View') or controls:FindFirstChild('ViewContents')
 	local hasCrate=info and info.Amount>0
-	visible(purchase:FindFirstChild('OwnedText',true),hasCrate or openTokens[selected]~=nil)
-	visible(purchase:FindFirstChild('PurchaseText',true),not hasCrate and not openTokens[selected])
-	visible(purchase:FindFirstChild('PurchaseIcon',true),not hasCrate and not openTokens[selected])
+	local retryOpen=openTokens[selected]~=nil
+	local restricted=snapshot~=nil and snapshot.PaidAllowed~=true
+	local showRestricted=restricted and not (info and info.CanOpen) and not retryOpen
+	visible(purchase:FindFirstChild('RestrictedLabel',true),showRestricted)
+	visible(purchase:FindFirstChild('RestrictedIcon',true),showRestricted)
+	visible(purchase:FindFirstChild('OwnedText',true),not showRestricted and (hasCrate or retryOpen))
+	visible(purchase:FindFirstChild('PurchaseText',true),not showRestricted and not hasCrate and not retryOpen)
+	visible(purchase:FindFirstChild('PurchaseIcon',true),not showRestricted and not hasCrate and not retryOpen)
 	local status=if not info then 'Loading...' elseif info.Remaining==0 then 'Completed' elseif hasCrate then (if info.CanOpen then 'Open' else 'Unavailable') elseif info.CanPurchase then productPrice(definition.ProductId) else 'Unavailable'
 	if openTokens[selected] then status='Retry Opening' end
 	text(purchase:FindFirstChild('OwnedText',true),status)
 	text(purchase:FindFirstChild('PurchaseText',true),status)
 	text(viewLabel(view),if viewing then 'Back' else 'View')
-	text(detail.Buy:FindFirstChild('Description'),(definition.Description or '')..(if viewing then '\nEqual odds among unowned skins, rounded to the nearest tenth. Owned skins cannot drop.' else ''))
-	setControl(purchase,not pending and not prompt and not opening.Session and info~=nil and (info.CanOpen or info.CanPurchase or openTokens[selected]~=nil))
+	text(detail.Buy:FindFirstChild('Description'),(definition.Description or '')..(if viewing then '\nEqual odds among unowned skins, displayed to four decimal places. Owned skins cannot drop.' else ''))
+	setControl(purchase,not pending and not prompt and not opening.Session and info~=nil and (info.CanOpen or (not restricted and info.CanPurchase) or retryOpen))
 	setControl(view,not pending and not prompt and not opening.Session)
 	renderSkins(info)
 end

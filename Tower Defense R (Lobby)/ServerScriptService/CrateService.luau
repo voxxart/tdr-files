@@ -18,10 +18,10 @@ function Service.new(options)
 	return self
 end
 
-function Service:PaidAllowed(player)
+function Service:PaidAllowed(player, force)
 	local now = self.Options.Now()
 	local cached = self.Policy[player]
-	if cached and cached.Expires > now then return cached.Allowed end
+	if not force and cached and cached.Expires > now then return cached.Allowed end
 	local ok, policy = pcall(self.Options.GetPolicy, player)
 	local allowed = ok and type(policy) == 'table' and policy.ArePaidRandomItemsRestricted == false
 	if not self.Options.IsPresent or self.Options.IsPresent(player) then
@@ -92,12 +92,15 @@ function Service:Handle(player, action, id, token)
 	local options = self.Options
 	local data = options.GetData(player)
 	if not data then return {Ok=false, Message='Player data is still loading.'} end
-	local allowed = self:PaidAllowed(player)
+	local allowed = self:PaidAllowed(player, action~='Snapshot')
 	if action=='Snapshot' then return {Ok=true, Snapshot=self:Snapshot(data, allowed)} end
 	local definition = type(id)=='string' and options.Catalog[id]
 	if not definition then return {Ok=false, Message='Unknown crate.'} end
 	if action=='Purchase' then
 		local snapshot = self:Snapshot(data, allowed)
+		if not allowed then
+			return {Ok=false, Restricted=true, Message='Robux crate purchases are restricted for this player.', Snapshot=snapshot}
+		end
 		if not snapshot.Crates[id].CanPurchase then
 			return {Ok=false, Message='This crate cannot currently be purchased.', Snapshot=snapshot}
 		end
@@ -159,22 +162,27 @@ function Service:Receipt(player, receipt)
 	if not id and not product then return false end
 	if self.Busy[player] then return false end
 	self.Busy[player] = true
-	local ok, result = pcall(self.Commit, self, player, function(data)
-		local key = tostring(receipt.PurchaseId)
-		if data.DeveloperProductReceipts[key] then return {Ok=true, Duplicate=true} end
-		local grants = {}
-		if id then
-			local stock = data.CrateInventory[id] or {Earned=0, Paid=0}
-			stock.Paid = (stock.Paid or 0)+1
-			data.CrateInventory[id] = stock
-		else
-			local before = {Coins=data.Coins or 150, Gems=data.Gems or 0}
-			data.Coins, data.Gems = before.Coins, before.Gems
-			product.give(data)
-			for field, amount in before do grants[field]=data[field]-amount end
-		end
-		data.DeveloperProductReceipts[key] = {ProductId=receipt.ProductId, Grants=grants}
-		return {Ok=true}
+	local ok, result = pcall(function()
+		-- Recheck on the server even if a modified client prompted this product directly.
+		local allowed = not id or self:PaidAllowed(player, true)
+		return self:Commit(player, function(data)
+			local key = tostring(receipt.PurchaseId)
+			if data.DeveloperProductReceipts[key] then return {Ok=true, Duplicate=true} end
+			if id and not allowed then return {Ok=false, Restricted=true, Message='Robux crate purchases are restricted for this player.'} end
+			local grants = {}
+			if id then
+				local stock = data.CrateInventory[id] or {Earned=0, Paid=0}
+				stock.Paid = (stock.Paid or 0)+1
+				data.CrateInventory[id] = stock
+			else
+				local before = {Coins=data.Coins or 150, Gems=data.Gems or 0}
+				data.Coins, data.Gems = before.Coins, before.Gems
+				product.give(data)
+				for field, amount in before do grants[field]=data[field]-amount end
+			end
+			data.DeveloperProductReceipts[key] = {ProductId=receipt.ProductId, Grants=grants}
+			return {Ok=true}
+		end)
 	end)
 	self.Busy[player] = nil
 	if not ok or not result.Ok then return false end
