@@ -3,6 +3,7 @@
 return {
 	Hallow = {
 		DisplayName = "Hallow",
+		OnSale = true, -- Enables Robux sale (with a ProductId) and future weekly bonus selection.
 		ModelName = "Hallow",
 		Description = "Contains a selection of Hallow-themed tower skins.",
 		IconID = "", -- optional crate thumbnail asset ID
@@ -20,6 +21,7 @@ return {
 	},
 	Deluxe = {
 		DisplayName = "Deluxe",
+		OnSale = false,
 		ModelName = "Deluxe",
 		Description = "Contains a selection of deluxe tower skins.",
 		IconID = "",

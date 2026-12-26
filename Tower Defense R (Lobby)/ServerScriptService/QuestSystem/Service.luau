@@ -2,7 +2,7 @@ local Rep=game:GetService('ReplicatedStorage')
 local Players=game:GetService('Players')
 local Modules=Rep:WaitForChild('GameModules')
 local Engine=require(Modules.QuestEngine)
-local catalogs={Daily=require(Modules.DailyQuests),Weekly=require(Modules.WeeklyQuests),Achievements=require(Modules.AchievementData)}
+local catalogs={Daily=require(Modules.DailyQuests),Weekly=require(Modules.WeeklyQuests),Achievements=require(Modules.AchievementData),Crates=require(Modules.CrateDefinitions)}
 local Service={}
 function Service.Start(getData,saveData)
  local function remote(name,class)
@@ -15,7 +15,15 @@ function Service.Start(getData,saveData)
  local clients,busy,last,pending={},{},{},{}
  local function snapshot(player)
   local data=getData(player)
-  return data and Engine.Snapshot(data,player.UserId,os.time(),catalogs)
+  if not data then return nil end
+  local state=Engine.Snapshot(data,player.UserId,os.time(),catalogs)
+  local previous=pending[player]
+  if previous then
+   for _,row in state[previous.Kind] or {} do
+    if row.Id==previous.Id and row.Period==previous.Period then row.Pending=true;row.Ready=true;row.Claimed=false end
+   end
+  end
+  return state
  end
  local function publish(player)
   local data=getData(player)

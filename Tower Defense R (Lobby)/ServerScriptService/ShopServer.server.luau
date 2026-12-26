@@ -22,7 +22,7 @@ local function publishEventCurrency(player,playerData)
  player:SetAttribute('EventCurrencyKey',key)
  player:SetAttribute('EventCurrencyBalance',amount)
 end
-local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
+local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData),Crates=require(QuestModules.CrateDefinitions)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local towers = require(ReplicatedStorage:WaitForChild("TowerShop"))
 local SkinModule = require(ReplicatedStorage:WaitForChild("SkinShop"))

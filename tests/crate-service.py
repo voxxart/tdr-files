@@ -77,6 +77,18 @@ assert(profiles[1].CrateInventory.Hallow.Paid==2 and loaded[1].CrateInventory.Ha
 assert(service:Receipt(p,{ProductId=3752501192,PurchaseId='purchase-0002'}))
 assert(loaded[1].CrateInventory.Hallow.Paid==2 and profiles[1].CrateInventory.Hallow.Paid==2)
 assert(not service:Receipt(p,{ProductId=999,PurchaseId='unknown'}))
+-- Off-sale disables authorization while preserving earned openings and catalog viewing.
+Catalog.Hallow.OnSale=false
+local salePlayer={UserId=2};local saleData={Coins=150,Gems=0,OwnedSkins={}}
+local saleOptions=table.clone(options);saleOptions.GetData=function() return saleData end
+local saleService=Service.new(saleOptions)
+local offSale=saleService:Handle(salePlayer,'Snapshot').Snapshot.Crates.Hallow
+assert(not offSale.OnSale and not offSale.CanPurchase and #offSale.Rewards==6)
+local unavailable=saleService:Handle(salePlayer,'Purchase','Hallow')
+assert(not unavailable.Ok and not unavailable.ProductId,'off-sale crate returned a purchase authorization')
+assert(saleService:GrantEarned(salePlayer,'Hallow',1))
+assert(saleService:Handle(salePlayer,'Open','Hallow','off-sale-earned').Ok,'turning off sale blocked owned earned crates')
+Catalog.Hallow.OnSale=true
 local stale=Profile.Copy(loaded[1])
 loaded[1].Coins=100 -- Unsaved shop spending must survive the purchase.
 assert(service:Receipt(p,{ProductId=7,PurchaseId='coins-0001'}))

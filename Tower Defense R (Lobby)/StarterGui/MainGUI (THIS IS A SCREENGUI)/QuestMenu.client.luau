@@ -1,5 +1,6 @@
 local Rep=game:GetService('ReplicatedStorage')
 local TweenService=game:GetService('TweenService')
+local crateDefinitions=require(Rep:WaitForChild('GameModules'):WaitForChild('CrateDefinitions'))
 local gui=script:FindFirstAncestorWhichIsA('ScreenGui') or script.Parent
 local menu=gui:WaitForChild('QuestMenu')
 local quests=menu:WaitForChild('Quests')
@@ -118,7 +119,17 @@ render=function()
    local frame=record.Frame
    local progress=if row.Goal<100 then '('..row.Progress..' / '..row.Goal..')' else '('..math.round(row.Progress/row.Goal*100)..'%)'
    local quest=frame:FindFirstChild('Quest') or frame:FindFirstChild('QuestName')
-   label(quest,row.QuestRequirement..' '..progress)
+   local description=row.QuestRequirement..' '..progress
+   local area=frame:FindFirstChild('Rewards')
+   if not (area and area:FindFirstChild('Crate')) then
+    for i,name in row.Rewards do
+     if name=='Crate' then
+      local id=row.RewardInputs[i];local definition=crateDefinitions[id]
+      description..='\n+1 '..(definition and definition.DisplayName or id)..' crate'
+     end
+    end
+   end
+   label(quest,description)
    if quest and quest:IsA('TextLabel') then quest.TextColor3=if row.Ready or row.Claimed then Color3.fromRGB(85,255,127) else Color3.new(1,1,1) end
    if kind=='Achievements' then label(frame:FindFirstChild('Title'),row.Id) end
    local completed=frame:FindFirstChild('Completed') or frame:FindFirstChild('Competed')
@@ -128,7 +139,19 @@ render=function()
     for _,object in rewards:GetChildren() do if object:IsA('GuiObject') then object.Visible=false end end
     for i,name in row.Rewards do
      local reward=rewards:FindFirstChild(name)
-     if reward then reward.Visible=true;label(reward:FindFirstChild('Amount') or reward,row.RewardInputs[i]) end
+     if reward then
+      reward.Visible=true
+      if name=='Crate' then
+       local id=row.RewardInputs[i];local definition=crateDefinitions[id]
+       label(reward:FindFirstChild('Amount') or reward,definition and definition.DisplayName or id)
+       label(reward:FindFirstChild('CrateName'),definition and definition.DisplayName or id)
+       local image=reward:FindFirstChild('Icon')
+       local asset=definition and tostring(definition.IconID or '') or ''
+       if image and (image:IsA('ImageLabel') or image:IsA('ImageButton')) and asset~='' then
+        image.Image=if asset:match('^%d+$') then 'rbxassetid://'..asset else asset
+       end
+      else label(reward:FindFirstChild('Amount') or reward,row.RewardInputs[i]) end
+     end
     end
    end
    if kind=='Achievements' then

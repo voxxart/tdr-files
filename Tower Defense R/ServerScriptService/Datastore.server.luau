@@ -7,7 +7,7 @@ local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
 local CrateProfile=require(QuestModules.CrateProfile)
 local HiddenRules=require(QuestModules:WaitForChild("HiddenWaveRules"))
-local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
+local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData),Crates=require(QuestModules.CrateDefinitions)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
 local events = ReplicatedStorage:WaitForChild("Events")
 

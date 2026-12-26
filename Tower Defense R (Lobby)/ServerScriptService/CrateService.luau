@@ -52,7 +52,8 @@ function Service:Snapshot(data, allowed)
 		end
 		crates[id] = {Amount=earned+paid, Earned=earned, Paid=paid, Remaining=#available, Rewards=rewards,
 			CanOpen=#available>0 and (earned>0 or (allowed and paid>0)),
-			CanPurchase=allowed and #available>0 and earned+paid==0 and (definition.ProductId or 0)>0}
+			OnSale=definition.OnSale==true,
+			CanPurchase=definition.OnSale==true and allowed and #available>0 and earned+paid==0 and (definition.ProductId or 0)>0}
 	end
 	return {Version=data.CrateVersion or 0, Crates=crates, PaidAllowed=allowed}
 end

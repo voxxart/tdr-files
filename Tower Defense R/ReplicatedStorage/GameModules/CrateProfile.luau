@@ -20,9 +20,56 @@ function Profile.UnionSkins(data, skins)
 	end
 end
 
+local questCurrency={Coins=true,Gems=true,Exp=true,Shards=true,EventCurrency=true,Pumpkins=true,CandyCanes=true}
+local function unionTowers(data,towers)
+ data.OwnedTowers=data.OwnedTowers or {}
+ for _,tower in towers or {} do if not table.find(data.OwnedTowers,tower) then table.insert(data.OwnedTowers,tower) end end
+end
+local function markClaimed(data,receipt)
+ local ledger=data.QuestLedger
+ if not ledger then return end
+ if receipt.Kind=='Achievements' then
+  ledger.Achievements=ledger.Achievements or {};ledger.Achievements[receipt.Id]=true
+  data.CompletedStandardQuests=data.CompletedStandardQuests or {}
+  if not table.find(data.CompletedStandardQuests,receipt.Id) then table.insert(data.CompletedStandardQuests,receipt.Id) end
+ else
+  local assignment=ledger[receipt.Kind]
+  if assignment and assignment.Period==receipt.Period then
+   for _,entry in assignment.Entries or {} do if entry.Id==receipt.Id then entry.Claimed=true end end
+  end
+ end
+end
+local function syncQuestCrates(data,stored)
+ local receipts=data.QuestCrateReceipts or {}
+ for key,receipt in stored.QuestCrateReceipts or {} do
+  if not receipts[key] then
+   for field,amount in receipt.Grants or {} do
+    if questCurrency[field] then data[field]=(data[field] or 0)+amount end
+   end
+   Profile.UnionSkins(data,receipt.Skins);unionTowers(data,receipt.Towers)
+  end
+  receipts[key]=Profile.Copy(receipt)
+  markClaimed(data,receipt)
+ end
+ if next(receipts) then data.QuestCrateReceipts=receipts end
+ -- Keep an already saved assignment's bonus even after the sale pool changes.
+ local weekly=data.QuestLedger and data.QuestLedger.Weekly
+ local saved=stored.QuestLedger and stored.QuestLedger.Weekly
+ if weekly and saved and weekly.Period==saved.Period and weekly.Revision==saved.Revision then
+  for _,entry in weekly.Entries or {} do
+   for _,previous in saved.Entries or {} do
+    if entry.Id==previous.Id and previous.BonusCrateRolled then
+     entry.BonusCrateRolled=true;entry.BonusCrate=previous.BonusCrate
+    end
+   end
+  end
+ end
+end
+
 function Profile.Sync(data, stored)
 	if type(stored) ~= 'table' then return data end
 	Profile.UnionSkins(data, stored.OwnedSkins)
+	syncQuestCrates(data,stored)
 	-- Receipts carry their currency deltas so a stale save cannot erase a paid grant.
 	local receipts = data.DeveloperProductReceipts or {}
 	for id, receipt in stored.DeveloperProductReceipts or {} do
@@ -46,6 +93,20 @@ end
 
 function Profile.MergeForSave(data, stored)
 	local result = Profile.Sync(Profile.Copy(data), stored)
+	-- Earned crate events are applied to the latest stored stock, never a stale copy.
+	-- UpdateAsync can repeat this merge without repeating a receipt's grant.
+	local previous=type(stored)=='table' and stored.QuestCrateReceipts or {}
+	for key,receipt in data.QuestCrateReceipts or {} do
+		if not previous[key] then
+			result.CrateInventory=result.CrateInventory or {}
+			for _,grant in receipt.Crates do
+				local stock=result.CrateInventory[grant.Id] or {Earned=0,Paid=0}
+				stock.Earned=(stock.Earned or 0)+grant.Amount
+				result.CrateInventory[grant.Id]=stock
+			end
+			result.CrateVersion=(result.CrateVersion or 0)+1
+		end
+	end
 	-- Lobby holds this legacy field as a set; Roblox stores its numeric array.
 	local raw = result.CollectedBattlePassRewards2
 	if type(raw) == 'table' then
