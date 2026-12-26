@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 
 local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
+local CrateProfile=require(QuestModules.CrateProfile)
 local HiddenRules=require(QuestModules:WaitForChild("HiddenWaveRules"))
 local QuestCatalogs={Daily=require(QuestModules.DailyQuests),Weekly=require(QuestModules.WeeklyQuests),Achievements=require(QuestModules.AchievementData)}
 local database = DataStoreService:GetDataStore("OfficialTDRGameData")
@@ -501,9 +502,10 @@ local function saveData(player)
 
 	repeat
 		success, err = pcall(function()
-			database:UpdateAsync(player.UserId, function()
-				return playerData
+			local stored=database:UpdateAsync(player.UserId, function(oldData)
+				return CrateProfile.MergeForSave(playerData,oldData)
 			end)
+			CrateProfile.Sync(playerData,stored)
 		end)
 
 		attempt += 1
@@ -556,7 +558,8 @@ local function saveLoadedCurrency(player)
 	local success, err
 	for attempt=1,3 do
 		success, err = pcall(function()
-			database:UpdateAsync(player.UserId, function() return playerData end)
+			local stored=database:UpdateAsync(player.UserId, function(oldData) return CrateProfile.MergeForSave(playerData,oldData) end)
+			CrateProfile.Sync(playerData,stored)
 		end)
 		if success then
 			EventWallet.MarkSaved(player, version)

@@ -39,7 +39,7 @@ local money            = gui.Info.Coins
 local itemsFrame       = gui.Shop.Towers.TowerArea.ScrollingFrame
 local SkinitemsFrame   = gui.Shop.Towers.SkinArea.ScrollingFrame
 local itemFrameShop    = gui.Shop
-local CurrencyUI       = gui.Shop.Currency
+local InventoryUI      = gui.Shop:WaitForChild("Inventory")
 local Buttons          = gui.Shop.Buttons
 local ShopTemplate     = itemFrameShop.Towers.Template        -- detail panel template
 local TowerTemplate    = itemsFrame.Template           -- tower grid button template
@@ -144,6 +144,14 @@ local function ownsTower(name)    return table.find(playerData.OwnedTowers,   na
 local function isTowerSelected(n) return table.find(playerData.SelectedTowers, n)   ~= nil end
 local function ownsSkin(name)     return table.find(playerData.OwnedSkins,     name) ~= nil end
 local function isSkinSelected(n)  return table.find(playerData.SelectedSkins,  n)   ~= nil end
+
+-- A crate can unlock an off-sale skin after this tower's grid was cached.
+local function skinGridComplete(towerName, buttons)
+ for _,skin in pairs(SkinModule[towerName] or {}) do
+  if (skin.OnSale or ownsSkin(skin.SkinName)) and not buttons[skin.SkinName] then return false end
+ end
+ return true
+end
 
 -- Tower grid equipped indicator. Only changes gradient properties when needed.
 -- The UIStroke is a direct child of each tower grid button.
@@ -1222,10 +1230,14 @@ end
 --  UpdateUI event
 -- ============================================================
 
+local LoadSkins
 local refreshContractCards -- forward declaration: UpdateUI is connected above contract functions
 
 updateUI.OnClientEvent:Connect(function(newData)
 	playerData = newData
+	if LoadSkins and activeSkinsTower and ShopSkinArea.Visible and _skinButtons[activeSkinsTower] and not skinGridComplete(activeSkinsTower,_skinButtons[activeSkinsTower]) then
+		LoadSkins(activeSkinsTower)
+	end
 	refreshTopBars()
 	refreshAllTowerEquippedStrokes()
 	for towerName, btn in pairs(_towerButtons) do refreshTowerButtonIcon(btn, towerName) end
@@ -1283,7 +1295,7 @@ end
 --  LoadSkins  —  show skin grid for a given tower
 -- ============================================================
 
-local function LoadSkins(towerName)
+LoadSkins = function(towerName)
 	ShopSkinArea.Visible  = true
 	ShopTowerArea.Visible = false
 	skinGridOpenForTower  = towerName
@@ -1328,7 +1340,7 @@ local function LoadSkins(towerName)
 	end
 
 	-- If we already built buttons for this tower, just refresh their states
-	if activeSkinsTower == towerName and _skinButtons[towerName] then
+	if activeSkinsTower == towerName and _skinButtons[towerName] and skinGridComplete(towerName,_skinButtons[towerName]) then
 		for skinName, btn in pairs(_skinButtons[towerName]) do
 			btn.Equipped.Visible    = isSkinSelected(skinName)
 			btn.Requirement.Visible = not ownsSkin(skinName)
@@ -2225,13 +2237,14 @@ local function showContractsShop()
 end
 
 local function showShopSection(section)
-	CurrencyUI.Visible = (section == "Currency")
+	if gui:GetAttribute("CrateOpening") then return end
+	InventoryUI.Visible = (section == "Inventory")
 	itemFrameShop.Nametags.Visible = (section == "Nametags")
 	itemFrameShop.Contracts.Visible = (section == "Contracts")
 	itemFrameShop.Towers.Visible = (section == "Towers")
 
-	gui.Shop.Towers.CurrencyShopProtection.Visible =
-		(section == "Currency")
+	local protection=gui.Shop.Towers:FindFirstChild("CurrencyShopProtection")
+	if protection then protection.Visible=false end
 
 	setToolbarSelected(
 		itemFrameShop.Buttons.Towers,
@@ -2239,8 +2252,8 @@ local function showShopSection(section)
 	)
 
 	setToolbarSelected(
-		itemFrameShop.Buttons.Currency,
-		section == "Currency"
+		itemFrameShop.Buttons.Inventory,
+		section == "Inventory"
 	)
 
 	setToolbarSelected(
@@ -2274,6 +2287,7 @@ local function refreshShopDataAsync()
 end
 
 local function toggleShop()
+	if gui:GetAttribute("CrateOpening") then return end
 	shopVisible = not shopVisible
 	playClick()
 
@@ -2322,9 +2336,9 @@ end)
 gui.Buttons.Shop.Button.MouseButton1Click:Connect(toggleShop)
 --[[gui.Shop.Buttons.Close.Upgrade.MouseButton1Click:Connect(toggleShop)]]--
 
-Buttons.Currency.Button.Activated:Connect(function()
+Buttons.Inventory.Button.Activated:Connect(function()
 	playClick()
-	showShopSection("Currency")
+	showShopSection("Inventory")
 end)
 
 Buttons.Towers.Button.Activated:Connect(function()

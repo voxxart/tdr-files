@@ -6,7 +6,8 @@ s=(root/'Tower Defense R/ServerScriptService/Datastore.server.luau').read_text()
 a=s.index('local function saveData(');b=s.index('GetMedalStatus.OnServerInvoke',a)
 policy=(root/'Tower Defense R/ReplicatedStorage/GameModules/ModifierRewardPolicy.luau').read_text()
 hidden=(root/'Tower Defense R/ReplicatedStorage/GameModules/HiddenWaveRules.luau').read_text()
-code='local HiddenRules=(function()\n'+hidden+'\nend)()\n'+r'''
+profile=(root/'Tower Defense R/ReplicatedStorage/GameModules/CrateProfile.luau').read_text()
+code='local CrateProfile=(function()\n'+profile+'\nend)()\n'+'local HiddenRules=(function()\n'+hidden+'\nend)()\n'+r'''
 local ModifierRewards=(function()
 '''+policy+r'''
 end)()

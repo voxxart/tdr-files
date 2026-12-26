@@ -12,6 +12,7 @@ local QuestModules=ReplicatedStorage:WaitForChild("GameModules")
 local QuestEngine=require(QuestModules.QuestEngine)
 local EventCurrencyConfig=require(QuestModules.EventCurrencyConfig)
 local SeasonShopCatalog=require(QuestModules.SeasonShopData)
+local CrateProfile=require(QuestModules.CrateProfile)
 local function publishEventCurrency(player,playerData)
  local key=SeasonShopCatalog.CurrencyKey or EventCurrencyConfig.CurrencyKey
  if type(key)~='string' or key=='' then return end
@@ -387,7 +388,7 @@ local function SaveData(player)
 
 	for attempt = 1, 3 do
 		local success, err = pcall(function()
-			database:UpdateAsync(player.UserId, function(oldData)
+			local stored = database:UpdateAsync(player.UserId, function(oldData)
 				local toSave = {}
 				for k, v in pairs(playerData) do
 					if k == "EquippedFlairs" and type(v) == "table" then
@@ -400,8 +401,9 @@ local function SaveData(player)
 					toSave.CollectedBattlePassRewards2 = bpSetToArray(toSave.CollectedBattlePassRewards2)
 				end
 				toSave.UsedCodes = toSave.UsedCodes or {}
-				return toSave
+				return CrateProfile.MergeForSave(toSave,oldData)
 			end)
+			CrateProfile.Sync(playerData,stored)
 		end)
 		if success then
 			publishEventCurrency(player,playerData)
@@ -1187,47 +1189,18 @@ local PRODUCTS = {
 	},
 }
 
+-- One receipt owner for crates and the existing currency products.
+local crateService=require(script.Parent.CrateService).Start(function(player) return data[player.UserId] end,database,PRODUCTS,script)
 MarketplaceService.ProcessReceipt = function(receiptInfo)
-	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
-	if not player then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-
-	local playerData = data[player.UserId]
-	if not playerData then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-
-	local product = PRODUCTS[receiptInfo.ProductId]
-	if not product then
-		-- Unknown product id; grant anyway so Roblox doesn't keep retrying forever
-		warn("Unknown DeveloperProductId:", receiptInfo.ProductId)
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-
-	-- Grant reward (server-authoritative)
-	product.give(playerData)
-
-	-- Save (pcall recommended so a save failure doesn't crash ProcessReceipt)
-	local ok, err = pcall(function()
-		SaveData(player)
-	end)
-	if not ok then
-		-- If save failed, tell Roblox to retry later (prevents losing reward on transient datastore errors)
-		warn("SaveData failed for receipt:", receiptInfo.PurchaseId, err)
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-
-	ReplicatedStorage.Refresh:FireClient(player)
-
-	-- Notify only that player (UI only, no reward logic client-side)
-	ReplicatedStorage.Messages:FireClient(
-		player,
-		"Purchase",
-		("Successfully Purchased %s! Thank you!"):format(product.name)
-	)
-
-	return Enum.ProductPurchaseDecision.PurchaseGranted
+ local player=Players:GetPlayerByUserId(receiptInfo.PlayerId)
+ if not player or not data[player.UserId] then return Enum.ProductPurchaseDecision.NotProcessedYet end
+ local granted,duplicate=crateService:Receipt(player,receiptInfo)
+ if not granted then return Enum.ProductPurchaseDecision.NotProcessedYet end
+ if not duplicate then
+  local product=PRODUCTS[receiptInfo.ProductId]
+  ReplicatedStorage.Messages:FireClient(player,"Purchase",if product then ("Successfully Purchased %s! Thank you!"):format(product.name) else "Crate added to your inventory!")
+ end
+ return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 _G.ShopServer = {

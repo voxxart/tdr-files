@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
+paths={'crateProfile':'ReplicatedStorage/GameModules/CrateProfile.luau','hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -29,7 +29,7 @@ local function add(parent,class,name) local n=node(class,name); n.Parent=parent;
 local vec
 vec=function(x,y,z) return setmetatable({X=x,Y=y,Z=z,Lerp=function(self,b,a) return vec(self.X+(b.X-self.X)*a,self.Y+(b.Y-self.Y)*a,self.Z+(b.Z-self.Z)*a) end,
  Dot=function(self,b) return self.X*b.X+self.Y*b.Y+self.Z*b.Z end},{__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end,__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end}) end
-local rep=node('Folder'); local gm=add(rep,'Folder','GameModules'); gm.EventCurrencyConfig='config'; gm.EventCurrencyAssets='assets';gm.QuestEngine='quests';gm.DailyQuests='daily';gm.WeeklyQuests='weekly';gm.AchievementData='achievements';gm.HiddenWaveRules='hidden'
+local rep=node('Folder'); local gm=add(rep,'Folder','GameModules'); gm.EventCurrencyConfig='config'; gm.EventCurrencyAssets='assets';gm.QuestEngine='quests';gm.DailyQuests='daily';gm.WeeklyQuests='weekly';gm.AchievementData='achievements';gm.HiddenWaveRules='hidden';gm.CrateProfile='crateProfile'
 local events=add(rep,'Folder','Events'); add(events,'RemoteEvent','ExitGame')
 local functions=add(rep,'Folder','Functions'); add(functions,'RemoteFunction','GetMedalStatus'); add(functions,'RemoteFunction','GetData')
 events.ExitGame.OnServerEvent=signal()

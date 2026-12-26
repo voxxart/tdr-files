@@ -7,7 +7,8 @@ publish=s[s.index('local function publishEventCurrency('):s.index('local QuestCa
 bp=s[s.index('\tlocal function BPlevelUp()'):s.index('\n\tlevelUp()',s.index('\tlocal function BPlevelUp()'))]
 save=s[s.index('local function SaveData('):s.index('-- Player leaving',s.index('local function SaveData('))]
 wallet=(root/'Tower Defense R/ServerScriptService/EventCurrencySystem/Wallet.luau').read_text().replace('local Config=require(game.ReplicatedStorage.GameModules.EventCurrencyConfig)','local Config=EventCurrencyConfig')
-code=r'''
+profile=(root/'Tower Defense R/ReplicatedStorage/GameModules/CrateProfile.luau').read_text()
+code='local CrateProfile=(function()\n'+profile+'\nend)()\n'+r'''
 local EventCurrencyConfig={CurrencyKey='EventCurrency'}
 local SeasonShopCatalog={}
 local player={UserId=1,Name='Test',Attributes={}}
