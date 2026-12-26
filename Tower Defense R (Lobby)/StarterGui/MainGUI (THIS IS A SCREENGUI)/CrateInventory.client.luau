@@ -91,8 +91,9 @@ local function showClaim(reward)
 	if not control then errorMessage('Unlocked '..reward.Skin..'!');return nil end
 	claimConnection=control.Activated:Connect(function() click();opening:Finish() end)
 	claim.Visible=true
-	text(claim:FindFirstChild('SkinName',true),reward.Skin)
 	local preview=claim:FindFirstChild('SkinPreview')
+	local name=(preview and preview:FindFirstChild('SkinName')) or claim:FindFirstChild('SkinName',true)
+	text(name,reward.Skin);visible(name,true)
 	return preview and preview:FindFirstChild('ViewportFrame')
 end
 opening=Opening.new(gui,showClaim,function()
@@ -121,8 +122,6 @@ local function purchaseOrOpen()
 	local action=if openTokens[id] or (info.Amount>0 and info.CanOpen) then 'Open' else 'Purchase'
 	if action=='Purchase' then
 		if not info.CanPurchase then return end
-		-- Display the actual server odds before showing Roblox's purchase prompt.
-		if not viewing then viewing=true;render();return end
 	else
 		openTokens[id]=openTokens[id] or HttpService:GenerateGUID(false)
 	end
@@ -182,8 +181,8 @@ local function renderSkins(info)
 			local source=Preview.SkinSource(Rep,reward)
 			if viewport and source then previews[reward.Skin]=Preview.new(viewport,source,false) end
 		end
-		local chance=string.format('%.8f',reward.Chance):gsub('0+$',''):gsub('%.$','')
-		text(tile:FindFirstChild('Chance'),chance..'%')
+		local chance=math.round(reward.Chance*10)/10
+		text(tile:FindFirstChild('Chance'),string.format('%.1f%% Chance',chance))
 		visible(tile:FindFirstChild('Owned'),reward.Owned)
 	end
 	visible(skinArea:FindFirstChild('NoSkins'),#info.Rewards==0)
@@ -213,7 +212,7 @@ render=function()
 	text(purchase:FindFirstChild('OwnedText',true),status)
 	text(purchase:FindFirstChild('PurchaseText',true),status)
 	text(viewLabel(view),if viewing then 'Back' else 'View')
-	text(detail.Buy:FindFirstChild('Description'),(definition.Description or '')..(if viewing then '\nEqual odds among unowned skins. Owned skins have a 0% chance.' else ''))
+	text(detail.Buy:FindFirstChild('Description'),(definition.Description or '')..(if viewing then '\nEqual odds among unowned skins, rounded to the nearest tenth. Owned skins cannot drop.' else ''))
 	setControl(purchase,not pending and not prompt and not opening.Session and info~=nil and (info.CanOpen or info.CanPurchase or openTokens[selected]~=nil))
 	setControl(view,not pending and not prompt and not opening.Session)
 	renderSkins(info)

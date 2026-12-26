@@ -20,7 +20,7 @@ local now=0;local tracks,jobs,logs={},{},{}
 local node
 local function configure(n)
  if n.Class=='Model' then
-  rawset(n,'GetBoundingBox',function(self) return self:GetPivot(),V.new(2,4,2) end)
+  rawset(n,'GetBoundingBox',function(self) return self:GetPivot()*C.new(self.BoundsOffset or V.zero),V.new(2,4,2) end)
  elseif n.Class=='Animator' then
   rawset(n,'LoadAnimation',function(_,animation)
    local tr=node('AnimationTrack',animation.Name);tr.Length=if animation.Name=='Intro' then 1 else 2
@@ -82,8 +82,8 @@ for name,id in {CrateDefinitions='catalog',TowerIcons='icons',CratePreview='prev
 local crates=node('Folder','Crates',rep)
 for _,id in {'Hallow','Deluxe'} do
  local model=node('Model',id,crates);local body=node('Folder','Crate',model);local box=node('Folder','Mainbox',body);local main=node('Part','Main',box);model.PrimaryPart=main
- local start=node('Attachment','SkinSpawn',main);start.WorldCFrame=cf(10,1,0)
- local display=node('Attachment','SkinDisplay',main);display.WorldCFrame=cf(10,5,0)
+ local start=node('Attachment','SkinSpawn',main);start.WorldCFrame=cf(10,1,0)*C.Angles(0,math.rad(30),0)
+ local display=node('Attachment','SkinDisplay',main);display.WorldCFrame=cf(10,5,0)*C.Angles(0,math.rad(90),0)
  local controller=node('AnimationController','AnimationController',model);node('Animator','Animator',controller)
  local animations=node('Folder','Animations',model);node('Animation','Intro',animations);node('Animation','Open',animations)
  local sounds=node('Folder','Sounds',model);node('Sound','Whoosh',sounds)
@@ -92,7 +92,7 @@ local repo=node('Folder','TowerViewport',rep)
 local catalog=assert(loadstring(sources.catalog))()
 for _,definition in catalog do for _,reward in definition.Rewards do
  local folder=repo:FindFirstChild(reward.Tower) or node('Folder',reward.Tower,repo)
- local model=node('Model',reward.Skin,folder);model.PrimaryPart=node('Part','HumanoidRootPart',model)
+ local model=node('Model',reward.Skin,folder);model.PrimaryPart=node('Part','HumanoidRootPart',model);model.BoundsOffset=V.new(4,0,0)
  node('Script','UntrustedSourceScript',model)
  local animations=node('Folder','Animations',model);node('Animation','Idle',animations)
  local controller=node('AnimationController','AnimationController',model);node('Animator','Animator',controller)
@@ -101,7 +101,10 @@ local players=node('Folder','Players');local player=node('Player','Player',playe
 local playerGui=node('PlayerGui','PlayerGui',player);local gui=node('ScreenGui','MainGUI',playerGui)
 local claimGui=node('ScreenGui','GameGUI',playerGui);local claim=node('Frame','ClaimReward',claimGui)
 local claimButton=node('ImageButton','Button',node('Frame','Claim',claim))
-local claimViewport=node('ViewportFrame','ViewportFrame',node('Frame','SkinPreview',claim))
+local skinPreview=node('Frame','SkinPreview',claim)
+local claimViewport=node('ViewportFrame','ViewportFrame',skinPreview)
+local skinName=node('TextLabel','SkinName',skinPreview);skinName.Visible=false
+local legacyName=node('TextLabel','SkinName',claim);legacyName.Text='Legacy label'
 local shop=node('Frame','Shop',gui);local inventory=node('Frame','Inventory',shop)
 local itemArea=node('Frame','ItemArea',inventory);local itemScroll=node('ScrollingFrame','ScrollingFrame',itemArea)
 local crateArea=node('Frame','Crates',itemScroll);local gadgets=node('Frame','Gadgets',itemScroll)
@@ -160,11 +163,15 @@ assert(#crateArea:GetChildren()==2 and #gadgets:GetChildren()==0 and not templat
 local hallow=crateArea.Hallow;assert(hallow.Amount.Text=='0' and hallow.TowerName.Text=='Hallow')
 press(hallow)
 local active=inventory.CrateDetails;assert(active and active.Viewport:FindFirstChild('Name').Main.Text=='Hallow')
+press(active.Buy.Buttons.Purchase.Button)
+assert(market.Prompts[1]==3752501192 and itemArea.Visible and not skinArea.Visible,'buy from catalog forced a page switch')
+assert(not data.CrateInventory,'a purchase prompt granted a crate')
+market.PromptProductPurchaseFinished:Fire(1,3752501192,false)
 press(active.Buy.Buttons.View.Button)
 assert(skinArea.Visible and not itemArea.Visible and #skinScroll:GetChildren()==7,'contents must be visible with zero owned crates')
-assert(skinScroll['Ghost Trooper'].Chance.Text~='0%')
+assert(skinScroll['Ghost Trooper'].Chance.Text=='16.7% Chance','odds must round to one decimal with the Chance suffix')
 press(active.Buy.Buttons.Purchase.Button)
-assert(market.Prompts[1]==3752501192 and not data.CrateInventory,'prompt completion cannot grant a crate')
+assert(#market.Prompts==2 and market.Prompts[2]==3752501192 and skinArea.Visible and not data.CrateInventory,'buy must also work from the contents page without granting a crate')
 service:Receipt(player,{ProductId=3752501192,PurchaseId='paid-1'})
 market.PromptProductPurchaseFinished:Fire(1,3752501192,true)
 assert(hallow.Amount.Text=='1')
@@ -179,15 +186,36 @@ assert(clone.Sounds.Whoosh.PlayCalls==1 and not crates.Hallow.Sounds.Whoosh.Play
 advance(1.6)
 local skin=area['Ghost Trooper'];assert(skin and skin:GetPivot().Position.Y>=1 and skin:GetPivot().Position.Y<5,'skin did not rise from SkinSpawn')
 assert(not skin.UntrustedSourceScript,'source scripts were cloned into the scene')
+local originalFacing=clone:FindFirstChild('SkinSpawn',true).WorldCFrame.LookVector
+assert((skin:GetPivot().LookVector-originalFacing).Magnitude<1e-6,'rising skin rotated toward SkinDisplay orientation')
 advance(1.6)
 assert(claim.Visible and skin:GetPivot().Position.Y==5 and claimViewport.CurrentCamera)
+assert(skinName.Visible and skinName.Text=='Ghost Trooper' and legacyName.Text=='Legacy label','the SkinPreview.SkinName label was not filled explicitly')
 local previewWorld=claimViewport:FindFirstChild('CrateSkinPreview');assert(previewWorld and previewWorld['Ghost Trooper'])
 local previewSkin=previewWorld['Ghost Trooper'];local before=previewSkin:GetPivot().LookVector
-advance(.3);assert((previewSkin:GetPivot().LookVector-before).Magnitude>.01,'claim skin is not rotating')
+local rootBefore=previewSkin.HumanoidRootPart.Position
+local worldBefore=skin:GetPivot()
+advance(.3)
+local angle=math.acos(math.clamp(previewSkin:GetPivot().LookVector:Dot(before),-1,1))
+assert(math.abs(angle-math.rad(35)*.3)<1e-6,'claim rotation speed should be 35 degrees per second')
+assert((previewSkin.HumanoidRootPart.Position-rootBefore).Magnitude<1e-6,'asymmetric skin is orbiting off to the side')
+assert((skin:GetPivot().LookVector-originalFacing).Magnitude<1e-6 and (skin:GetPivot().Position-worldBefore.Position).Magnitude<1e-6,'world skin rotated after rising')
+assert(math.abs(claimViewport.CurrentCamera.CFrame.Position.X-rootBefore.X)<1e-6,'camera targets the offset bounds instead of the body')
+-- Complete turns must preserve the root position even for asymmetric bounds.
+local actualPreview=load('preview')
+local regressionViewport=node('ViewportFrame','Regression',gui)
+local centered=actualPreview.new(regressionViewport,repo.Trooper['Ghost Trooper'],false)
+local origin=centered.Model.HumanoidRootPart.Position
+for _,degrees in {0,45,90,135,180,270,360} do
+ centered:Step(math.rad(degrees))
+ assert((centered.Model.HumanoidRootPart.Position-origin).Magnitude<1e-6,'off-center rotation at '..degrees)
+end
+centered:Destroy();regressionViewport:Destroy()
 assert(tracks[#tracks].IsPlaying and tracks[#tracks].Looped,'claim idle is not playing')
 press(claimButton)
 assert(not claim.Visible and not gui:GetAttribute('CrateOpening') and shop.Visible and camera.CameraType=='Custom' and camera.FieldOfView==70)
 assert(not area.Hallow and not area['Ghost Trooper'] and not claimViewport:FindFirstChild('CrateSkinPreview'))
+assert(skinScroll['Ghost Trooper'].Chance.Text=='0.0% Chance' and skinScroll['Hallow Knifer'].Chance.Text=='20.0% Chance')
 -- A lost response retries the same token without consuming a second crate.
 assert(service:GrantEarned(player,'Hallow',2))
 loseResponse=true

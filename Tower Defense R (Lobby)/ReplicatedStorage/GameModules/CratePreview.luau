@@ -38,11 +38,17 @@ function Preview.new(viewport, source, animated)
 	self.Model=source:Clone();Preview.Safe(self.Model);self.Model.Parent=self.World;self.Model:PivotTo(CFrame.new())
 	self.Base=self.Model:GetPivot()
 	local bounds, size=self.Model:GetBoundingBox()
-	self.Center=bounds.Position
+	-- Accessories/VFX can shift the bounding box far away from the body.
+	-- Rotate about the rig root so the character stays centered instead of orbiting.
+	local root=self.Model:FindFirstChild('HumanoidRootPart',true) or self.Model.PrimaryPart
+	self.Center=if root and root:IsA('BasePart') then root.Position else self.Base.Position
+	local focus=Vector3.new(self.Center.X,bounds.Position.Y,self.Center.Z)
 	self.Camera=Instance.new('Camera');self.Camera.Name='CrateSkinCamera';self.Camera.FieldOfView=40;self.Camera.Parent=viewport
 	local aspect=viewport.AbsoluteSize.X/math.max(1,viewport.AbsoluteSize.Y)
-	local distance=math.max(size.Y,size.X/math.max(.1,aspect),size.Z,1)*.6/math.tan(math.rad(20))+size.Z*.5
-	self.Camera.CFrame=CFrame.lookAt(bounds.Position+Vector3.new(0,0,-distance),bounds.Position)
+	local offset=bounds.Position-self.Center
+	local radius=math.sqrt((math.abs(offset.X)+size.X*.5)^2+(math.abs(offset.Z)+size.Z*.5)^2)
+	local distance=math.max(size.Y,radius*2/math.max(.1,aspect),1)*.6/math.tan(math.rad(20))+radius
+	self.Camera.CFrame=CFrame.lookAt(focus+Vector3.new(0,0,-distance),focus)
 	self.Viewport=viewport;self.PreviousCamera=viewport.CurrentCamera;viewport.CurrentCamera=self.Camera
 	if animated then self.Track=Preview.Idle(self.Model) end
 	return self

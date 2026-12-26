@@ -3,6 +3,7 @@ local Rep=game:GetService('ReplicatedStorage')
 local TweenService=game:GetService('TweenService')
 local RunService=game:GetService('RunService')
 local Preview=require(script.Parent.CratePreview)
+local CLAIM_ROTATION_SPEED=math.rad(35)
 local Opening={}
 Opening.__index=Opening
 
@@ -126,9 +127,11 @@ function Opening:Start(id, definition, reward)
 		if session.Revealed then
 			local elapsed=now-session.RevealedAt
 			local progress=math.clamp(elapsed/1.5,0,1)
-			if session.Skin then
+			if session.Skin and not session.SkinSettled then
 				local eased=progress*progress*(3-2*progress)
-				session.Skin:PivotTo(session.SkinStart:Lerp(session.SkinEnd,eased)*CFrame.Angles(0,math.rad(20)*math.max(0,elapsed-1.5),0))
+				local position=session.SkinStart.Position+(session.SkinEnd.Position-session.SkinStart.Position)*eased
+				session.Skin:PivotTo(CFrame.new(position)*session.SkinStart.Rotation)
+				if progress==1 then session.SkinSettled=true end
 			end
 			if progress==1 and not session.ClaimShown then
 				session.ClaimShown=true
@@ -138,7 +141,7 @@ function Opening:Start(id, definition, reward)
 				-- Missing claim UI must not trap the camera; the grant is already saved.
 				if not viewport then session.AutoFinish=now+3 end
 			end
-			if session.Preview then session.Preview:Step(math.rad(20)*math.max(0,elapsed-1.5)) end
+			if session.Preview then session.Preview:Step(CLAIM_ROTATION_SPEED*math.max(0,elapsed-1.5)) end
 			if session.AutoFinish and now>=session.AutoFinish then self:Finish() end
 		end
 	end))
