@@ -97,7 +97,7 @@ for _,definition in catalog do for _,reward in definition.Rewards do
  local animations=node('Folder','Animations',model);node('Animation','Idle',animations)
  local controller=node('AnimationController','AnimationController',model);node('Animator','Animator',controller)
 end end
-local players=node('Folder','Players');local player=node('Player','Player',players);player.UserId=1;players.LocalPlayer=player;player.CharacterRemoving=engine.Signal()
+local players=node('Folder','Players');local player=node('Player','Player',players);player.UserId=1;players.LocalPlayer=player;player.CharacterRemoving=engine.Signal();player.HasRobloxSubscription=false
 local playerGui=node('PlayerGui','PlayerGui',player);local gui=node('ScreenGui','MainGUI',playerGui)
 local claimGui=node('ScreenGui','GameGUI',playerGui);local claim=node('Frame','ClaimReward',claimGui)
 local claimButton=node('ImageButton','Button',node('Frame','Claim',claim))
@@ -109,17 +109,28 @@ local shop=node('Frame','Shop',gui);local inventory=node('Frame','Inventory',sho
 local itemArea=node('Frame','ItemArea',inventory);local itemScroll=node('ScrollingFrame','ScrollingFrame',itemArea)
 local crateArea=node('Frame','Crates',itemScroll);local gadgets=node('Frame','Gadgets',itemScroll)
 local template=node('ImageButton','Template',itemScroll);node('ImageLabel','Icon',template);node('TextLabel','TowerName',template);node('TextLabel','Amount',template);node('UIScale','UIScale',template)
+local authoredStroke=node('UIStroke','UIStroke',template);authoredStroke.Thickness=3
+node('UIGradient','Default',authoredStroke).Enabled=true;node('UIGradient','Selected',authoredStroke).Enabled=false
 local detail=node('Frame','Template',inventory);local buy=node('Frame','Buy',detail);local buttons=node('Frame','Buttons',buy);node('TextLabel','Description',buy)
 local purchase=node('Frame','Purchase',buttons);node('ImageButton','Button',purchase);node('TextLabel','PurchaseText',purchase);node('TextLabel','OwnedText',purchase);node('ImageLabel','PurchaseIcon',purchase)
 local view=node('Frame','View',buttons);node('ImageButton','Button',view);node('TextLabel','ViewText',view)
 local vp=node('Frame','Viewport',detail);node('TextLabel','Main',node('Frame','Name',vp));node('ImageLabel','Icon',vp)
 local skinArea=node('Frame','SkinArea',inventory);local skinScroll=node('ScrollingFrame','ScrollingFrame',skinArea)
-local skinTemplate=node('ImageButton','Template',skinScroll);node('ViewportFrame','ViewportFrame',skinTemplate);node('TextLabel','TowerName',skinTemplate);node('TextLabel','Chance',skinTemplate)
+local skinTemplate=node('ImageButton','Template',skinScroll);node('ImageLabel','Icon',skinTemplate);node('TextLabel','TowerName',skinTemplate);node('TextLabel','Chance',skinTemplate)
 local script=node('LocalScript','CrateInventory',gui)
 rawset(script,'FindFirstAncestorWhichIsA',function() return gui end)
 local remotes=node('Folder','CrateRemotes',rep);local request=node('RemoteFunction','Request',remotes);local updated=node('RemoteEvent','Updated',remotes);updated.OnClientEvent=engine.Signal()
 local refresh=node('RemoteEvent','Refresh',rep);refresh.OnClientEvent=engine.Signal()
-local market={PromptProductPurchaseFinished=engine.Signal(),Prompts={}}
+local market={PromptProductPurchaseFinished=engine.Signal(),Prompts={},PriceCalls=0,FullPrice=250,PlusPrice=173,PriceDelay=0}
+function market:GetProductInfoAsync(productId,infoType)
+ assert(productId==3752501192 and infoType=='Product','price lookup must use the configured developer product')
+ self.PriceCalls+=1
+ local response={PriceInRobux=if player.HasRobloxSubscription then self.PlusPrice else self.FullPrice,UserBasePriceInRobux=99999,PriceDiscountDetails={}}
+ local fails=self.PriceFailure
+ if self.PriceDelay>0 then native.wait(self.PriceDelay) end
+ if fails then error('product info unavailable') end
+ return response
+end
 function market:PromptProductPurchase(p,id) table.insert(self.Prompts,id) end
 local tweens={}
 local tweenService={Create=function(_,object,info,goals)
@@ -134,7 +145,7 @@ local game={GetService=function(_,name)
 end}
 local env=setmetatable({game=game,workspace=world,script={Parent={CratePreview='preview'}},task=native,os={clock=function() return now end},
  CFrame=C,Vector3=V,Instance={new=function(class) return node(class,class) end},
- TweenInfo={new=function(...) return table.pack(...) end},Color3={new=function(...) return table.pack(...) end},Enum={EasingStyle={Sine='Sine',Quad='Quad',Quart='Quart'},EasingDirection={InOut='InOut',Out='Out'},CameraType={Scriptable='Scriptable'}},
+ TweenInfo={new=function(...) return table.pack(...) end},Color3={new=function(...) return table.pack(...) end},Enum={InfoType={Product='Product'},EasingStyle={Sine='Sine',Quad='Quad',Quart='Quart'},EasingDirection={InOut='InOut',Out='Out'},CameraType={Scriptable='Scriptable'}},
  warn=function(message) table.insert(logs,message) end},{__index=getfenv()})
 local loaded={}
 local function load(key)
@@ -161,14 +172,52 @@ env.script=script
 local client=assert(loadstring(sources.client,'CrateInventory'));setfenv(client,env);client()
 assert(#crateArea:GetChildren()==2 and #gadgets:GetChildren()==0 and not template.Visible and not detail.Visible)
 local hallow=crateArea.Hallow;assert(hallow.Amount.Text=='0' and hallow.TowerName.Text=='Hallow')
+local deluxe=crateArea.Deluxe
+for _,tile in {hallow,deluxe} do
+ local strokes=0;for _,child in tile:GetChildren() do if child:IsA('UIStroke') then strokes+=1 end end
+ assert(strokes==1 and not tile:FindFirstChild('CrateSelectionStroke'),'selection added an extra stroke')
+ assert(tile.UIStroke.Default.Enabled and not tile.UIStroke.Selected.Enabled and tile.UIStroke.Thickness==3)
+end
+press(hallow)
+assert(hallow.UIStroke.Selected.Enabled and not hallow.UIStroke.Default.Enabled)
+press(deluxe)
+assert(deluxe.UIStroke.Selected.Enabled and not deluxe.UIStroke.Default.Enabled and hallow.UIStroke.Default.Enabled and not hallow.UIStroke.Selected.Enabled)
+assert(market.PriceCalls==1,'unconfigured Deluxe product should not fetch a price')
 press(hallow)
 local active=inventory.CrateDetails;assert(active and active.Viewport:FindFirstChild('Name').Main.Text=='Hallow')
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='250' and market.PriceCalls==1,'catalog price was not loaded or cached')
+player.HasRobloxSubscription=true
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='173' and market.PriceCalls==2,'Plus must display the returned final price, not a fixed percentage or base price')
+player.HasRobloxSubscription=false
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='250' and market.PriceCalls==3)
+updated.OnClientEvent:Fire(service:Snapshot(data,true));hallow.MouseEnter:Fire();hallow.MouseLeave:Fire()
+assert(market.PriceCalls==3 and hallow.UIStroke.Selected.Enabled and not hallow.UIStroke.Default.Enabled,'refresh/hover lost selection or refetched cached pricing')
+market.PriceFailure=true;player.HasRobloxSubscription=true
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='Price unavailable' and active.Buy.Buttons.Purchase.Button.Interactable)
+local failedCalls=market.PriceCalls
+updated.OnClientEvent:Fire(service:Snapshot(data,true));assert(market.PriceCalls==failedCalls,'failed price lookup retried on every render')
+market.PriceFailure=false;advance(15.1)
+updated.OnClientEvent:Fire(service:Snapshot(data,true))
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='173' and market.PriceCalls==failedCalls+1)
+-- A late response for the old subscription state must not replace a newer quote.
+market.PriceDelay=.5;player.HasRobloxSubscription=false
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='Loading price...')
+advance(.1);player.HasRobloxSubscription=true
+advance(.41);assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='Loading price...','old in-flight price replaced the current request')
+advance(.11);assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='173')
+market.PriceDelay=0;market.FullPrice=12500;player.HasRobloxSubscription=false
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='12,500','price needs readable thousands separators')
+local cachedCalls=market.PriceCalls
+advance(60.1);market.FullPrice=11999
+updated.OnClientEvent:Fire(service:Snapshot(data,true))
+assert(active.Buy.Buttons.Purchase.PurchaseText.Text=='11,999' and market.PriceCalls==cachedCalls+1,'expired prices did not refresh on the next render')
 press(active.Buy.Buttons.Purchase.Button)
 assert(market.Prompts[1]==3752501192 and itemArea.Visible and not skinArea.Visible,'buy from catalog forced a page switch')
 assert(not data.CrateInventory,'a purchase prompt granted a crate')
 market.PromptProductPurchaseFinished:Fire(1,3752501192,false)
 press(active.Buy.Buttons.View.Button)
 assert(skinArea.Visible and not itemArea.Visible and #skinScroll:GetChildren()==7,'contents must be visible with zero owned crates')
+assert(skinScroll['Ghost Trooper'].Icon.Image=='rbxassetid://'..load('icons').Trooper['Ghost Trooper'].IconID,'existing SkinArea icon behavior changed')
 assert(skinScroll['Ghost Trooper'].Chance.Text=='16.7% Chance','odds must round to one decimal with the Chance suffix')
 press(active.Buy.Buttons.Purchase.Button)
 assert(#market.Prompts==2 and market.Prompts[2]==3752501192 and skinArea.Visible and not data.CrateInventory,'buy must also work from the contents page without granting a crate')
@@ -255,7 +304,10 @@ gui:SetAttribute('CrateOpening',true)
 showShopSection('Inventory');toggleShop()
 assert(inventory.Visible==before and shop.Visible,'shop input interrupted a crate opening')
 gui:SetAttribute('CrateOpening',nil)
-script:Destroy()
+market.PriceDelay=1;player.HasRobloxSubscription=true
+script:Destroy();advance(1.1)
+local afterDestroy=market.PriceCalls;player.HasRobloxSubscription=false
+assert(market.PriceCalls==afterDestroy,'subscription price listener survived teardown')
 local count=0;for _,entry in renderStep.Entries do if entry.Connected then count+=1 end end
 assert(count==0 and #crateArea:GetChildren()==0 and #gadgets:GetChildren()==0,'opening/UI connections leaked')
 print('Crate UI passed: catalog/detail/contents without ownership, receipt-only purchase, saved-before-animation, marker sounds, attachment rise, rotating idle preview, claim restoration, retry token and teardown')

@@ -27,6 +27,7 @@ local connections,tiles,skinTiles,previews,hoverTweens={},{},{},{},{}
 local detail,claim,claimConnection,snapshot,selected
 local viewing,pending,prompt,refreshing=false,false,nil,false
 local openTokens={}
+local prices={}
 local render,refresh
 template.Visible=false;detailTemplate.Visible=false;skinTemplate.Visible=false;skinArea.Visible=false
 local protection=inventory:FindFirstChild('CurrencyShopProtection');if protection then protection.Visible=false end
@@ -50,6 +51,37 @@ local function icon(object, value)
 	if not object or not (object:IsA('ImageLabel') or object:IsA('ImageButton')) then return end
 	local id=tostring(value or '')
 	if id~='' then object.Image=if id:match('^%d+$') then 'rbxassetid://'..id else id end
+end
+-- Fetch on this client so Roblox supplies this player's final price, including Plus.
+local function productPrice(productId)
+ local record=prices[productId]
+ if not record or (not record.Pending and os.clock()>=record.Expires) then
+  record={Pending=true};prices[productId]=record
+  task.spawn(function()
+   local ok,info=pcall(Marketplace.GetProductInfoAsync,Marketplace,productId,Enum.InfoType.Product)
+   if not alive or prices[productId]~=record then return end
+   local price=ok and type(info)=='table' and info.PriceInRobux
+   if type(price)=='number' and price>=0 and price<math.huge and price==math.floor(price) then
+    record.Price=price;record.Expires=os.clock()+60
+   else record.Expires=os.clock()+15 end
+   record.Pending=false
+   if selected and definitions[selected].ProductId==productId and render then render() end
+  end)
+ end
+ if record.Pending then return 'Loading price...' end
+ if record.Price==nil then return 'Price unavailable' end
+ local amount=string.format('%.0f',record.Price):reverse():gsub('(%d%d%d)','%1,'):reverse():gsub('^,','')
+ return amount
+end
+local function setSelected(tile, selectedState)
+ local stroke=tile:FindFirstChild('UIStroke') or tile:FindFirstChildWhichIsA('UIStroke')
+ if not stroke then return end
+ for _,effect in stroke:GetChildren() do
+  if effect:IsA('UIGradient') or effect:IsA('UIStroke') then
+   if effect.Name=='Selected' then effect.Enabled=selectedState
+   elseif effect.Name=='Default' or effect.Name=='NotSelected' then effect.Enabled=not selectedState end
+  end
+ end
 end
 local function click()
 	local sounds=gui:FindFirstChild('Sounds');local sound=sounds and sounds:FindFirstChild('Click')
@@ -193,7 +225,7 @@ render=function()
 	for id, tile in tiles do
 		local info=snapshot and snapshot.Crates[id]
 		text(tile:FindFirstChild('Amount'),info and info.Amount or 0)
-		tile.CrateSelectionStroke.Enabled=selected==id
+		setSelected(tile,selected==id)
 	end
 	itemArea.Visible=not viewing;skinArea.Visible=viewing
 	if not selected then cleanupDetail();clearSkins();return end
@@ -207,7 +239,7 @@ render=function()
 	visible(purchase:FindFirstChild('OwnedText',true),hasCrate or openTokens[selected]~=nil)
 	visible(purchase:FindFirstChild('PurchaseText',true),not hasCrate and not openTokens[selected])
 	visible(purchase:FindFirstChild('PurchaseIcon',true),not hasCrate and not openTokens[selected])
-	local status=if not info then 'Loading...' elseif info.Remaining==0 then 'Completed' elseif hasCrate then (if info.CanOpen then 'Open' else 'Unavailable') elseif info.CanPurchase then (definition.PriceRobux or 'Buy') else 'Unavailable'
+	local status=if not info then 'Loading...' elseif info.Remaining==0 then 'Completed' elseif hasCrate then (if info.CanOpen then 'Open' else 'Unavailable') elseif info.CanPurchase then productPrice(definition.ProductId) else 'Unavailable'
 	if openTokens[selected] then status='Retry Opening' end
 	text(purchase:FindFirstChild('OwnedText',true),status)
 	text(purchase:FindFirstChild('PurchaseText',true),status)
@@ -244,7 +276,6 @@ for index,id in sorted do
 	text(tile:FindFirstChild('TowerName'),definition.DisplayName or id)
 	text(tile:FindFirstChild('Amount'),0);icon(tile:FindFirstChild('Icon'),definition.IconID)
 	for _,name in {'Requirement','Requirement2','Money','Status'} do visible(tile:FindFirstChild(name),false) end
-	local stroke=Instance.new('UIStroke');stroke.Name='CrateSelectionStroke';stroke.Color=Color3.new(1,1,1);stroke.Thickness=2;stroke.Enabled=false;stroke.Parent=tile
 	tile.Parent=crateArea;tile.Visible=true;tiles[id]=tile
 	local scale=tile:FindFirstChildWhichIsA('UIScale')
 	local base=scale and scale.Scale or 1
@@ -263,6 +294,9 @@ for index,id in sorted do
 		selected=id;viewing=false;render()
 	end) end
 end
+connect(player:GetPropertyChangedSignal('HasRobloxSubscription'),function()
+	table.clear(prices);render()
+end)
 connect(updated.OnClientEvent,apply)
 connect(Rep:WaitForChild('Refresh').OnClientEvent,refresh)
 connect(inventory:GetPropertyChangedSignal('Visible'),function()
@@ -273,7 +307,7 @@ connect(Marketplace.PromptProductPurchaseFinished,function(userId,productId)
 end)
 connect(player.CharacterRemoving,function() opening:Finish() end)
 connect(script.Destroying,function()
-	alive=false;opening:Finish();hideClaim()
+	alive=false;table.clear(prices);opening:Finish();hideClaim()
 	if claimConnection then claimConnection:Disconnect() end
 	for _, connection in connections do connection:Disconnect() end
 	for _, tween in hoverTweens do tween:Cancel() end
