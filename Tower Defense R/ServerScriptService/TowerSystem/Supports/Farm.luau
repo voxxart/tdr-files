@@ -72,7 +72,6 @@ function Module.Start(scope, context, newTower, player)
 
 			billboard.Enabled = true
 
-			billboard.Size = UDim2.fromScale(3.5, 0.7)
 			billboard.StudsOffset = Vector3.new(0, -0.2, 0)
 
 			billboard.Cash.TextTransparency = 1
@@ -80,9 +79,8 @@ function Module.Start(scope, context, newTower, player)
 
 			scope:Own(TweenService:Create(
 				billboard,
-				TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 				{
-					Size = UDim2.fromScale(5, 1),
 					StudsOffset = Vector3.new(0, 0.301, 0)
 				}
 				)):Play()
@@ -110,22 +108,13 @@ function Module.Start(scope, context, newTower, player)
 			end
 			task.delay(1.75, function()
 				if billboard and billboard.Parent and alive then
-					local hideTween = scope:Own(TweenService:Create(
-						billboard,
-						TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-						{
-							Size = UDim2.fromScale(3.75, 0.75),
-							StudsOffset = Vector3.new(0, -0.25, 0)
-						}
-						))
-
-					scope:Own(TweenService:Create(
+					local fadeTween = scope:Own(TweenService:Create(
 						billboard.Cash,
 						TweenInfo.new(0.45),
 						{
 							TextTransparency = 1
 						}
-						)):Play()
+					))
 
 					scope:Own(TweenService:Create(
 						billboard.Cash.UIStroke,
@@ -135,13 +124,12 @@ function Module.Start(scope, context, newTower, player)
 						}
 						)):Play()
 
-					hideTween:Play()
-
-					scope:Once(hideTween.Completed, function()
-						if billboard and billboard.Parent then
+					scope:Once(fadeTween.Completed, function(state)
+						if state == Enum.PlaybackState.Completed and billboard and billboard.Parent then
 							billboard.Enabled = false
 						end
 					end)
+					fadeTween:Play()
 				end
 			end)
 		end)
