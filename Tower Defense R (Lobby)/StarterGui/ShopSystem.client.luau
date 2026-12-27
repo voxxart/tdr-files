@@ -147,10 +147,10 @@ local function isSkinSelected(n)  return table.find(playerData.SelectedSkins,  n
 
 -- A crate can unlock an off-sale skin after this tower's grid was cached.
 local function skinGridComplete(towerName, buttons)
- for _,skin in pairs(SkinModule[towerName] or {}) do
-  if (skin.OnSale or ownsSkin(skin.SkinName)) and not buttons[skin.SkinName] then return false end
- end
- return true
+	for _,skin in pairs(SkinModule[towerName] or {}) do
+		if (skin.OnSale or ownsSkin(skin.SkinName)) and not buttons[skin.SkinName] then return false end
+	end
+	return true
 end
 
 -- Tower grid equipped indicator. Only changes gradient properties when needed.
@@ -2411,6 +2411,34 @@ gui.Play.Button.Activated:Connect(function()
 	gui.Matchmaking.Visible = not gui.Matchmaking.Visible
 end)
 
+gui.Matchmaking.MatchmakingMenu.Selection.Close.Activated:Connect(function()
+	playClick()
+	gui.Matchmaking.MatchmakingMenu.Selection.Visible = not gui.Matchmaking.MatchmakingMenu.Selection.Visible
+end)
+
+gui.Info.Coins.Add.Button.Activated:Connect(function()
+	playClick()
+	gui.CurrencyStore.Visible = not (gui.CurrencyStore.Visible and gui.CurrencyStore.Coins.Visible)
+	gui.CurrencyStore.Coins.Visible = true
+	gui.CurrencyStore.Title.CoinTitle.Visible = true
+	gui.CurrencyStore.Title.GemTitle.Visible = false
+	gui.CurrencyStore.Gems.Visible = false
+end)
+
+gui.Info.Gems.Add.Button.Activated:Connect(function()
+	playClick()
+	gui.CurrencyStore.Visible = not (gui.CurrencyStore.Visible and gui.CurrencyStore.Gems.Visible)
+	gui.CurrencyStore.Gems.Visible = true
+	gui.CurrencyStore.Title.GemTitle.Visible = true
+	gui.CurrencyStore.Title.CoinTitle.Visible = false
+	gui.CurrencyStore.Coins.Visible = false
+end)
+
+gui.CurrencyStore.Close.Activated:Connect(function()
+	playClick()
+	gui.CurrencyStore.Visible = not gui.CurrencyStore.Visible
+end)
+
 gui.Shop.Towers.Template.Buy.Buttons.Skins.Upgrade.Activated:Connect(function()
 	if ShopSkinArea.Visible then
 		closeSkinGrid()
@@ -2425,4 +2453,3 @@ playerData = getDataFunc:InvokeServer() or playerData
 normalizeNametagData()
 NametagTemplate.Visible = false
 updateItems()
-
