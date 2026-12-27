@@ -1,744 +1,293 @@
--- SwordmasterClient (LocalScript — place inside StarterPlayerScripts or StarterCharacterScripts)
--- Handles all visual-only effects for the Swordmaster boss.
+-- Cosmetics only. One temporary Heartbeat serves every live cast/projectile.
+local Rep = game:GetService('ReplicatedStorage')
+local RunService = game:GetService('RunService')
+local Settings = require(Rep.GameModules:WaitForChild('SwordmasterSettings'))
+local ExplosionVisuals = require(Rep.GameModules:WaitForChild('DoombringerMissileVisuals'))
+local Remote = Rep:WaitForChild('Events'):WaitForChild('SwordMaster'):WaitForChild('Ability')
+local Info = workspace:WaitForChild('Info')
+local Visual = workspace:WaitForChild('Visual')
+local Explosions = ExplosionVisuals.new(workspace,Visual,Rep)
+local Active, Flights, Cash = {}, {}, {}
+local LastIds = setmetatable({}, {__mode='k'})
+local heartbeat
 
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
-
-local Info = Workspace:WaitForChild("Info")
-local GameSpeedValue = Info:WaitForChild("GameSpeed")
-
-local VisualFolder = Workspace:WaitForChild("Visual")
-
-local Events = ReplicatedStorage:WaitForChild("Events")
-local DoombringerEvents = Events:WaitForChild("SwordMaster")
-local RocketStormClientEvent = DoombringerEvents:WaitForChild("Rockets")
-local BlockClient = DoombringerEvents:WaitForChild("Block")
-local SwordRainClient = DoombringerEvents:WaitForChild("SwordRain")
-local AAOrbsClient = DoombringerEvents:WaitForChild("AntiAirOrbs")
-local FireBreatheClient = DoombringerEvents:WaitForChild("FireBreathe")
-local EMPClient = DoombringerEvents:WaitForChild("EMP")
-
-local Particles = ReplicatedStorage:WaitForChild("Particle")
-local SwordTemplate = Particles:WaitForChild("Sword")
-local AirstrikeFieldTemplate = Particles:WaitForChild("AirstrikeField")
-local BurnTemplate = Particles:WaitForChild("Burn")
-
--- =========================================================
--- helpers
--- =========================================================
-
-local function getGameSpeed()
-	local v = GameSpeedValue.Value
-	return (v and v > 0) and v or 1
+local function objects(root)
+	if not root then return {} end
+	local list=root:GetDescendants();table.insert(list,root)
+	return list
 end
-
-local function alive(inst)
-	return inst and inst.Parent and inst:IsDescendantOf(Workspace)
+local function set(group,object,property,value)
+	local saved=group[object]
+	if not saved then saved={};group[object]=saved end
+	if saved[property]==nil then saved[property]={object[property]} end
+	object[property]=value
 end
-
---- Returns the first descendant that is a ParticleEmitter (or the object itself).
-local function emitAll(obj, count)
-	if obj:IsA("ParticleEmitter") then
-		obj:Emit(count or 20)
-		return
+local function restore(group)
+	for object,properties in group do
+		for property,saved in properties do pcall(function() object[property]=saved[1] end) end
 	end
-	for _, desc in ipairs(obj:GetDescendants()) do
-		if desc:IsA("ParticleEmitter") then
-			desc:Emit(count or 20)
+	table.clear(group)
+end
+local function visibility(root,alpha,group)
+	for _, object in objects(root) do
+		if object:IsA('BasePart') or object:IsA('Decal') or object:IsA('Texture') then set(group,object,'Transparency',alpha)
+		elseif alpha==1 and (object:IsA('ParticleEmitter') or object:IsA('Trail') or object:IsA('Beam')) then set(group,object,'Enabled',false) end
+	end
+end
+local function effects(root,value,group)
+	for _, object in objects(root) do
+		if object:IsA('ParticleEmitter') or object:IsA('Beam') or object:IsA('Trail') then set(group,object,'Enabled',value) end
+	end
+end
+local function emit(root,amount)
+	for _, object in objects(root) do if object:IsA('ParticleEmitter') then object:Emit(amount) end end
+end
+local function backHidden(boss)
+	local model=boss:FindFirstChild('BackSword')
+	for _, object in objects(model) do
+		if object:IsA('BasePart') or object:IsA('Decal') or object:IsA('Texture') then object.Transparency=1 end
+	end
+end
+local function stopLoop(state)
+	for effect,entry in state.Sounds do
+		pcall(function() effect:Stop();effect.Looped=entry.Looped;effect.PlaybackSpeed=entry.Speed end)
+	end
+	table.clear(state.Sounds)
+end
+local function playLoop(state,name)
+	local root=state.Boss:FindFirstChild('HumanoidRootPart')
+	local effect=root and (root:FindFirstChild(name) or (name=='Fire' and root:FindFirstChild('FireBreathe')))
+	if not effect or not effect:IsA('Sound') or state.Sounds[effect] then return end
+	state.Sounds[effect]={Looped=effect.Looped,Speed=effect.PlaybackSpeed}
+	effect.Looped=true;effect.PlaybackSpeed=math.max(Info.GameSpeed.Value,0.01);effect:Play()
+end
+local function clearCash(boss)
+	local state=Cash[boss]
+	if not state then return end
+	restore(state.Changed);Cash[boss]=nil
+end
+local function stop(boss)
+	local state=Active[boss]
+	if state then
+		stopLoop(state)
+		for _, group in state.Groups do restore(group) end
+		if state.Endpoint then state.Endpoint:Destroy() end
+		if state.Name=='Rage' then backHidden(boss) end
+		Active[boss]=nil
+	end
+	for index=#Flights,1,-1 do
+		if Flights[index].Boss==boss then
+			Flights[index].Object:Destroy();Flights[index]=Flights[#Flights];Flights[#Flights]=nil
 		end
 	end
 end
-
-local function setParticlesEnabled(obj, enabled)
-	if obj:IsA("ParticleEmitter") then
-		obj.Enabled = enabled
-		return
-	end
-	for _, desc in ipairs(obj:GetDescendants()) do
-		if desc:IsA("ParticleEmitter") then
-			desc.Enabled = enabled
+local function channel(state,value)
+	local boss=state.Boss
+	if state.Name=='FireBreathe' then
+		local dominus=boss:FindFirstChild('Dominus',true)
+		local root=dominus and (dominus:FindFirstChild('Fire',true) or dominus)
+		if value then effects(root,true,state.Groups.Fire);playLoop(state,'Fire')
+		else restore(state.Groups.Fire);stopLoop(state) end
+	elseif state.Name=='EMP' then
+		local torso=boss:FindFirstChild('Torso')
+		local attachment=torso and torso:FindFirstChild('EMPATTACH')
+		for _, name in {'EMP1','EMP2'} do
+			local root=attachment and attachment:FindFirstChild(name,true)
+			if value then effects(root,true,state.Groups.EMP) end
 		end
-	end
-end
-
-local function playAnimation(boss, animName)
-	local controller = boss:FindFirstChild("AnimationController")
-	local animations = boss:FindFirstChild("Animations")
-	local animObj = animations and animations:FindFirstChild(animName)
-	if not controller or not animObj then
-		warn("[SwordmasterClient] Missing animation:", animName)
-		return nil
-	end
-	local track = controller:LoadAnimation(animObj)
-	track:Play()
-	return track
-end
-
--- =========================================================
--- AA ORBS
--- Glowing cylinders that travel at a fixed speed toward
--- flying-tower targets. They "pop" after 5 seconds or on
--- arrival, whichever comes first. Players can outrun them.
--- =========================================================
-
-local ORB_SPEED = 30         -- studs per second
-local ORB_LIFETIME = 5       -- seconds before auto-pop
-local ORB_RADIUS = 0.5
-local ORB_LENGTH = 1.25
-local ORB_COLOR = Color3.fromRGB(255, 69, 69)
-
-local function spawnOrb(boss, targetTower)
-	local attachment = boss:FindFirstChild("Torso")
-		and boss.Torso:FindFirstChild("Core")
-		and boss.Torso.Core:FindFirstChild("PrimGlow")
-		and boss.Torso.Core.PrimGlow:FindFirstChild("Attachment")
-	if not attachment then return end
-
-	-- we track the target's HumanoidRootPart position each frame
-	local targetPart = targetTower:FindFirstChild("HumanoidRootPart") or targetTower.PrimaryPart
-	if not targetPart then return end
-
-	local orb = Instance.new("Part")
-	orb.Name = "AAOrb"
-	orb.Size = Vector3.new(ORB_RADIUS * 2, ORB_LENGTH, ORB_RADIUS * 2)
-	orb.Shape = Enum.PartType.Cylinder
-	orb.Anchored = true
-	orb.CanCollide = false
-	orb.CastShadow = false
-	orb.Material = Enum.Material.Neon
-	orb.Color = ORB_COLOR
-	orb.CFrame = CFrame.new(attachment.WorldPosition)
-	orb.Parent = VisualFolder
-
-	-- glow
-	local pointLight = Instance.new("PointLight")
-	pointLight.Brightness = 4
-	pointLight.Color = ORB_COLOR
-	pointLight.Range = 12
-	pointLight.Parent = orb
-
-	local spawnTime = os.clock()
-	local popped = false
-
-	local function popOrb()
-		if popped then return end
-		popped = true
-		-- quick scale-out tween
-		local tween = TweenService:Create(orb, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Size = Vector3.new(0.1, 0.1, 0.1),
-			Transparency = 1
-		})
-		tween:Play()
-		tween.Completed:Once(function()
-			orb:Destroy()
-		end)
-	end
-
-	-- move the orb every frame
-	local conn
-	conn = RunService.Heartbeat:Connect(function(dt)
-		if popped then
-			conn:Disconnect()
+		if not value then restore(state.Groups.EMP) end
+	elseif state.Name=='Rage' then
+		if not value then
+			restore(state.Groups.Laser)
+			if state.Endpoint then state.Endpoint:Destroy();state.Endpoint=nil end
 			return
 		end
-
-		if not alive(orb) then
-			conn:Disconnect()
-			return
-		end
-
-		-- auto-lifetime check
-		if os.clock() - spawnTime >= ORB_LIFETIME then
-			conn:Disconnect()
-			popOrb()
-			return
-		end
-
-		-- target may have died/moved
-		if not alive(targetPart) then
-			conn:Disconnect()
-			popOrb()
-			return
-		end
-
-		local targetPos = targetPart.Position
-		local currentPos = orb.Position
-		local toTarget = targetPos - currentPos
-		local dist = toTarget.Magnitude
-
-		local step = ORB_SPEED * dt * getGameSpeed()
-
-		if dist <= step + 0.5 then
-			-- arrived
-			conn:Disconnect()
-			popOrb()
-			return
-		end
-
-		local dir = toTarget.Unit
-		local newPos = currentPos + dir * step
-
-		-- orient cylinder so its length axis points toward target
-		-- Cylinders in Roblox have their length along X by default
-		orb.CFrame = CFrame.new(newPos, newPos + dir)
-			* CFrame.Angles(0, math.rad(90), 0)
-	end)
+		if state.Endpoint then return end
+		local weapon=boss:FindFirstChild('Weapon')
+		local handle=weapon and weapon:FindFirstChild('Handle')
+		local start=handle and handle:FindFirstChild('Start')
+		local laser=handle and handle:FindFirstChild('Laser')
+		if laser and not laser:IsA('Beam') then laser=laser:FindFirstChildWhichIsA('Beam',true) end
+		if not start or not start:IsA('Attachment') or not laser then return end
+		local endpoint=Instance.new('Part')
+		endpoint.Name='SwordmasterLaserEnd';endpoint.Size=Vector3.new(.1,.1,.1);endpoint.Transparency=1
+		endpoint.Anchored=true;endpoint.CanCollide=false;endpoint.CanTouch=false;endpoint.CanQuery=false
+		endpoint.Position=start.WorldPosition+start.WorldCFrame.LookVector*Settings.Abilities.Rage.LaserRange
+		local attachment=Instance.new('Attachment');attachment.Parent=endpoint;endpoint.Parent=Visual
+		state.Endpoint=endpoint;state.Muzzle=start
+		set(state.Groups.Laser,laser,'Attachment0',start);set(state.Groups.Laser,laser,'Attachment1',attachment)
+		set(state.Groups.Laser,laser,'Enabled',true)
+	end
 end
-
-AAOrbsClient.OnClientEvent:Connect(function(boss)
-	if not alive(boss) then return end
-
-	-- find all flying towers (same logic as server, client-side read)
-	local TowersFolder = Workspace:FindFirstChild("Towers")
-	if not TowersFolder then return end
-
-	local flyingTargets = {}
-	for _, tower in ipairs(TowersFolder:GetChildren()) do
-		local cfg = tower:FindFirstChild("Config")
-		local flying = cfg and cfg:FindFirstChild("Flying")
-		if flying and ((flying:IsA("BoolValue") and flying.Value) or true) then
-			local hrp = tower:FindFirstChild("HumanoidRootPart") or tower.PrimaryPart
-			if hrp then
-				flyingTargets[#flyingTargets + 1] = tower
-			end
+local function swordPosition(boss)
+	local sword=boss:FindFirstChild('Sword')
+	if sword and (sword:IsA('Model') or sword:IsA('BasePart')) then return sword:GetPivot().Position end
+	local root=boss.PrimaryPart or boss:FindFirstChild('Hitbox')
+	return root and root.Position
+end
+local function facing(position,direction,offset)
+	local up=math.abs(direction.Unit.Y)>.98 and Vector3.zAxis or Vector3.yAxis
+	return CFrame.lookAt(position,position+direction,up)*offset
+end
+local function launch(state,data)
+	if #Flights>=64 then return end
+	local folder=Rep:FindFirstChild('Particles')
+	local template=folder and folder:FindFirstChild('SwordMasterSword')
+	if not template or not (template:IsA('Model') or template:IsA('BasePart')) then return end
+	local from=data.From or swordPosition(state.Boss)
+	if not from then return end
+	local object=template:Clone()
+	for _, child in objects(object) do
+		if child:IsA('Script') or child:IsA('LocalScript') then child:Destroy()
+		elseif child:IsA('BasePart') then
+			child.Anchored=true;child.CanCollide=false;child.CanTouch=false;child.CanQuery=false
+		elseif child:IsA('ParticleEmitter') then child.Enabled=false end
+	end
+	local offset=template:GetAttribute('FrontOffset')
+	if typeof(offset)~='CFrame' then offset=CFrame.Angles(math.rad(-90),0,0) end
+	local direction=data.To-from
+	local frame=direction.Magnitude>1e-5 and facing(from,direction,offset) or CFrame.new(from)*offset
+	object:PivotTo(frame);object.Parent=Visual
+	table.insert(Flights,{Boss=state.Boss,CastId=state.Id,Id=data.Id,Object=object,From=from,To=data.To,
+		Duration=math.max(.01,data.Duration),ReturnAt=data.ReturnAt,Time=0,Offset=offset,Frame=frame})
+end
+local function swordImpact(state,data)
+	for _, flight in Flights do
+		if flight.Boss==state.Boss and flight.CastId==state.Id and flight.Id==data.Id then
+			flight.Impacted=true;emit(flight.Object,15)
+			break
 		end
 	end
-
-	-- fire up to 3 orbs, one per target (or random if fewer targets than orbs)
-	local ORB_COUNT = 3
-	for i = 1, ORB_COUNT do
-		if #flyingTargets == 0 then break end
-		local target = flyingTargets[math.random(1, #flyingTargets)]
-		task.delay((i - 1) * 0.2, function()
-			if alive(boss) then
-				spawnOrb(boss, target)
-			end
-		end)
-	end
-end)
-
--- =========================================================
--- EMP
--- Plays animation, enables EMP1 + EMP2 particles in torso.
--- =========================================================
-
-EMPClient.OnClientEvent:Connect(function(boss)
-	if not alive(boss) then return end
-
-	playAnimation(boss, "EMP")
-
-	local torso = boss:FindFirstChild("Torso")
-	if not torso then return end
-
-	local emp1 = torso:FindFirstChild("EMP1")
-	local emp2 = torso:FindFirstChild("EMP2")
-
-	if emp1 then setParticlesEnabled(emp1, true) end
-	if emp2 then setParticlesEnabled(emp2, true) end
-
-	task.delay(1.8, function()
-		if emp1 then setParticlesEnabled(emp1, false) end
-		if emp2 then setParticlesEnabled(emp2, false) end
-	end)
-end)
-
--- =========================================================
--- SWORD RAIN
--- Spawns swords 30 studs above targets, tweens down, sticks,
--- then flies back up and is destroyed.
--- AirstrikeField ring expands on impact.
--- =========================================================
-
-local SWORD_FALL_DURATION = 0.8  -- seconds to fall down
-local SWORD_STICK_DURATION = 2.5 -- seconds embedded in ground
-local SWORD_RISE_DURATION = 0.8  -- seconds to fly back up
-local SWORD_RISE_HEIGHT = 60     -- how high it flies on exit
-local FIELD_EXPAND_DURATION = 0.5
-
-SwordRainClient.OnClientEvent:Connect(function(boss, targets)
-	if not targets then return end
-
-	local gs = getGameSpeed()
-	
-	boss.HumanoidRootPart.Laugh:Play()
-
-	for i, tower in ipairs(targets) do
-		task.delay((i - 1) * 0.08, function()
-			if not alive(boss) then return end
-
-			local targetPart = tower:FindFirstChild("HumanoidRootPart") or tower.PrimaryPart
-			if not targetPart then return end
-
-			local targetPos = targetPart.Position
-			local spawnPos = targetPos + Vector3.new(0, 30, 0)
-
-			----------------------------------------------------------------
-			-- 🔥 TELEGRAPH PHASE (4 seconds BEFORE sword drops)
-			----------------------------------------------------------------
-			local warningField = AirstrikeFieldTemplate:Clone()
-			warningField.Parent = VisualFolder
-
-			local warningPart = warningField:IsA("BasePart") and warningField
-				or warningField:FindFirstChildWhichIsA("BasePart")
-
-			if warningPart then
-				warningPart.Anchored = true
-				warningPart.CanCollide = false
-				warningPart.CFrame = CFrame.new(targetPos + Vector3.new(0, 0.1, 0))
-				warningPart.Size = Vector3.new(0.5, 0.2, 0.5)
-
-				-- slowly pulse/expand during warning
-				local warnTween = TweenService:Create(
-					warningPart,
-					TweenInfo.new(4 / gs, Enum.EasingStyle.Linear),
-					{
-						Size = Vector3.new(10, 0.2, 10),
-						Transparency = 0.3
-					}
-				)
-				warnTween:Play()
-			end
-
-			-- wait for telegraph window
-			task.wait(4 / gs)
-
-			if warningField then
-				warningField:Destroy()
-			end
-
-			----------------------------------------------------------------
-			-- ⚔️ SWORD DROP PHASE
-			----------------------------------------------------------------
-			local sword = SwordTemplate:Clone()
-			sword.Parent = VisualFolder
-
-			local swordPart = sword.PrimaryPart
-			if not swordPart then return end
-
-		
-
-			local landPos = targetPos
-
-			local lookDir = (landPos - spawnPos).Unit
-			local baseCF = CFrame.lookAt(spawnPos, spawnPos + lookDir)
-			local rotatedCF = baseCF * CFrame.Angles(math.rad(-90), 0, 0)
-
-			sword:SetPrimaryPartCFrame(rotatedCF)
-
-			local fallTween = TweenService:Create(
-				swordPart,
-				TweenInfo.new(SWORD_FALL_DURATION / gs, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{
-					CFrame = CFrame.new(landPos) * CFrame.Angles(math.rad(-90), 0, 0)
-				}
-			)
-
-			fallTween:Play()
-			
-
-			fallTween.Completed:Once(function()
-				if not alive(sword) then return end
-
-				-- impact ring (keep your original behavior)
-				local field = AirstrikeFieldTemplate:Clone()
-				field.Parent = VisualFolder
-
-				local fieldPart = field:IsA("BasePart") and field
-					or field:FindFirstChildWhichIsA("BasePart")
-
-				if fieldPart then
-					fieldPart.Anchored = true
-					fieldPart.CanCollide = false
-					fieldPart.CFrame = CFrame.new(landPos + Vector3.new(0, 0.1, 0))
-
-					fieldPart.Size = Vector3.new(0.5, 0.2, 0.5)
-
-					local expandTween = TweenService:Create(
-						fieldPart,
-						TweenInfo.new(FIELD_EXPAND_DURATION / gs, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{
-							Size = Vector3.new(10, 0.2, 10),
-							Transparency = 1
-						}
-					)
-
-					expandTween:Play()
-					expandTween.Completed:Once(function()
-						field:Destroy()
-					end)
+	if state.Name=='SwordRain' then Explosions:Impact(state.Boss,data.Id,data.Position,data.Radius) end
+end
+local function cash(boss,amount)
+	clearCash(boss)
+	local head=boss:FindFirstChild('Head')
+	local attachment=head and head:FindFirstChild('AwardMoneyAttachment')
+	local billboard=attachment and attachment:FindFirstChild('CashCounter')
+	local label=billboard and billboard:FindFirstChild('Cash')
+	if not label then return end
+	local changed={}
+	set(changed,billboard,'Enabled',true);set(changed,label,'Text','+$'..tostring(amount))
+	set(changed,label,'TextTransparency',0)
+	Cash[boss]={Changed=changed,Time=0,Label=label,Position=label.Position}
+	set(changed,label,'Position',label.Position)
+end
+local function step(dt)
+	local gameSpeed=math.max(0,Info.GameSpeed.Value)
+	local elapsed=dt*gameSpeed
+	local running=Info.GameRunning.Value
+	if not running then Explosions:Clear() end
+	Explosions:Step(elapsed)
+	for boss,state in Active do
+		local stats=boss:FindFirstChild('EnemyStats')
+		local health=stats and stats:FindFirstChild('Health')
+		if not boss.Parent or not running or (health and health.Value<=0) then
+			stop(boss);Explosions:Clear(boss);clearCash(boss)
+		else
+			state.Time+=elapsed
+			local cfg=Settings.Abilities[state.Name]
+			if state.Time>cfg.Duration+.5 then stop(boss)
+			else
+				if state.Name=='SwordThrow' then
+					if state.Time>=cfg.ImpactAt and state.Time<cfg.ReturnAt and not state.SwordHidden then
+						visibility(boss:FindFirstChild('Sword'),1,state.Groups.Sword);state.SwordHidden=true
+					elseif state.Time>=cfg.ReturnAt and state.SwordHidden then restore(state.Groups.Sword);state.SwordHidden=nil end
+				elseif state.Name=='Rage' then
+					if state.Time>=cfg.ImpactAt and state.Time<cfg.RestoreAt and not state.SwordHidden then
+						visibility(boss:FindFirstChild('Sword'),1,state.Groups.Sword)
+						visibility(boss:FindFirstChild('BackSword'),0,state.Groups.BackSword);state.SwordHidden=true
+					elseif state.Time>=cfg.RestoreAt and state.SwordHidden then
+						restore(state.Groups.Sword);restore(state.Groups.BackSword);backHidden(boss);state.SwordHidden=nil
+					end
 				end
-
-				emitAll(sword, 30)
-
-				task.wait(SWORD_STICK_DURATION / gs)
-
-				if not alive(sword) then return end
-
-				local riseTween = TweenService:Create(
-					swordPart,
-					TweenInfo.new(SWORD_RISE_DURATION / gs, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-					{
-						Position = landPos + Vector3.new(0, SWORD_RISE_HEIGHT, 0)
-					}
-				)
-
-				riseTween:Play()
-				riseTween.Completed:Once(function()
-					sword:Destroy()
-				end)
-			end)
-		end)
-	end
-end)
--- =========================================================
--- FIRE BREATHE
--- Enables Swordmaster.Head.Dominus.Fire.Flame.Fire particle
--- while active. Affected towers get a Burn particle in their
--- torso that persists until the server stops burning them.
--- =========================================================
-
--- track active burn particles per tower so we don't double-spawn
-local activeBurns = {} -- [tower] = burnPart
-
-local function applyBurnVisual(tower)
-	if activeBurns[tower] then return end
-
-	local torso = tower:FindFirstChild("Torso") or tower:FindFirstChild("HumanoidRootPart")
-	if not torso then return end
-
-	local burn = BurnTemplate:Clone()
-	burn.Parent = VisualFolder
-
-	-- attach burn visually to tower so it follows movement
-	if burn:IsA("BasePart") then
-		burn.Anchored = false
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = burn
-		weld.Part1 = torso
-		weld.Parent = burn
-		burn.CFrame = torso.CFrame
-	else
-		for _, d in ipairs(burn:GetDescendants()) do
-			if d:IsA("BasePart") then
-				d.Anchored = false
-				local weld = Instance.new("WeldConstraint")
-				weld.Part0 = d
-				weld.Part1 = torso
-				weld.Parent = d
-				d.CFrame = torso.CFrame
-			end
-		end
-	end
-
-	activeBurns[tower] = burn
-
-	-- make sure it visually “feels alive” while burning
-	task.spawn(function()
-		while activeBurns[tower] == burn and alive(tower) do
-			-- small flicker pulse
-			setParticlesEnabled(burn, true)
-			task.wait(0.2)
-		end
-	end)
-
-	tower.AncestryChanged:Connect(function()
-		if not alive(tower) then
-			removeBurnVisual(tower)
-		end
-	end)
-end
-
-local function removeBurnVisual(tower)
-	local burn = activeBurns[tower]
-	if burn then
-		burn:Destroy()
-		activeBurns[tower] = nil
-	end
-end
-
-FireBreatheClient.OnClientEvent:Connect(function(boss, duration, primaryTarget)
-	if not alive(boss) then return end
-
-	-- flame particle
-	local flameParticle = boss:FindFirstChild("Head")
-		and boss.Head:FindFirstChild("Dominus")
-		and boss.Head.Dominus:FindFirstChild("Fire")
-		and boss.Head.Dominus.Fire:FindFirstChild("Flame")
-		and boss.Head.Dominus.Fire.Flame:FindFirstChild("Fire")
-
-	if flameParticle then
-		flameParticle.Enabled = true
-	end
-
-	local gs = getGameSpeed()
-	local breatheDuration = (duration or 3.5) / gs
-
-	local BURN_RADIUS = 10
-	local elapsed = 0
-	local burnedThisAbility = {}
-
-	local TowersFolder = workspace:FindFirstChild("Towers")
-
-	local conn
-	conn = RunService.Heartbeat:Connect(function(dt)
-		elapsed += dt
-
-		if elapsed >= breatheDuration then
-			conn:Disconnect()
-
-			if flameParticle and alive(boss) then
-				flameParticle.Enabled = false
-			end
-
-			for tower in pairs(burnedThisAbility) do
-				removeBurnVisual(tower)
-			end
-
-			return
-		end
-
-		if not alive(boss) then
-			conn:Disconnect()
-			if flameParticle then flameParticle.Enabled = false end
-			return
-		end
-
-		if not TowersFolder then return end
-
-		if not primaryTarget or not primaryTarget.PrimaryPart then return end
-
-		local origin = primaryTarget.PrimaryPart.Position
-
-		for _, tower in ipairs(TowersFolder:GetChildren()) do
-			if tower.PrimaryPart then
-				local dist = (tower.PrimaryPart.Position - origin).Magnitude
-
-				if dist <= BURN_RADIUS then
-					if not burnedThisAbility[tower] then
-						burnedThisAbility[tower] = true
-						if not burnedThisAbility[tower] then
-							burnedThisAbility[tower] = true
-							applyBurnVisual(tower)
+				-- Hard cutoffs also cover delayed/lost ChannelEnd packets.
+				local cutoff=cfg.ChannelEnd or cfg.EffectsEnd or cfg.BeamEnd
+				if cutoff and state.Time>=cutoff then channel(state,false) end
+				if state.Endpoint and state.Muzzle and state.Muzzle.Parent then
+					state.Endpoint.Position=state.Muzzle.WorldPosition+state.Muzzle.WorldCFrame.LookVector*cfg.LaserRange
+				end
+				for effect,entry in state.Sounds do
+					if effect.Parent then
+						if gameSpeed==0 and effect.IsPlaying then effect:Pause();entry.Paused=true
+						elseif gameSpeed>0 then
+							effect.PlaybackSpeed=gameSpeed
+							if entry.Paused then effect:Resume();entry.Paused=nil end
 						end
 					end
 				end
 			end
 		end
-	end)
-end)
-
--- =========================================================
--- ROCKET STORM
--- Rockets launch straight up, arc over, then nose-dive to
--- target. The part always faces its velocity direction.
--- =========================================================
-
-local ROCKET_LAUNCH_HEIGHT = 80    -- studs straight up
-local ROCKET_LAUNCH_SPEED = 75    -- studs/s during ascent
-local ROCKET_DIVE_SPEED = 82      -- studs/s during dive
-local ROCKET_SIZE = Vector3.new(0.6, 0.6, 2.5)
-local ROCKET_COLOR = Color3.fromRGB(255, 100, 40)
-
-local function fireRocket(boss, targetTower)
-	local hrp = boss:FindFirstChild("HumanoidRootPart") or boss:FindFirstChild("Torso")
-	if not hrp then return end
-
-	local startPos = hrp.Position + Vector3.new(
-		math.random(-4, 4), 2, math.random(-4, 4)
-	)
-	local apexPos = startPos + Vector3.new(
-		math.random(-20, 20), ROCKET_LAUNCH_HEIGHT, math.random(-20, 20)
-	)
-
-	local targetPart = targetTower:FindFirstChild("HumanoidRootPart") or targetTower.PrimaryPart
-	if not targetPart then return end
-
-	-- Build the rocket part
-	local rocket = Instance.new("Part")
-	rocket.Name = "SwordmasterRocket"
-	rocket.Size = ROCKET_SIZE
-	rocket.Anchored = true
-	rocket.CanCollide = false
-	rocket.CastShadow = false
-	rocket.Material = Enum.Material.Neon
-	rocket.Color = ROCKET_COLOR
-	rocket.CFrame = CFrame.new(startPos, startPos + Vector3.new(0, 1, 0))
-	rocket.Parent = VisualFolder
-	boss.HumanoidRootPart.Rockets:Play()
-	-- trail
-	local trail = Instance.new("Trail")
-	local a0 = Instance.new("Attachment") a0.Parent = rocket
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, 0, ROCKET_SIZE.Z / 2)
-	a1.Parent = rocket
-	trail.Attachment0 = a0
-	trail.Attachment1 = a1
-	trail.Lifetime = 0.35
-	trail.MinLength = 0
-	trail.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 200, 80)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 60, 10)),
-	})
-	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	trail.WidthScale = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	trail.Parent = rocket
-
-	-- smoke/fire particles
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Parent = rocket
-	sparks.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 180, 50)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(80, 80, 80)),
-	})
-	sparks.LightEmission = 1
-	sparks.LightInfluence = 0
-	sparks.Lifetime = NumberRange.new(0.15, 0.4)
-	sparks.Rate = 60
-	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(1, 0.05),
-	})
-	sparks.Speed = NumberRange.new(1, 4)
-	sparks.SpreadAngle = Vector2.new(30, 30)
-	sparks.Rotation = NumberRange.new(0, 360)
-
-	local gs = getGameSpeed()
-	local destroyed = false
-
-	local function destroyRocket()
-		if destroyed then return end
-		destroyed = true
-		sparks.Enabled = false
-		trail.Enabled = false
-		local ExplosionSound = Instance.new("Sound")
-		ExplosionSound.Parent = rocket
-		ExplosionSound.SoundId = "rbxassetid://262562442"
-		ExplosionSound:Play()
-		local flash = Instance.new("Part")
-		flash.Anchored = true
-		flash.CanCollide = false
-		flash.Size = Vector3.new(4, 4, 4)
-		flash.Shape = Enum.PartType.Ball
-		flash.Material = Enum.Material.Neon
-		flash.Color = Color3.fromRGB(255, 200, 80)
-		flash.CFrame = rocket.CFrame
-		flash.Parent = VisualFolder
-		local flashTween = TweenService:Create(flash,
-			TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(10, 10, 10), Transparency = 1 }
-		)
-		flashTween:Play()
-		flashTween.Completed:Once(function() flash:Destroy() end)
-		rocket:Destroy()
 	end
-
-	task.spawn(function()
-		-- PHASE 1: straight up to apex
-		local phase1Dist = (apexPos - startPos).Magnitude
-		local phase1Time = phase1Dist / (ROCKET_LAUNCH_SPEED * gs)
-		local elapsed = 0
-
-		while elapsed < phase1Time do
-			local dt = task.wait()
-			if destroyed then return end
-			elapsed += dt * gs
-			local t = math.clamp(elapsed / phase1Time, 0, 1)
-			local pos = startPos:Lerp(apexPos, t)
-			local vel = (apexPos - startPos).Unit
-			rocket.CFrame = CFrame.new(pos, pos + vel)
+	for index=#Flights,1,-1 do
+		local flight=Flights[index];flight.Time+=elapsed
+		local remove=not flight.Boss.Parent or not running or not flight.Object.Parent
+		local time=flight.Time
+		local position=flight.From:Lerp(flight.To,math.clamp(time/flight.Duration,0,1))
+		if flight.ReturnAt and time>flight.Duration then
+			local destination=swordPosition(flight.Boss) or flight.From
+			local progress=math.clamp((time-flight.Duration)/math.max(.01,flight.ReturnAt-flight.Duration),0,1)
+			position=flight.To:Lerp(destination,progress)
+			if progress>=1 then remove=true end
+		elseif not flight.ReturnAt and time>flight.Duration+.25 then remove=true end
+		if remove then flight.Object:Destroy();Flights[index]=Flights[#Flights];Flights[#Flights]=nil
+		else
+			local direction=position-flight.Frame.Position
+			local frame=direction.Magnitude>1e-5 and facing(position,direction,flight.Offset) or (flight.Frame+(position-flight.Frame.Position))
+			flight.Object:PivotTo(frame);flight.Frame=frame
 		end
-		rocket.CFrame = CFrame.new(apexPos, apexPos + (apexPos - startPos).Unit)
-
-		if destroyed then return end
-
-		-- brief pause at apex so the arc feels physical
-		task.wait(0.05)
-
-		-- PHASE 2: nose-dive toward target
-		local targetPos = targetPart.Position
-
-		-- recalculate in case tower moved slightly
-		local phase2Dist = (targetPos - apexPos).Magnitude
-		local phase2Time = phase2Dist / (ROCKET_DIVE_SPEED * gs)
-		elapsed = 0
-
-		while elapsed < phase2Time do
-			local dt = task.wait()
-			if destroyed then return end
-			elapsed += dt * gs
-			local t = math.clamp(elapsed / phase2Time, 0, 1)
-			-- use the live target position each frame so it tracks
-			local liveTarget = alive(targetPart) and targetPart.Position or targetPos
-			local pos = apexPos:Lerp(liveTarget, t)
-			local vel = (liveTarget - apexPos).Unit
-			rocket.CFrame = CFrame.new(pos, pos + vel)
+	end
+	for boss,state in Cash do
+		state.Time+=elapsed
+		if not running or not boss.Parent or not state.Label.Parent or state.Time>=2 then clearCash(boss)
+		else
+			local progress=math.clamp(state.Time/.45,0,1)
+			state.Label.Position=state.Position+UDim2.fromOffset(0,-18*progress)
+			state.Label.TextTransparency=math.clamp((state.Time-1.4)/.6,0,1)
 		end
-
-		destroyRocket()
-	end)
+	end
+	if next(Active)==nil and #Flights==0 and next(Cash)==nil and not Explosions:HasWork() and heartbeat then
+		heartbeat:Disconnect();heartbeat=nil
+	end
 end
-
-RocketStormClientEvent.OnClientEvent:Connect(function(boss, targets)
-	if not alive(boss) or not targets then return end
-
-	for i, tower in ipairs(targets) do
-		task.delay((i - 1) * 0.3, function()
-			if alive(boss) and tower and tower.Parent then
-				fireRocket(boss, tower)
-			end
-		end)
+local function wake()
+	if not heartbeat then heartbeat=RunService.Heartbeat:Connect(step) end
+end
+local connection=Remote.OnClientEvent:Connect(function(action,boss,name,data,id)
+	if not boss then return end
+	if action=='End' then
+		local state=Active[boss]
+		if state and state.Id==id then stop(boss) end
+		return
+	end
+	if not boss.Parent or not Info.GameRunning.Value then return end
+	if action=='Cash' then cash(boss,data);wake();return end
+	if not Settings.Abilities[name] then return end
+	if action=='Start' then
+		if id<=(LastIds[boss] or 0) then return end
+		LastIds[boss]=id;stop(boss)
+		Active[boss]={Boss=boss,Name=name,Id=id,Time=0,Sounds={},Groups={Sword={},BackSword={},Fire={},EMP={},Laser={}}}
+		wake();return
+	end
+	local state=Active[boss]
+	if not state or state.Id~=id or state.Name~=name then return end
+	if action=='SwordLaunch' and type(data)=='table' then launch(state,data)
+	elseif action=='SwordImpact' and type(data)=='table' then swordImpact(state,data)
+	elseif action=='ChannelStart' then channel(state,true)
+	elseif action=='ChannelEnd' then channel(state,false)
+	elseif action=='Impact' then
+		local torso=boss:FindFirstChild('Torso')
+		if name=='EMP' then channel(state,true)
+		elseif name=='ShieldRegen' then emit(torso and torso:FindFirstChild('Regeneration',true),Settings.Abilities.ShieldRegen.EmitCount)
+		elseif name=='Scream' or name=='Rage' then
+			emit(torso and torso:FindFirstChild('SPECKS'),30);emit(torso and torso:FindFirstChild('SPIKES'),30)
+		end
 	end
 end)
-
--- =========================================================
--- BLOCK  (simple visual acknowledgement — shield glow)
--- Server handles invulnerability; we just add a client glow.
--- =========================================================
-
-BlockClient.OnClientEvent:Connect(function(boss)
-	if not alive(boss) then return end
-
-	playAnimation(boss, "Block")
-
-	local torso = boss:FindFirstChild("Torso")
-	if not torso then return end
-
-	local shield = Instance.new("SelectionBox")
-	shield.Name = "BlockShield"
-	shield.Adornee = torso
-	shield.Color3 = Color3.fromRGB(255, 0, 0)
-	shield.LineThickness = 0.06
-	shield.SurfaceTransparency = 0.6
-	shield.SurfaceColor3 = Color3.fromRGB(255, 0, 0)
-	shield.Parent = torso
-
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 0, 0)
-	light.Brightness = 6
-	light.Range = 20
-	light.Parent = torso
-
-	-- fade out after 5 seconds (matches server BLOCK_DURATION)
-	task.delay(5, function()
-		if alive(shield) then
-			local fadeTween = TweenService:Create(shield,
-				TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ SurfaceTransparency = 1 }
-			)
-			fadeTween:Play()
-			fadeTween.Completed:Once(function()
-				shield:Destroy()
-				light:Destroy()
-			end)
-		end
-	end)
+script.Destroying:Connect(function()
+	connection:Disconnect()
+	for boss in Active do stop(boss) end
+	for boss in Cash do clearCash(boss) end
+	Explosions:Clear()
+	if heartbeat then heartbeat:Disconnect();heartbeat=nil end
 end)

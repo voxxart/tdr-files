@@ -4,7 +4,9 @@ import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 renderer=(root/'Tower Defense R/StarterPlayer/StarterPlayerScripts/EnemyRenderer.client.luau').read_text()
 codec=(root/'Tower Defense R/ReplicatedStorage/GameModules/EnemySyncCodec.luau').read_text()
-code='local source=[====['+renderer+']====]\nlocal codecSource=[====['+codec+']====]\n'+r'''
+motion=(root/'Tower Defense R/ReplicatedStorage/GameModules/SwordmasterMotion.luau').read_text()
+settings=(root/'Tower Defense R/ReplicatedStorage/GameModules/SwordmasterSettings.luau').read_text()
+code='local motionSource=[====['+motion+']====]\nlocal swordSettings=[====['+settings+']====]\n'+'local source=[====['+renderer+']====]\nlocal codecSource=[====['+codec+']====]\n'+r'''
 local function signal()
  local s={Entries={}}
  function s:Connect(fn) local c={Connected=true,F=fn}; function c:Disconnect() self.Connected=false end; table.insert(self.Entries,c); return c end
@@ -81,15 +83,19 @@ local bezier={new=function()
  return {GetPathLength=function() return 1000 end,CalculateUniformCFrame=function(_,a) return frame(vec(a*1000,0,0)) end}
 end}
 local events=node('Folder'); for _,key in {'ReplicateMob','RotateMob','EnemySync'} do events[key]={OnClientEvent=signal()} end
+events.SwordMaster=node('Folder');events.SwordMaster.Ability={OnClientEvent=signal()}
 local rep={Modules=node('Folder'),GameModules=node('Folder'),WaitForChild=function(_,key) assert(key=='Events'); return events end}
 rep.Modules.BezierPath='bezier'; rep.GameModules.EnemyData='data'; rep.GameModules.EnemySyncCodec='codec'; rep.GameModules.EnemyVisuals='visuals'
+rep.GameModules.SwordmasterMotion='swordMotion'
+local swordConfig=assert(loadstring(swordSettings))()
+local motionChunk=assert(loadstring(motionSource));setfenv(motionChunk,setmetatable({script={Parent={SwordmasterSettings='settings'}},require=function() return swordConfig end},{__index=getfenv()}));local swordMotion=motionChunk()
 local codecModule=assert(loadstring(codecSource))()
 local data={Settings={PathSampleCount=4,RegistrationBudget=64,RegistrationTimeout=10}}
 local render=signal()
 local env=setmetatable({script={Destroying=signal()},workspace=world,game={GetService=function(_,key)
  if key=='Workspace' then return world elseif key=='ReplicatedStorage' then return rep elseif key=='RunService' then return {BindToRenderStep=function(_,_,priority,fn) assert(priority==210); render:Connect(fn) end,UnbindFromRenderStep=function() end} else return {} end
-end},Vector3={new=vec},CFrame={new=frame,lookAt=lookAt},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
- require=function(id) if id=='bezier' then return bezier elseif id=='data' then return data elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
+end},Vector3={new=vec},CFrame={new=frame,lookAt=lookAt,Angles=function(_,y) return frame(vec(0,0,0),vec(math.cos(y),0,-math.sin(y))) end},task={spawn=function(fn) fn() end},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
+ require=function(id) if id=='bezier' then return bezier elseif id=='data' then return data elseif id=='swordMotion' then return swordMotion elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
  os={clock=function() return wall end}},{__index=getfenv()})
 local function enemy(id,far)
  local m=node('Model','Enemy'..id)
@@ -203,6 +209,25 @@ step(.1)
 assert(math.abs(initial.PrimaryPart.Position.X-beforeX-1)<1e-8 and initial.PrimaryPart.Position.Y==1,'return blended position instead of only rotation')
 step(.2);pathFacing()
 setSpeed(1)
+-- Swordmaster rotations share the same root update, pause with game time,
+-- ignore stale End packets, and return to the exact path orientation.
+events.SwordMaster.Ability.OnClientEvent:Fire('Start',initial,'Rage',nil,1)
+step(1.5)
+local spinning=initial.PrimaryPart.CFrame.LookVector
+assert(spinning.X<.99 and spinning.Z>.1,'rage did not rotate inside EnemyRenderer')
+setSpeed(0);step(10)
+assert(math.abs(initial.PrimaryPart.CFrame.LookVector.Z-spinning.Z)<1e-8,'pause advanced the spin')
+events.SwordMaster.Ability.OnClientEvent:Fire('End',initial,'Rage',nil,0)
+setSpeed(2);step(.25)
+assert(math.abs(initial.PrimaryPart.CFrame.LookVector.Z-spinning.Z)>.1,'stale End cleared the current spin')
+step(2.1);pathFacing()
+events.SwordMaster.Ability.OnClientEvent:Fire('End',initial,'Rage',nil,1)
+setSpeed(1)
+events.SwordMaster.Ability.OnClientEvent:Fire('Start',initial,'SwordSpin',nil,2)
+step(.29);pathFacing()
+step(.15);assert(initial.PrimaryPart.CFrame.LookVector.X<.99,'sword spin failed to rotate clockwise')
+step(.42);pathFacing()
+events.SwordMaster.Ability.OnClientEvent:Fire('End',initial,'SwordSpin',nil,2)
 -- Attribute replication can arrive after ChildAdded, without per-model connections.
 local delayed=enemy(2,false); delayed.Attributes.EnemyHeight=nil
 step(0.1); delayed.Attributes.EnemyHeight=1; step(0.1)

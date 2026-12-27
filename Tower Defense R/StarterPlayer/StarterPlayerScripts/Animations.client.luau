@@ -2240,7 +2240,10 @@ local AnimationRequestSerial = setmetatable({}, { __mode = "k" })
 local ActiveReaperTowerCasts = setmetatable({}, { __mode = "k" })
 -- Doombringer's ability tracks are server-owned; only its cached locomotion is local.
 local DoombringerAnimationLocks = setmetatable({}, { __mode = "k" })
+local SwordmasterAnimationLocks = setmetatable({}, { __mode = "k" })
 local function doombringerCasting(object)
+	local swordLocked=SwordmasterAnimationLocks[object]
+	if (swordLocked~=nil and swordLocked~=false) or (swordLocked==nil and object:GetAttribute("SwordmasterAbilityActive")==true) then return true end
 	local locked=DoombringerAnimationLocks[object]
 	if locked~=nil then return locked end
 	return object:GetAttribute("DoombringerAbilityActive")==true
@@ -2873,6 +2876,23 @@ local function handleReaperAbilityAnimation(action, reaper, abilityName, duratio
 		end
 	end
 end
+
+-- Swordmaster uses replicated server Action4 tracks for every queued ability.
+task.spawn(function()
+	local remote=events:WaitForChild("SwordMaster"):WaitForChild("Ability")
+	remote.OnClientEvent:Connect(function(action,model,_,_,id)
+		if not (model and model.Parent) then return end
+		if action=="Start" then
+			SwordmasterAnimationLocks[model]=id
+			stopAllModelAnimationTracks(model,0.05)
+		elseif action=="End" and SwordmasterAnimationLocks[model]==id then
+			SwordmasterAnimationLocks[model]=false
+			local stats=model:FindFirstChild("EnemyStats")
+			local hp=stats and stats:FindFirstChild("Health")
+			if not hp or hp.Value>0 then playAnimation(model,"Walk") end
+		end
+	end)
+end)
 
 -- Stop only cached local tracks. The server's Action4 ability track replicates
 -- independently and must not be loaded/played a second time on this client.

@@ -18,6 +18,9 @@ local EnemyData = require(ReplicatedStorage.GameModules:WaitForChild("EnemyData"
 local SyncCodec = require(ReplicatedStorage.GameModules:WaitForChild("EnemySyncCodec"))
 local EnemyVisuals = require(ReplicatedStorage.GameModules:WaitForChild("EnemyVisuals"))
 
+local SwordmasterMotion = require(ReplicatedStorage.GameModules:WaitForChild("SwordmasterMotion"))
+local SwordmasterSpins = setmetatable({}, {__mode = "k"})
+
 local Settings = EnemyData.Settings
 local SAMPLE_COUNT = Settings.PathSampleCount or 512
 local RETURN_TURN_DURATION = 0.25 -- Game seconds, after the attack-facing hold.
@@ -175,6 +178,7 @@ local function removeState(state)
 
 	if state.Model then
 		EnemyVisuals.Detach(state.Model)
+		SwordmasterSpins[state.Model] = nil
 		ByModel[state.Model] = nil
 	end
 
@@ -501,6 +505,19 @@ RotateMob.OnClientEvent:Connect(function(model, part, duration)
 	end
 end)
 
+-- Spins are orientation offsets inside this renderer, never a competing PivotTo loop.
+task.spawn(function()
+	local remote=Events:WaitForChild("SwordMaster"):WaitForChild("Ability")
+	remote.OnClientEvent:Connect(function(action,model,name,_,id)
+		if action=="Start" and (name=="Rage" or name=="SwordSpin") then
+			SwordmasterSpins[model]={Name=name,StartedAt=visualGameTime,Id=id}
+		elseif action=="End" then
+			local spin=SwordmasterSpins[model]
+			if spin and spin.Id==id then SwordmasterSpins[model]=nil end
+		end
+	end)
+end)
+
 local function applySync(id,alpha,speed,sequence,timestamp)
 	local state=ById[id]
 	if not state or not SyncCodec.IsNewer(sequence,state.Sequence) then return end
@@ -569,7 +586,7 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 				elseif distanceSquared > (Settings.NearRenderDistance or 120)^2 then hz = Settings.MidRenderHz or 30 end
 				if delta:Dot(camera.CFrame.LookVector) < 0 then hz = Settings.FarRenderHz or 10 end
 			end
-			if emerging or state.RotationPosition or state.ReturnRotation then hz = Settings.NearRenderHz or 60 end
+			if emerging or state.RotationPosition or state.ReturnRotation or SwordmasterSpins[model] then hz = Settings.NearRenderHz or 60 end
 			local interval = 1/math.max(hz,1)
 			if state.RenderHz ~= hz then
 				state.NextRender = wall + interval*(0.25+0.75*((state.Id*0.61803398875)%1))
@@ -653,6 +670,12 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 					baseCFrame = CFrame.new(baseCFrame.Position)
 						* returnRotation:Lerp(baseCFrame.Rotation, eased)
 				end
+			end
+
+			local spin = SwordmasterSpins[model]
+			if spin then
+				local angle = SwordmasterMotion.Angle(spin.Name, now - spin.StartedAt)
+				if angle then baseCFrame *= CFrame.Angles(0, angle, 0) end
 			end
 
 			state.Position = baseCFrame.Position

@@ -1,0 +1,36 @@
+-- Durations and cooldowns are game seconds. Cooldowns restart after a cast ends.
+return {
+	Recovery = 4,
+	EnrageRatio = 0.25,
+	RageSpeedMultiplier = 1.3,
+	Order = {'SwordThrow', 'SwordSpin', 'FireBreathe', 'Scream', 'EMP', 'SwordRain', 'Summon', 'ShieldRegen'},
+	-- Preserve existing cash checkpoints and pool, independently of the attack queue.
+	RewardThresholds = {200000, 160000, 125000, 92500, 60000, 38500, 20000},
+	RewardPool = 40000,
+	NearDefeatHealth = 250,
+	Summons = {
+		{Name='Endbringer', Count=1, HealthMultiplier=1, SpeedMultiplier=1},
+		{Name='Glider', Count=3, HealthMultiplier=1, SpeedMultiplier=1},
+		{Name='Dark Knight', Count=2, HealthMultiplier=1, SpeedMultiplier=1},
+		{Name='Enforcer', Count=1, HealthMultiplier=1, SpeedMultiplier=1},
+	},
+	Abilities = {
+		SwordThrow = {Cooldown=22, Animation='SwordThrow', Duration=1.17, ImpactAt=0.55,
+			ReturnAt=0.90, FlightTime=0.15, Range=200, Damage=300, SplashDamage=150, Radius=3, Stun=5, Freeze=true, Face=true},
+		SwordRain = {Cooldown=80, Animation='SwordRain', Duration=3, ImpactAt=0.60,
+			Count=5, FlightTime=0.60, Height=100, Damage=600, Radius=2, Stun=10, Freeze=true},
+		FireBreathe = {Cooldown=30, Animation='FireBreathe', Duration=3, ImpactAt=0.30,
+			ChannelEnd=2.90, DPS=140, Tick=0.20, Freeze=true, Face=true},
+		Scream = {Cooldown=40, Animation='Scream', Duration=1.72, ImpactAt=0.77,
+			NearDamage=1000, Damage=185, UnitDamage=185, Radius=5, Freeze=true},
+		EMP = {Cooldown=35, Animation='EMP', Duration=1.40, ImpactAt=0.60, EffectsEnd=1.15,
+			Damage=200, AirDamage=800, Stun=5, AirStun=8, Freeze=true},
+		Summon = {Cooldown=100, Animation='Summon', Duration=3.20, ImpactAt=0.80, Freeze=true},
+		SwordSpin = {Cooldown=18, Animation='SwordSpin', Duration=0.85, ImpactAt=0.30,
+			Damage=250, Radius=5, Stun=3, Turns=1, Freeze=true},
+		ShieldRegen = {Cooldown=60, Animation='ShieldRegen', OptionalAnimation=true, Duration=0.50,
+			ImpactAt=0, Amount=5000, EmitCount=30, Freeze=false},
+		Rage = {Animation='Rage', Duration=6.50, ImpactAt=0.50, BeamStart=1, BeamEnd=6,
+			RestoreAt=6.20, Damage=300, UnitDamage=600, BeamDamage=200, Stun=8, Turns=6, LaserRange=300, Freeze=true},
+	},
+}
