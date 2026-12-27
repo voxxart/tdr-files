@@ -1,6 +1,8 @@
 -- Boss ability logic is isolated per entity; BossScope owns all delayed work.
 local Scope = require(script.Parent.Parent.BossScope)
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local TowerDamage = require(script.Parent.Parent.Behaviors.TowerDamage)
+local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
@@ -36,9 +38,9 @@ local function isValidTower(tower)
 	if not tower or tower.Parent ~= TowersFolder then return false end
 	local cfg = tower:FindFirstChild("Config")
 	local health = cfg and cfg:FindFirstChild("Health")
-	return tower.PrimaryPart and cfg and health
-		and health:FindFirstChild("HealthValue")
-		and health:FindFirstChild("MaxHealth")
+	local value = health and health:FindFirstChild("HealthValue")
+	return tower.PrimaryPart and cfg and value and value.Value > 0
+		and not tower:GetAttribute("Dying") and health:FindFirstChild("MaxHealth")
 end
 
 local function schedule(enemy, s, minCd, maxCd)
@@ -87,6 +89,7 @@ end
 
 -- Gets or creates a temporary center attachment on a part
 local function getOrMakeTempAttachment(part)
+	if not part or not part.Parent then return nil end
 	local att = part:FindFirstChild("_TempBeamAtt")
 	if not att then
 		att = scope:Own(Instance.new("Attachment"))
@@ -124,6 +127,7 @@ end
 local BEAM_LIFETIME = 0.45 -- seconds the beam is visible
 
 local function fireBeam(fromAttachment, toAttachment)
+	if not fromAttachment or not toAttachment or not fromAttachment.Parent or not toAttachment.Parent then return end
 	local beam = scope:Own(Instance.new("Beam"))
 	beam.Attachment0 = fromAttachment
 	beam.Attachment1 = toAttachment
@@ -157,32 +161,17 @@ end
 ---------------------------------------------------------
 -- STUN
 ---------------------------------------------------------
-local function stunTower(tower)
+local function stunTower(tower, generation)
 	if not isValidTower(tower) then return end
-	local cfg = tower.Config
-	
-	local ST
-	if workspace.Info.Modifiers["Death Wish"].Value == true then
-		ST  = 5
-	else
-		ST = 5
-	end
-
-	local stunValue = cfg:FindFirstChild("Stunned")
-	if not stunValue then
-		stunValue = Instance.new("NumberValue")
-		stunValue.Name = "Stunned"
-		stunValue.Value = ST
-		stunValue.Parent = cfg
-	else
-		stunValue.Value = ST
-	end
+	TowerDamage.Apply(tower, 75, generation)
+	if isValidTower(tower) then StunLifetime.Apply(tower.Config, 5) end
 end
 
 ---------------------------------------------------------
 -- CHAIN STUN BEHAVIOR
 ---------------------------------------------------------
 local function doChainStun(enemy)
+	local generation = Match.Capture()
 	local primaryTarget = findNearestTower(enemy)
 	if not primaryTarget then return end
 	
@@ -219,7 +208,7 @@ local function doChainStun(enemy)
 		for i, tower in ipairs(chain) do
 			if not isValidTower(tower) then continue end
 
-			stunTower(tower)
+			stunTower(tower, generation)
 
 			local toAtt = getTowerAttachment(tower)
 

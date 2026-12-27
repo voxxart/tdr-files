@@ -10,11 +10,16 @@ local Economy = {}
 local orbs, holds = {}, {}
 local ledger = Ledger.new()
 local generation, cashElapsed = nil, 0
+function Economy.IncomeValue(config)
+ if not config then return nil end
+ local value=(config:FindFirstChild('Farm') and config:FindFirstChild('Cash')) or config:FindFirstChild('CashReward')
+ return if value and (value:IsA('IntValue') or value:IsA('NumberValue')) then value else nil
+end
 local function release(tower) ledger:Release(tower) end
 local function acquire(tower)
 	return ledger:Acquire(tower, function()
 		local config = tower:FindFirstChild('Config')
-		local cash = config and config:FindFirstChild('Cash')
+		local cash = Economy.IncomeValue(config)
 		if not cash or config:FindFirstChild('EcoDebuff') or config:FindFirstChild('OriginalCash') then return nil end
 		local original = cash:Clone(); original.Name = 'OriginalCash'; original.Parent = config
 		local flag = Instance.new('BoolValue'); flag.Name = 'EcoDebuff'; flag.Value = true; flag.Parent = config
@@ -75,7 +80,7 @@ local function drain()
 	Rep.Events.AnimateEnemy:FireAllClients(enemy, 'CoinFlip', nil)
 	for _, player in Players:GetPlayers() do
 		local cash = player:FindFirstChild('Cash')
-		if cash then Rep.Events.MoneyDebuff:FireClient(player); cash.Value -= 1000 end
+		if cash then Rep.Events.MoneyDebuff:FireClient(player); cash.Value = math.max(0, cash.Value - 1000) end
 	end
 end
 local scanElapsed = 0
@@ -108,7 +113,7 @@ RunService.Heartbeat:Connect(function(dt)
 		else
 			for _, tower in workspace.Towers:GetChildren() do
 				local config = tower:FindFirstChild('Config')
-				if Targeting.Valid(tower, workspace.Towers) and config and config:FindFirstChild('Farm') and not config:FindFirstChild('Flying') then
+				if Targeting.Valid(tower, workspace.Towers) and Economy.IncomeValue(config) and not config:FindFirstChild('Flying') then
 					local delta = tower.PrimaryPart.Position - orb.Model.Position
 					if delta.X * delta.X + delta.Z * delta.Z <= 25 and not orb.Affected[tower] and acquire(tower) then
 						orb.Affected[tower] = true

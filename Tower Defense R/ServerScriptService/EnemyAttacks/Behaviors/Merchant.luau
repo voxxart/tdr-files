@@ -18,7 +18,7 @@ function Merchant.new(enemy)
 			local hitbox = enemy:FindFirstChild('Hitbox')
 			if not hitbox then return end
 			for _, tower in workspace.Towers:GetChildren() do
-				if Targeting.Valid(tower, workspace.Towers) and tower.Config:FindFirstChild('Farm')
+				if Targeting.Valid(tower, workspace.Towers) and Economy.IncomeValue(tower.Config)
 					and not tower.Config:FindFirstChild('Flying') and not tower.Config:FindFirstChild('EcoDebuff') then
 					local d = tower.PrimaryPart.Position - hitbox.Position
 					local distance = d.X * d.X + d.Z * d.Z
