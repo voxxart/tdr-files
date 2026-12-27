@@ -1,6 +1,7 @@
 
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ReaperContracts=require(script.Parent.ReaperContractService)
 
 
 local RewardEvent = ReplicatedStorage:WaitForChild("AwardReward")
@@ -11,7 +12,11 @@ local getDataFunc = ReplicatedStorage:WaitForChild("GetData")
 
 -- SERVER HANDLER
 RewardEvent.OnServerEvent:Connect(function(plr, RewardType, RewardName)
-print("Reward Received")
+	-- Reaper claims must be validated on the server, including forged direct events.
+	if RewardName=="Reaper" then
+		if RewardType=="Tower" then ReaperContracts.ClaimBound(plr) end
+		return
+	end
 	local PlayerDataModule = _G.ShopServer
 	local data = PlayerDataModule.GetPlayerData(plr)
 	if not data then return end

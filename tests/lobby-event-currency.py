@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 s=(root/'Tower Defense R (Lobby)/ServerScriptService/ShopServer.server.luau').read_text()
 publish=s[s.index('local function publishEventCurrency('):s.index('local QuestCatalogs=')]
 bp=s[s.index('\tlocal function BPlevelUp()'):s.index('\n\tlevelUp()',s.index('\tlocal function BPlevelUp()'))]
-save=s[s.index('local function SaveData('):s.index('-- Player leaving',s.index('local function SaveData('))]
+save=s[s.index('local function SaveData('):s.index('-- Reaper\'s client contract',s.index('local function SaveData('))]
 wallet=(root/'Tower Defense R/ServerScriptService/EventCurrencySystem/Wallet.luau').read_text().replace('local Config=require(game.ReplicatedStorage.GameModules.EventCurrencyConfig)','local Config=EventCurrencyConfig')
 profile=(root/'Tower Defense R/ReplicatedStorage/GameModules/CrateProfile.luau').read_text()
 code='local CrateProfile=(function()\n'+profile+'\nend)()\n'+r'''

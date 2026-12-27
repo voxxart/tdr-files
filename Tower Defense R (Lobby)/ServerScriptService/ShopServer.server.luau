@@ -2,6 +2,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ReaperContracts=require(script.Parent.ReaperContractService)
 local MAX_SELECTED_TOWERS = 6
 local matchmaking
 
@@ -418,9 +419,25 @@ local function SaveData(player)
 	return false
 end
 
+-- Reaper's client contract uses these same server-owned requirements and price.
+local reaperContracts=ReaperContracts.Bind({Definition=require(QuestModules.ReaperContract),
+ GetData=function(player) return data[player.UserId] end,SaveData=SaveData,Now=os.clock,
+ HasBadge=function(player,id) return BadgeService:UserHasBadgeAsync(player.UserId,id) end,
+ Publish=function(player)
+  if player.Parent~=Players then return end
+  local current=data[player.UserId];if not current then return end
+  local update=Events:FindFirstChild("UpdateDataUI");if update then update:FireClient(player,current) end
+  local refresh=ReplicatedStorage:FindFirstChild("Refresh");if refresh then refresh:FireClient(player) end
+ end,
+ Notify=function(player)
+  if player.Parent==Players then ReplicatedStorage.Messages:FireClient(player,"Purchase","You have unlocked Reaper! Great Job!") end
+ end,
+})
+
 -- Player leaving
 Players.PlayerRemoving:Connect(function(player)
 	SaveData(player)
+	reaperContracts:Forget(player)
 	data[player.UserId] = nil
 end)
 
@@ -533,6 +550,7 @@ ReplicatedStorage.InteractItem.OnServerInvoke = function(player, itemName)
 	if shopItem and playerData then
 		ReplicatedStorage.GuiInteracted:FireClient(player)
 		local status = getItemStatus(player, itemName)
+		if itemName=="Reaper" and status=="Sale" then return playerData end
 
 		if status == "Sale" and shopItem.Price <= playerData.Coins and shopItem.GemTower == false then
 			-- purchase
@@ -987,6 +1005,7 @@ local contractPurchaseLocks = {}
 
 ReplicatedStorage.PurchaseQuest.OnServerInvoke = function(player, itemName)
 	if typeof(itemName) ~= "string" then return false end
+	if itemName=="Reaper" then return ReaperContracts.PurchaseBound(player) end
 	local playerData = data[player.UserId]
 	if not playerData then return false end
 

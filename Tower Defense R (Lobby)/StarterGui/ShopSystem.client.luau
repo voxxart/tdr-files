@@ -22,6 +22,7 @@ local CollectionService = game:GetService("CollectionService")
 local towers        = require(ReplicatedStorage:WaitForChild("TowerShop"))
 local SkinModule    = require(ReplicatedStorage:WaitForChild("SkinShop"))
 local TowerIcons    = require(ReplicatedStorage.GameModules:WaitForChild("TowerIcons"))
+local ReaperContract = require(ReplicatedStorage.GameModules:WaitForChild("ReaperContract"))
 local NametagModule = require(ReplicatedStorage.GameModules:WaitForChild("Nametags"))
 local TowerRepo     = ReplicatedStorage:WaitForChild("TowerViewport")
 
@@ -1693,7 +1694,7 @@ local function updateItems()
 		table.insert(playerData.OwnedTowers, "impasta")
 	end
 
-	if hasHallowsEveEasyBadge or hasHallowsEveHardBadge and not ownsTower("Reaper") then
+	if (hasHallowsEveEasyBadge or hasHallowsEveHardBadge) and not ownsTower("Reaper") then
 		ReplicatedStorage.AwardReward:FireServer("Tower", "Reaper")
 	end
 
@@ -1791,6 +1792,15 @@ local CONTRACTS = {
 		{objective("HardWins",50)}, {objective("Level",75)}, {objective("Kills",500000)} }},
 }
 
+local reaperParts,reaperDescriptions={},{}
+for _,requirement in ipairs(ReaperContract.Requirements) do
+ table.insert(reaperParts,{objective(requirement.Stat,requirement.Goal)})
+ table.insert(reaperDescriptions,requirement.Text)
+end
+CONTRACTS.Reaper={unlock=ReaperContract.Unlock,rewardType="Tower",reward=ReaperContract.Reward,
+ quests=reaperParts,descriptions=reaperDescriptions,price=ReaperContract.Price,currency=ReaperContract.Currency,
+ strictProgress=true,autoCompleteOwned=true}
+
 local function normalizedContractName(name)
 	return string.lower(tostring(name):gsub("[^%w]", ""))
 end
@@ -1828,7 +1838,7 @@ local function getObjectiveProgress(parts)
 	for _, part in ipairs(parts) do
 		local goal=part.goal
 		local value=part.badge and (getContractBadge(part.badge) and 1 or 0)
-			or (tonumber(playerData[part.key]) or 0)
+			or ReaperContract.Stat(playerData,part.key)
 		current += math.clamp(value,0,goal)
 		needed += goal
 	end
@@ -1935,7 +1945,7 @@ end
 local function updateContractCard(card, config)
 	local unlocked=isContractUnlocked(config)
 	local owned=isContractOwned(config)
-	local completed=true
+	local completed=if config.autoCompleteOwned then (owned or ReaperContract.Complete(playerData)) else true
 	local questsContainer=card:FindFirstChild("Quests")
 	if questsContainer then
 		local scroll=questsContainer:FindFirstChild("ScrollingFrame") or questsContainer
@@ -1953,13 +1963,18 @@ local function updateContractCard(card, config)
 				local label=questRow:FindFirstChild("Quest1",true)
 				local baseText=""
 				if label and label:IsA("TextLabel") then
-					if not _contractBaseText[label] then
-						_contractBaseText[label]=label.Text:gsub("%s*%[QUEST COMPLETE%]$", "")
+					if config.descriptions and config.descriptions[entry.index] then
+						_contractBaseText[label]=config.descriptions[entry.index]
+					end
+					if not _contractBaseColors[label] then
+						_contractBaseText[label]=_contractBaseText[label] or label.Text:gsub("%s*%[QUEST COMPLETE%]$", "")
 						_contractBaseColors[label]={label.TextColor3,label.TextStrokeColor3}
 					end
 					baseText=_contractBaseText[label]
 				end
-				local current, needed=getDisplayedProgress(parts,baseText)
+				local current, needed
+				if config.strictProgress then current,needed=getObjectiveProgress(parts) else current,needed=getDisplayedProgress(parts,baseText) end
+				if owned and config.autoCompleteOwned then current=needed end
 				local done=needed>0 and current>=needed
 				completed=completed and done
 				if label and label:IsA("TextLabel") then
@@ -2019,7 +2034,7 @@ local function updateContractCard(card, config)
 				if purchaseText:GetAttribute("ContractOriginalText")==nil then
 					purchaseText:SetAttribute("ContractOriginalText",purchaseText.Text)
 				end
-				purchaseText.Text=purchased and "Owned" or purchaseText:GetAttribute("ContractOriginalText")
+				purchaseText.Text=purchased and "Owned" or (config.price and Comma(config.price) or purchaseText:GetAttribute("ContractOriginalText"))
 
 				-- Swap the purchase-label gradient to Owned once the contract is purchased.
 				-- Restore the original gradient(s) if it is not purchased.
@@ -2104,6 +2119,7 @@ local function claimContract(config)
 	end)
 end
 local function buyContract(config)
+	if isContractOwned(config) or isContractUnlocked(config) then return end
 	-- The old handler only checked UnlockedQuests. It did not provide a purchase API.
 	-- This optional event must be implemented/verified server-side before buying can work.
 	local remote=ReplicatedStorage:FindFirstChild("PurchaseQuest")
