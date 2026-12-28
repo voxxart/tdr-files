@@ -266,11 +266,17 @@ assert(hp(spinAir)==1000 and hp(spinAviator)==1000 and not spinAir.Config.Stunne
 advance(.55);assert(not b:GetAttribute('SwordmasterAbilityActive') and b.EnemyStats.Speed.Value==8)
 -- Regeneration runs on the requested sixty-second interval and caps at max shield.
 b,behavior=makeBoss('ShieldRegen',nil,60)
+local optionalAnimation=b.Animations.ShieldRegen;optionalAnimation.Parent=nil
+local trackCount=#tracked
 advance(59.999);assert(#rows('Ability','Start',b)==0)
 advance(.102);assert(b.EnemyStats.ShieldHealth.Health.Value==6000 and b.EnemyStats.Speed.Value==8)
+assert(b:GetAttribute('SwordmasterAbilityActive') and b:GetAttribute('SwordmasterAnimationActive')==false and #tracked==trackCount)
+assert(rows('Ability','Start',b)[1].Args[4].BlockWalk==false,'missing optional animation stopped Walk')
 advance(.5);assert(not b:GetAttribute('SwordmasterAbilityActive'))
 b.EnemyStats.ShieldHealth.Health.Value=9000
+optionalAnimation.Parent=b.Animations
 advance(60.1);assert(b.EnemyStats.ShieldHealth.Health.Value==10000 and #rows('Ability','Start',b)==2)
+assert(rows('Ability','Start',b)[2].Args[4].BlockWalk==true and #tracked==trackCount+1,'available optional track did not replace Walk')
 -- Summon resolves the configured roster through existing path-aware summon ownership.
 b,behavior=makeBoss('Summon');at=start(b)
 advance(.799);local spawnBefore=#rows('Spawn')

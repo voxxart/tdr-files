@@ -13,7 +13,8 @@ paths={
 }
 animations=(base/'StarterPlayer/StarterPlayerScripts/Animations.client.luau').read_text()
 a=animations.index('local DoombringerAnimationLocks =');locks=animations[a:animations.index('local PreloadingAnimationIds =',a)]
-a=animations.index('-- Swordmaster uses replicated server Action4');handler=animations[a:animations.index('-- Stop only cached local tracks.',a)]
+a=animations.index("-- Swordmaster's optional casts preserve Walk");handler=animations[a:animations.index('-- Stop only cached local tracks.',a)]
+a=animations.index('local function stopAllModelAnimationTracks(');stopper=animations[a:animations.index('local function handleReaperAbilityAnimation(',a)]
 code='local sources={}\n'+''.join(f'sources.{k}=[====[{p.read_text()}]====]\n' for k,p in paths.items())
 code+=r'''
 local fixture=assert(loadstring(sources.fixture))();local geo=assert(loadstring(sources.geometry))()(fixture)
@@ -184,8 +185,15 @@ code+='\n'+locks+r'''
 local stops,walks=0,0
 local task={spawn=function(fn) fn() end}
 local events=events
-local function stopAllModelAnimationTracks() stops+=1 end
-local function playAnimation(model,name) assert(name=='Walk');walks+=1 end
+local AnimationStates,PendingAnimationPlay,AnimationRequestSerial={},{},{}
+local walkTrack=node('AnimationTrack','Walk');walkTrack.Looped=true;walkTrack:Play()
+AnimationStates[b]={Tracks={Walk=walkTrack}}
+local function playAnimation(model,name)
+ assert(name=='Walk' and not doombringerCasting(model));walks+=1;walkTrack:Play()
+end
+'''+stopper+r'''
+local originalStop=stopAllModelAnimationTracks
+stopAllModelAnimationTracks=function(...) stops+=1;originalStop(...) end
 '''+handler+r'''
 running.Value=true
 b:SetAttribute('SwordmasterAbilityActive',true)
@@ -193,7 +201,28 @@ assert(doombringerCasting(b),'late observer did not honor replicated cast lock')
 remote.OnClientEvent:Fire('Start',b,'Rage',nil,20);assert(stops==1 and doombringerCasting(b))
 remote.OnClientEvent:Fire('End',b,'Rage',nil,19);assert(doombringerCasting(b) and walks==0)
 remote.OnClientEvent:Fire('End',b,'Rage',nil,20);assert(not doombringerCasting(b) and walks==1)
-print('Swordmaster presentation passed: throw hide/recall, tip-first launch/rain/recall with pivot compensation, DemoExplosion, bounded FX, fire/EMP/regen timing, pause/speed, weapon swap, beam cleanup, motion easing, cached-animation ownership and stale packet guards')
+-- No optional track: retain Walk and its current playback position throughout regen.
+walkTrack.TimePosition=.42
+b:SetAttribute('SwordmasterAnimationActive',false)
+remote.OnClientEvent:Fire('Start',b,'ShieldRegen',{BlockWalk=false},21)
+assert(stops==1 and walkTrack.IsPlaying and walkTrack.TimePosition==.42 and not doombringerCasting(b))
+remote.OnClientEvent:Fire('End',b,'ShieldRegen',nil,21)
+assert(walks==1 and walkTrack.IsPlaying and walkTrack.TimePosition==.42,'optional regen restarted Walk')
+-- A late observer uses the server attribute even before its Start packet arrives.
+local observer=boss();observer:SetAttribute('SwordmasterAbilityActive',true);observer:SetAttribute('SwordmasterAnimationActive',false)
+assert(not doombringerCasting(observer),'missing optional track blocked a late observer')
+observer:SetAttribute('SwordmasterAnimationActive',true);assert(doombringerCasting(observer))
+-- A newer normal cast still stops Walk; a stale optional End cannot unlock it.
+remote.OnClientEvent:Fire('Start',b,'Rage',{BlockWalk=true},22)
+assert(stops==2 and not walkTrack.IsPlaying and doombringerCasting(b))
+remote.OnClientEvent:Fire('End',b,'ShieldRegen',nil,21);assert(doombringerCasting(b) and not walkTrack.IsPlaying)
+remote.OnClientEvent:Fire('End',b,'Rage',nil,22);assert(walkTrack.IsPlaying and walks==2)
+-- Optional animation present: use its replacement track and restore Walk at the end.
+remote.OnClientEvent:Fire('Start',b,'ShieldRegen',{BlockWalk=true},23)
+assert(stops==3 and not walkTrack.IsPlaying and doombringerCasting(b))
+remote.OnClientEvent:Fire('End',b,'ShieldRegen',nil,23);assert(walkTrack.IsPlaying and walks==3)
+
+print('Swordmaster presentation passed: throw hide/recall, tip-first launch/rain/recall with pivot compensation, DemoExplosion, bounded FX, fire/EMP/regen timing, pause/speed, weapon swap, beam cleanup, motion easing, cached-animation ownership, optional-regen Walk preservation and stale packet guards')
 '''
 with tempfile.TemporaryDirectory() as directory:
  path=Path(directory)/'swordmaster-presentation.luau';path.write_text(code)

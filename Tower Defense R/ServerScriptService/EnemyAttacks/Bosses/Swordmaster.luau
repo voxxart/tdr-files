@@ -322,7 +322,10 @@ return function(boss)
 		if state.Track then pcall(state.Track.Stop,state.Track,0.05);state.Track=nil end
 		for effect in state.Sounds do if effect.Parent and effect.Looped then effect:Stop() end end
 		table.clear(state.Sounds)
-		if boss.Parent then boss:SetAttribute('SwordmasterAbilityActive',false);boss:SetAttribute('SwordmasterCurrentAbility',nil) end
+		if boss.Parent then
+			boss:SetAttribute('SwordmasterAbilityActive',false);boss:SetAttribute('SwordmasterCurrentAbility',nil)
+			boss:SetAttribute('SwordmasterAnimationActive',false)
+		end
 		broadcast('End')
 		local cfg=state.Current and Settings.Abilities[state.Current]
 		if cfg and cfg.Freeze and speed and speed.Parent then speed.Value=originalSpeed and originalSpeed.Value or state.PreviousSpeed end
@@ -333,12 +336,16 @@ return function(boss)
 		state.Current=name;state.CastId+=1;state.StartedAt=Match.Now();state.AnimationLength=nil
 		state.PreviousSpeed=speed and speed.Value
 		if cfg.Freeze and speed then scope:Set(speed,'Value',0) end
-		boss:SetAttribute('SwordmasterAbilityActive',true);boss:SetAttribute('SwordmasterCurrentAbility',name)
-		broadcast('Start')
-		if cfg.Face and valid(target) then Mob.FacePart(boss,target.PrimaryPart,cfg.Duration) end
 		task.spawn(function()
 			local ok,err=xpcall(function()
 				state.Track=trackFor(name)
+				-- Optional, moving casts without a track must preserve cached Walk.
+				local blockWalk=cfg.Freeze==true or not cfg.OptionalAnimation or state.Track~=nil
+				boss:SetAttribute('SwordmasterCurrentAbility',name)
+				boss:SetAttribute('SwordmasterAnimationActive',blockWalk)
+				boss:SetAttribute('SwordmasterAbilityActive',true)
+				broadcast('Start',{BlockWalk=blockWalk})
+				if cfg.Face and valid(target) then Mob.FacePart(boss,target.PrimaryPart,cfg.Duration) end
 				if state.Track then state.Track:Play(0.05,1,1);syncAnimation() end
 				handlers[name](cfg,target)
 				waitUntil(cfg.Duration)

@@ -2243,7 +2243,9 @@ local DoombringerAnimationLocks = setmetatable({}, { __mode = "k" })
 local SwordmasterAnimationLocks = setmetatable({}, { __mode = "k" })
 local function doombringerCasting(object)
 	local swordLocked=SwordmasterAnimationLocks[object]
-	if (swordLocked~=nil and swordLocked~=false) or (swordLocked==nil and object:GetAttribute("SwordmasterAbilityActive")==true) then return true end
+	if swordLocked and swordLocked.BlockWalk then return true end
+	if swordLocked==nil and object:GetAttribute("SwordmasterAbilityActive")==true
+		and object:GetAttribute("SwordmasterAnimationActive")~=false then return true end
 	local locked=DoombringerAnimationLocks[object]
 	if locked~=nil then return locked end
 	return object:GetAttribute("DoombringerAbilityActive")==true
@@ -2877,19 +2879,24 @@ local function handleReaperAbilityAnimation(action, reaper, abilityName, duratio
 	end
 end
 
--- Swordmaster uses replicated server Action4 tracks for every queued ability.
+-- Swordmaster's optional casts preserve Walk when the server has no replacement track.
 task.spawn(function()
 	local remote=events:WaitForChild("SwordMaster"):WaitForChild("Ability")
-	remote.OnClientEvent:Connect(function(action,model,_,_,id)
+	remote.OnClientEvent:Connect(function(action,model,_,data,id)
 		if not (model and model.Parent) then return end
 		if action=="Start" then
-			SwordmasterAnimationLocks[model]=id
-			stopAllModelAnimationTracks(model,0.05)
-		elseif action=="End" and SwordmasterAnimationLocks[model]==id then
+			local blockWalk=type(data)~="table" or data.BlockWalk~=false
+			SwordmasterAnimationLocks[model]={Id=id,BlockWalk=blockWalk}
+			if blockWalk then stopAllModelAnimationTracks(model,0.05) end
+		elseif action=="End" then
+			local locked=SwordmasterAnimationLocks[model]
+			if not locked or locked.Id~=id then return end
 			SwordmasterAnimationLocks[model]=false
-			local stats=model:FindFirstChild("EnemyStats")
-			local hp=stats and stats:FindFirstChild("Health")
-			if not hp or hp.Value>0 then playAnimation(model,"Walk") end
+			if locked.BlockWalk then
+				local stats=model:FindFirstChild("EnemyStats")
+				local hp=stats and stats:FindFirstChild("Health")
+				if not hp or hp.Value>0 then playAnimation(model,"Walk") end
+			end
 		end
 	end)
 end)
