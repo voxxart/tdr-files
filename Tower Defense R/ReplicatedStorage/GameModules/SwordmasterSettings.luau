@@ -1,6 +1,7 @@
 -- Durations and cooldowns are game seconds. Cooldowns restart after a cast ends.
 return {
 	Recovery = 4,
+	SpawnEMPDelay = 8,
 	EnrageRatio = 0.25,
 	RageSpeedMultiplier = 1.3,
 	Order = {'SwordThrow', 'SwordSpin', 'FireBreathe', 'Scream', 'EMP', 'SwordRain', 'Summon', 'ShieldRegen'},

@@ -98,7 +98,7 @@ end
 env.require=load
 local settings=load('settings');local factory=load('boss')
 function world:Raycast() return nil end
-assert(settings.EnrageRatio==.25 and settings.Abilities.ShieldRegen.Cooldown==60 and settings.Abilities.SwordRain.Radius==2 and settings.Recovery==4)
+assert(settings.SpawnEMPDelay==8 and settings.EnrageRatio==.25 and settings.Abilities.ShieldRegen.Cooldown==60 and settings.Abilities.SwordRain.Radius==2 and settings.Recovery==4)
 local managerAt=clock.Time
 local function runManagers()
  for _,entry in casts do
@@ -129,7 +129,7 @@ local function tower(x,z,options)
  local root=node('Part','HumanoidRootPart',t);root.Position=vec(x,0,z or 0);root.Size=vec(2,2,2);t.PrimaryPart=root
  return t
 end
-local function makeBoss(name,maxHP,initialCooldown,keepOthers)
+local function makeBoss(name,maxHP,initialCooldown,keepOthers,opening)
  if not keepOthers then
  for _,entry in casts do if not entry.Cancelled then entry.Cancelled=true;entry.Behavior.Cancel() end end
  for _,t in towers:GetChildren() do t.Parent=nil end
@@ -158,7 +158,10 @@ local function makeBoss(name,maxHP,initialCooldown,keepOthers)
  end
  runtime[b]={Model=b,Health=hp.Value,HealthValue=hp,MatchGeneration=clock.Generation}
  hp.Changed:Connect(function(v) runtime[b].Health=v end)
+ local openingDelay=settings.SpawnEMPDelay
+ if not opening then settings.SpawnEMPDelay=nil end
  local behavior=factory(b);behavior.Attach()
+ settings.SpawnEMPDelay=openingDelay
  table.insert(casts,{Boss=b,Behavior=behavior})
  managerAt=clock.Time
  return b,behavior
@@ -211,12 +214,37 @@ splash=tower(12,0,{Health=10000});far=tower(12.001,0,{Health=10000})
 advance(.6001);assert(hp(primary)==9400 and hp(splash)==9400 and hp(far)==10000)
 behavior.Cancel();advance(5);assert(#rows('Ability','SwordImpact',b)==1,'cancelled rain still damaged towers')
 -- 140 DPS over precisely 0.3--2.9 = 364 damage, independent of target distance.
-b,behavior=makeBoss('FireBreathe');primary=tower(1);far=tower(5000);at=start(b)
+b,behavior=makeBoss('FireBreathe');primary=tower(1);far=tower(5000)
+local fireAir=tower(.1,0,{Flying=true});local fireAviator=tower(.2);val(fireAviator.Config,'Aviator',true,'BoolValue')
+local fireFalse=tower(.3);val(fireFalse.Config,'Flying',false,'BoolValue')
+local previousHP=hp(primary);local fireHits=0
+primary.Config.Health.HealthValue.Changed:Connect(function(value)
+ local damage=previousHP-value;assert(damage>0 and damage==math.floor(damage),'fractional Fire Breathe damage')
+ previousHP=value;fireHits+=1
+end)
+at=start(b)
+assert(face[#face].Part~=fireAir.PrimaryPart and face[#face].Part~=fireAviator.PrimaryPart,'Fire Breathe faced an immune airborne target')
 advance(.499);assert(hp(primary)==1000)
 paused(5);assert(hp(primary)==1000)
 advance(.0011);assert(math.abs(hp(primary)-972)<1e-6)
 advance(2.4);assert(math.abs(hp(primary)-636)<1e-6 and math.abs(hp(far)-636)<1e-6)
 advance(.2);assert(math.abs(hp(primary)-636)<1e-6 and not b:GetAttribute('SwordmasterAbilityActive'))
+assert(hp(fireAir)==1000 and hp(fireAviator)==1000 and hp(fireFalse)==636 and fireHits==13)
+
+-- Fractional DPS remains integer per hit, preserves carry, and floors the total.
+local oldDPS=settings.Abilities.FireBreathe.DPS;settings.Abilities.FireBreathe.DPS=141.5
+b,behavior=makeBoss('FireBreathe');primary=tower(1);at=start(b)
+local previous=hp(primary)
+primary.Config.Health.HealthValue.Changed:Connect(function(value)
+ local damage=previous-value;assert(damage==math.floor(damage),'fractional configured DPS escaped flooring');previous=value
+end)
+advance(3.001);assert(hp(primary)==1000-math.floor(141.5*2.6))
+settings.Abilities.FireBreathe.DPS=oldDPS
+-- An air-only pool cannot start Fire Breathe or Sword Spin.
+for _,name in {'FireBreathe','SwordSpin'} do
+ b,behavior=makeBoss(name);local immune=tower(1,0,{Flying=true});local otherAir=tower(2);val(otherAir.Config,'Aviator',true,'BoolValue')
+ advance(2);assert(#rows('Ability','Start',b)==0 and hp(immune)==1000 and hp(otherAir)==1000)
+end
 -- Scream: 1000 within five studs, 185 elsewhere and to every live unit.
 b,behavior=makeBoss('Scream');primary=tower(5,0,{Health=5000});far=tower(5.001,0,{Health=5000});local u=unit(2000);at=start(b)
 advance(.769);assert(hp(primary)==5000 and u.EnemyStats.Health.Value==2000)
@@ -229,9 +257,12 @@ advance(.0011);assert(hp(primary)==1800 and hp(flying)==1200 and hp(aviator)==12
 assert(primary.Config.Stunned.Value==5 and flying.Config.Stunned.Value==8 and aviator.Config.Stunned.Value==8 and notFlying.Config.Stunned.Value==5)
 advance(.55);assert(#rows('Ability','ChannelEnd',b)==1)
 -- Spin's impact and recovery are independent of stun expiry.
-b,behavior=makeBoss('SwordSpin');primary=tower(5);far=tower(5.001);at=start(b)
+b,behavior=makeBoss('SwordSpin');primary=tower(5);far=tower(5.001)
+local spinAir=tower(1,0,{Flying=true});local spinAviator=tower(2);val(spinAviator.Config,'Aviator',true,'BoolValue')
+at=start(b)
 advance(.299);assert(hp(primary)==1000)
 advance(.0011);assert(hp(primary)==750 and hp(far)==1000 and primary.Config.Stunned.Value==3)
+assert(hp(spinAir)==1000 and hp(spinAviator)==1000 and not spinAir.Config.Stunned and not spinAviator.Config.Stunned)
 advance(.55);assert(not b:GetAttribute('SwordmasterAbilityActive') and b.EnemyStats.Speed.Value==8)
 -- Regeneration runs on the requested sixty-second interval and caps at max shield.
 b,behavior=makeBoss('ShieldRegen',nil,60)
@@ -294,6 +325,34 @@ assert(b.EnemyStats.Speed.Value==0 and other.EnemyStats.Speed.Value==0)
 behavior.Cancel();advance(.701)
 assert(hp(primary)==9700 and #rows('Ability','SwordImpact',b)==0 and #rows('Ability','SwordImpact',other)==1)
 otherBehavior.Cancel()
+-- The production opener starts at eight game seconds, takes the first cast,
+-- pauses with the game clock, and then rejoins the ordinary due-time queue.
+b,behavior=makeBoss('all',nil,nil,nil,true);primary=tower(1,0,{Health=10000});local spawnedAt=clock.Time
+advance(7.999);assert(#rows('Ability','Start',b)==0 and b.EnemyStats.Speed.Value==8)
+paused(10);assert(#rows('Ability','Start',b)==0)
+speed.Value=2;advance(.102)
+local opening=rows('Ability','Start',b)
+assert(#opening==1 and opening[1].Args[3]=='EMP' and opening[1].At-spawnedAt>=8 and opening[1].At-spawnedAt<8.101)
+local openingAt=opening[1].At
+advance(.499);assert(hp(primary)==10000)
+advance(.102);assert(hp(primary)==9800)
+advance(4.699);assert(#rows('Ability','Start',b)==1)
+advance(.201);assert(rows('Ability','Start',b)[2].Args[3]=='SwordThrow','opening EMP did not return to the normal queue')
+speed.Value=1
+-- Opening EMP restarts the ordinary EMP cooldown instead of leaving a second overdue EMP.
+b,behavior=makeBoss('EMP',nil,35,nil,true);spawnedAt=clock.Time
+advance(43.999);assert(#rows('Ability','Start',b)==1)
+advance(.602);local emps=rows('Ability','Start',b)
+assert(#emps==2 and emps[1].Args[3]=='EMP' and emps[2].At-emps[1].At>=36.4-1e-7)
+-- Low-health rage waits for the opening EMP and its recovery instead of replacing it.
+b,behavior=makeBoss('none',1000000,nil,nil,true);b.EnemyStats.Health.Value=250000
+advance(8.101);assert(rows('Ability','Start',b)[1].Args[3]=='EMP')
+advance(5.602);assert(rows('Ability','Start',b)[2].Args[3]=='Rage')
+-- Death or a new match before eight seconds cannot leave a delayed opener behind.
+b,behavior=makeBoss('none',nil,nil,nil,true);advance(4);b.EnemyStats.Health.Value=0;behavior.Cancel();advance(5)
+assert(#rows('Ability','Start',b)==0)
+b,behavior=makeBoss('none',nil,nil,nil,true);advance(4);clock:Begin();advance(5)
+assert(#rows('Ability','Start',b)==0);behavior.Cancel()
 -- Fatal damage crossing multiple cash checkpoints awards each once, even before a manager pass.
 b,behavior=makeBoss('none',250000)
 local wallet=players:GetChildren()[1].Cash;local before=wallet.Value
@@ -301,7 +360,7 @@ b.EnemyStats.Health.Value=0;behavior.Cancel();behavior.Cancel()
 assert(wallet.Value-before==7*20000)
 assert(#rows('BPCurrency',nil,b)==0) -- The remote is addressed to players, not the boss.
 assert(#warnings==0,table.concat(warnings,'\n'))
-print('Swordmaster passed: queued/no-overlap casts, timings, splash/units, DPS window, EMP flags, 60s shield regen, summons, 25% rage sequence, recovery, death/match cancellation, independent stuns and cash checkpoints')
+print('Swordmaster passed: queued/no-overlap casts, timings, splash/units, integer DPS/air exclusions, eight-second opener, EMP flags, 60s shield regen, summons, 25% rage sequence, recovery, death/match cancellation, independent stuns and cash checkpoints')
 '''
 with tempfile.TemporaryDirectory() as directory:
  path=Path(directory)/'swordmaster-abilities.luau';path.write_text(code)

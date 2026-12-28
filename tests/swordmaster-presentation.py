@@ -90,23 +90,53 @@ local function event(action,b,name,data,castId) remote.OnClientEvent:Fire(action
 local function swords()
  local out={};for _,o in visual:GetChildren() do if o.Name=='SwordMasterSword' then table.insert(out,o) end end;return out
 end
+local function tipFacing(object,direction)
+ local primary=object:IsA('BasePart') and object or (object.PrimaryPart or object:FindFirstChildWhichIsA('BasePart',true))
+ assert((-primary.CFrame.UpVector):Dot(direction.Unit)>1-1e-8,'sword tip did not follow its travel direction')
+end
 local b=boss();assert(connections(beat)==0)
 start(b,'SwordThrow');step(.549);assert(b.Sword.Handle.Transparency==.25)
 step(.0011);assert(b.Sword.Handle.Transparency==1 and b.Sword.Blade.Transparency==1)
 event('SwordLaunch',b,'SwordThrow',{Id=1,To=V.new(10,0,0),Duration=.15,ReturnAt=.35})
-step(.149);assert(#swords()==1)
+step(.149);assert(#swords()==1);tipFacing(swords()[1],V.xAxis)
 event('SwordImpact',b,'SwordThrow',{Id=1,Position=V.new(10,0,0),Radius=3})
-step(.201);assert(#swords()==0 and b.Sword.Handle.Transparency==.25 and b.Sword.Blade.Transparency==0)
+step(.101);assert(#swords()==1);tipFacing(swords()[1],-V.xAxis)
+step(.100);assert(#swords()==0 and b.Sword.Handle.Transparency==.25 and b.Sword.Blade.Transparency==0)
 event('End',b,'SwordThrow');step(.01);assert(connections(beat)==0)
 -- A vertical fall remains finite and uses the authored multi-part sword model.
 start(b,'SwordRain')
 event('SwordLaunch',b,'SwordRain',{Id=1,From=V.new(10,100,0),To=V.new(10,0,0),Duration=.6})
-step(.3);assert(#swords()==1 and math.abs(swords()[1]:GetPivot().Position.Y-50)<1e-6)
+step(.3);assert(#swords()==1 and math.abs(swords()[1]:GetPivot().Position.Y-50)<1e-6);tipFacing(swords()[1],-V.yAxis)
 step(.3);event('SwordImpact',b,'SwordRain',{Id=1,Position=V.new(10,0,0),Radius=2})
 local burst=visual:FindFirstChild('DemoExplosion')
 assert(burst and burst.Inner.Sparks.Emitted==15 and burst.Inner.Explosion.PlayCalls==1)
 event('End',b,'SwordRain');assert(#swords()==0 and burst.Parent==visual,'ending rain cut off its explosion')
 step(5);assert(not burst.Parent and connections(beat)==0)
+-- Oblique flight and recall keep the tip, not the hilt, pointed along velocity.
+start(b,'SwordThrow');local diagonal=V.new(10,5,7)
+event('SwordLaunch',b,'SwordThrow',{Id=1,To=diagonal,Duration=.15,ReturnAt=.35})
+tipFacing(swords()[1],diagonal);step(.06);tipFacing(swords()[1],diagonal)
+speed.Value=0;step(1);tipFacing(swords()[1],diagonal)
+speed.Value=1;step(.15);tipFacing(swords()[1],-diagonal)
+event('End',b,'SwordThrow');step(.01)
+-- A rotated/translated model pivot cannot change the blade axis or steer its path.
+local authored=blade.CFrame;template.PrimaryPart=nil
+blade.CFrame=CF.new(V.new(3,4,5))*CF.Angles(.4,.2,.8);blade.Position=blade.CFrame.Position
+template.Pivot=CF.new(V.new(-2,7,5))*CF.Angles(.2,.3,.4)
+template:SetAttribute('FrontOffset',CF.Angles(-math.pi/2,0,0)) -- Legacy orientation must not flip the blade.
+start(b,'SwordRain');local from=V.new(10,100,0);local destination=V.new(10,0,0)
+event('SwordLaunch',b,'SwordRain',{Id=1,From=from,To=destination,Duration=.6})
+local moved=swords()[1];tipFacing(moved,-V.yAxis)
+assert((moved.Blade.Position-from).Magnitude<1e-7,'pivot compensation moved the blade off the launch point')
+step(.3);tipFacing(moved,-V.yAxis)
+assert((moved.Blade.Position-V.new(10,50,0)).Magnitude<1e-7,'model pivot offset steered the flight away from the target')
+event('End',b,'SwordRain');step(.01)
+template.PrimaryPart=blade;blade.CFrame=authored;blade.Position=authored.Position
+-- Standalone BasePart templates follow the same tip-first rule.
+template.Parent=nil;local partTemplate=node('Part','SwordMasterSword',particles)
+start(b,'SwordThrow');event('SwordLaunch',b,'SwordThrow',{Id=1,To=V.new(-5,2,3),Duration=.15,ReturnAt=.35})
+tipFacing(swords()[1],V.new(-5,2,3));step(.2);tipFacing(swords()[1],V.new(5,-2,-3))
+event('End',b,'SwordThrow');step(.01);partTemplate:Destroy();template.Parent=particles
 -- Fire starts/stops only on authoritative channel milestones and respects pause/speed.
 start(b,'FireBreathe');local fire=b.Head.Dominus.Fire.Flame.Fire
 step(.299);assert(not fire.Enabled)
@@ -163,7 +193,7 @@ assert(doombringerCasting(b),'late observer did not honor replicated cast lock')
 remote.OnClientEvent:Fire('Start',b,'Rage',nil,20);assert(stops==1 and doombringerCasting(b))
 remote.OnClientEvent:Fire('End',b,'Rage',nil,19);assert(doombringerCasting(b) and walks==0)
 remote.OnClientEvent:Fire('End',b,'Rage',nil,20);assert(not doombringerCasting(b) and walks==1)
-print('Swordmaster presentation passed: throw hide/recall, vertical rain and DemoExplosion, bounded FX, fire/EMP/regen timing, pause/speed, weapon swap, beam cleanup, motion easing, cached-animation ownership and stale packet guards')
+print('Swordmaster presentation passed: throw hide/recall, tip-first launch/rain/recall with pivot compensation, DemoExplosion, bounded FX, fire/EMP/regen timing, pause/speed, weapon swap, beam cleanup, motion easing, cached-animation ownership and stale packet guards')
 '''
 with tempfile.TemporaryDirectory() as directory:
  path=Path(directory)/'swordmaster-presentation.luau';path.write_text(code)

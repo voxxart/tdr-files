@@ -2,6 +2,8 @@
 
 **Game place only. No Lobby changes.**
 
+Later corrections to ground targeting, sword orientation and the opening EMP are documented in [batch 98](studio-batch-98-swordmaster-targeting-and-opener.md), which supersedes those details below.
+
 | Action | Studio path | Object type | Repository source |
 |---|---|---|---|
 | Add | ReplicatedStorage.GameModules.SwordmasterSettings | ModuleScript | Tower Defense R/ReplicatedStorage/GameModules/SwordmasterSettings.luau |

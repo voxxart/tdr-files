@@ -28,6 +28,7 @@ return function(boss)
 	local originalSpeed = stats and stats:FindFirstChild('OrigSpeed')
 	local state = {Queue={}, Queued={}, Next={}, Tracks={}, Awarded={}, ReadyAt=Match.Now(),
 		SpawnHealth=health and health.Value or 1, CastId=0, Sounds={}}
+	if Settings.SpawnEMPDelay then state.OpeningEMPAt=Match.Now()+Settings.SpawnEMPDelay end
 	for _, name in Settings.Order do state.Next[name]=Match.Now()+Settings.Abilities[name].Cooldown end
 
 	local function valid(tower)
@@ -45,25 +46,25 @@ return function(boss)
 		local delta=a-b
 		return delta.X*delta.X+delta.Z*delta.Z<=radius*radius
 	end
-	local function nearest(range)
-		local position=origin()
-		if not position then return nil end
-		local best, distance=nil,range*range
-		for _, tower in towers:GetChildren() do
-			if valid(tower) then
-				local delta=tower.PrimaryPart.Position-position
-				local squared=delta.X*delta.X+delta.Z*delta.Z
-				if squared<=distance then best=tower;distance=squared end
-			end
-		end
-		return best
-	end
 	local function air(tower)
 		for _, name in {'Flying','Aviator'} do
 			local flag=tower.Config:FindFirstChild(name)
 			if flag and flag:IsA('BoolValue') and flag.Value then return true end
 		end
 		return false
+	end
+	local function nearest(range,groundOnly)
+		local position=origin()
+		if not position then return nil end
+		local best, distance=nil,range*range
+		for _, tower in towers:GetChildren() do
+			if valid(tower) and (not groundOnly or not air(tower)) then
+				local delta=tower.PrimaryPart.Position-position
+				local squared=delta.X*delta.X+delta.Z*delta.Z
+				if squared<=distance then best=tower;distance=squared end
+			end
+		end
+		return best
 	end
 	local function hit(tower,amount,duration)
 		if not Match.IsCurrent(generation) or not scope:Active() or not valid(tower) then return end
@@ -231,10 +232,17 @@ return function(boss)
 	handlers.FireBreathe=function(cfg)
 		waitUntil(cfg.ImpactAt);broadcast('ChannelStart')
 		local previous=cfg.ImpactAt
+		local applied=0
 		while previous<cfg.ChannelEnd-1e-8 do
 			local nextTick=math.min(cfg.ChannelEnd,previous+cfg.Tick)
 			waitUntil(nextTick)
-			for _, tower in towers:GetChildren() do hit(tower,cfg.DPS*(nextTick-previous)) end
+			-- Quantize the accumulated budget, preserving fractional carry between ticks.
+			local total=math.floor(cfg.DPS*(nextTick-cfg.ImpactAt))
+			local amount=total-applied
+			for _, tower in towers:GetChildren() do
+				if valid(tower) and not air(tower) and amount>0 then hit(tower,amount) end
+			end
+			applied=total
 			previous=nextTick
 		end
 		broadcast('ChannelEnd')
@@ -279,7 +287,7 @@ return function(boss)
 		local position=origin()
 		if not position then return end
 		for _, tower in towers:GetChildren() do
-			if valid(tower) and within(tower.PrimaryPart.Position,position,cfg.Radius) then hit(tower,cfg.Damage,cfg.Stun) end
+			if valid(tower) and not air(tower) and within(tower.PrimaryPart.Position,position,cfg.Radius) then hit(tower,cfg.Damage,cfg.Stun) end
 		end
 	end
 	handlers.ShieldRegen=function(cfg)
@@ -306,7 +314,8 @@ return function(boss)
 	end
 	local function canCast(name)
 		if name=='SwordThrow' then return nearest(Settings.Abilities[name].Range)~=nil end
-		if name=='SwordSpin' then return nearest(Settings.Abilities[name].Radius)~=nil end
+		if name=='SwordSpin' then return nearest(Settings.Abilities[name].Radius,true)~=nil end
+		if name=='FireBreathe' then return nearest(math.huge,true)~=nil end
 		return true
 	end
 	local function finish()
@@ -320,7 +329,7 @@ return function(boss)
 	end
 	local function execute(name)
 		local cfg=Settings.Abilities[name]
-		local target=cfg.Face and nearest(cfg.Range or math.huge) or nil
+		local target=cfg.Face and nearest(cfg.Range or math.huge,name=='FireBreathe') or nil
 		state.Current=name;state.CastId+=1;state.StartedAt=Match.Now();state.AnimationLength=nil
 		state.PreviousSpeed=speed and speed.Value
 		if cfg.Freeze and speed then scope:Set(speed,'Value',0) end
@@ -359,6 +368,14 @@ return function(boss)
 			if not active() or not scope:Active() then return end
 			state.LastPosition=origin() or state.LastPosition
 			scope:Sweep();rewards();syncAnimation()
+			-- The opening EMP is independent of its normal cooldown and owns the first cast.
+			if state.OpeningEMPAt then
+				if Match.Now()>=state.OpeningEMPAt then
+					state.OpeningEMPAt=nil
+					execute('EMP')
+				end
+				return
+			end
 			if not state.RageQueued and healthRatio()<=Settings.EnrageRatio then state.RageQueued=true;enqueue('Rage',true) end
 			local due={}
 			for order, name in Settings.Order do

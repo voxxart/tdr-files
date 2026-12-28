@@ -143,13 +143,17 @@ local function launch(state,data)
 			child.Anchored=true;child.CanCollide=false;child.CanTouch=false;child.CanQuery=false
 		elseif child:IsA('ParticleEmitter') then child.Enabled=false end
 	end
-	local offset=template:GetAttribute('FrontOffset')
-	if typeof(offset)~='CFrame' then offset=CFrame.Angles(math.rad(-90),0,0) end
+	local primary=object:IsA('BasePart') and object or (object.PrimaryPart or object:FindFirstChildWhichIsA('BasePart',true))
+	if not primary then object:Destroy();return end
+	-- The blade points down local Y. Align -PrimaryPart.UpVector to velocity,
+	-- compensating for the model pivot/PrimaryPart offset rather than assuming they match.
+	local pivotToPrimary=object:GetPivot():ToObjectSpace(primary.CFrame)
+	local offset=CFrame.Angles(math.rad(90),0,0)*pivotToPrimary:Inverse()
 	local direction=data.To-from
 	local frame=direction.Magnitude>1e-5 and facing(from,direction,offset) or CFrame.new(from)*offset
 	object:PivotTo(frame);object.Parent=Visual
 	table.insert(Flights,{Boss=state.Boss,CastId=state.Id,Id=data.Id,Object=object,From=from,To=data.To,
-		Duration=math.max(.01,data.Duration),ReturnAt=data.ReturnAt,Time=0,Offset=offset,Frame=frame})
+		Duration=math.max(.01,data.Duration),ReturnAt=data.ReturnAt,Time=0,Offset=offset,Frame=frame,Position=from})
 end
 local function swordImpact(state,data)
 	for _, flight in Flights do
@@ -224,17 +228,18 @@ local function step(dt)
 		local remove=not flight.Boss.Parent or not running or not flight.Object.Parent
 		local time=flight.Time
 		local position=flight.From:Lerp(flight.To,math.clamp(time/flight.Duration,0,1))
+		local direction=flight.To-flight.From
 		if flight.ReturnAt and time>flight.Duration then
 			local destination=swordPosition(flight.Boss) or flight.From
 			local progress=math.clamp((time-flight.Duration)/math.max(.01,flight.ReturnAt-flight.Duration),0,1)
 			position=flight.To:Lerp(destination,progress)
+			direction=destination-flight.To
 			if progress>=1 then remove=true end
 		elseif not flight.ReturnAt and time>flight.Duration+.25 then remove=true end
 		if remove then flight.Object:Destroy();Flights[index]=Flights[#Flights];Flights[#Flights]=nil
 		else
-			local direction=position-flight.Frame.Position
-			local frame=direction.Magnitude>1e-5 and facing(position,direction,flight.Offset) or (flight.Frame+(position-flight.Frame.Position))
-			flight.Object:PivotTo(frame);flight.Frame=frame
+			local frame=direction.Magnitude>1e-5 and facing(position,direction,flight.Offset) or (flight.Frame+(position-flight.Position))
+			flight.Object:PivotTo(frame);flight.Frame=frame;flight.Position=position
 		end
 	end
 	for boss,state in Cash do
