@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'crateDefinitions':'ReplicatedStorage/GameModules/CrateDefinitions.luau','crateProfile':'ReplicatedStorage/GameModules/CrateProfile.luau','hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
+paths={'matchCrates':'ServerScriptService/Simulation/MatchCrateRewards.luau','crateDefinitions':'ReplicatedStorage/GameModules/CrateDefinitions.luau','crateProfile':'ReplicatedStorage/GameModules/CrateProfile.luau','hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -47,6 +47,7 @@ local p1,p2=player(1,100),player(2,100); roster={p1,p2}
 local beat=signal(); local now,generation=0,1
 local running=true
 local world=node('Workspace'); world.Info=node('Folder','Info'); world.Info.GameSpeed={Value=1}
+world.Info.Message={Value='',Changed=signal()};world.Info.GameRunning={Value=true,Changed=signal()};world.Info.Gamemode={Value='Easy'}
 function world:Raycast(origin) return {Position=vec(origin.X,0,origin.Z),Normal=vec(0,1,0)} end
 function world:GetPartBoundsInBox() return {} end
 local match={Capture=function() return generation end,Now=function() return now end,IsCurrent=function(g) return running and g==generation end}
@@ -55,9 +56,10 @@ local profiles={[1]={Coins=100,EventCurrency=10},[2]={Coins=200}}
 local writes=0; local stored={}
 local db={GetAsync=function(_,id) return profiles[id] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
 local loaded={metrics={Commit=function() end},quests={Ensure=function() end},daily={},weekly={},achievements={},config=config,match=match,rewards={ApplyXP=function(amount) return amount end}}
-local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers',QuestMetrics='metrics'},EventCurrencySystem={Wallet='wallet'}}}
+local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={MatchCrateRewards='matchCrates',MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers',QuestMetrics='metrics'},EventCurrencySystem={Wallet='wallet'}}}
 function game:GetService(key)
  if key=='ReplicatedStorage' then return rep elseif key=='Players' then return players elseif key=='RunService' then return {Heartbeat=beat,IsStudio=function() return true end}
+ elseif key=='HttpService' then return {GenerateGUID=function() return 'test-session' end,JSONEncode=function() return '{}' end}
  elseif key=='DataStoreService' then return {GetDataStore=function() return db end} end
 end
 function game:BindToClose(fn) self.Closing=fn end

@@ -19,6 +19,7 @@ local ModifierRewards = require(game.ServerScriptService.Simulation.ModifierRewa
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local QuestMetrics=require(game.ServerScriptService.Simulation.QuestMetrics)
 local data = {}
+local MatchCrates=require(game.ServerScriptService.Simulation.MatchCrateRewards).Start(function(player) return data[player.UserId] end,database)
 local disconnectSaves = 0
 local EventWallet = require(game.ServerScriptService.EventCurrencySystem.Wallet)
 EventWallet.Bind(function(player) return data[player.UserId] end)
@@ -122,6 +123,7 @@ local function LoadData(player)
 		playerData.ModifierWins = playerData.ModifierWins or {}
 		QuestEngine.Ensure(playerData,player.UserId,os.time(),QuestCatalogs)
 	data[player.UserId] = playerData
+		MatchCrates:Loaded(player)
 		EventWallet.Publish(player)
 		TimescalePurchase.Publish(player)
 	else
@@ -599,6 +601,7 @@ end
 Players.PlayerRemoving:Connect(function(player) lastPurchaseRequest[player] = nil end)
 
 game:BindToClose(function()
+	local deadline = os.clock() + 25
 	local pendingSaves = 0
 	if not RunService:IsStudio() then
 		for _, player in pairs(Players:GetPlayers()) do
@@ -613,7 +616,7 @@ game:BindToClose(function()
 			end)
 		end
 	end
-	local deadline = os.clock() + 25
+	MatchCrates:Flush(deadline)
 	while (pendingSaves > 0 or disconnectSaves > 0) and os.clock() < deadline do task.wait(0.1) end
 end)
 
@@ -634,6 +637,7 @@ _G.DataStore = {
 -- Currency pickups do not make datastore calls. Persist dirty loaded balances on
 -- disconnect without running the match-reward calculation a second time.
 Players.PlayerRemoving:Connect(function(player)
+	MatchCrates:Removing(player)
 	EventWallet.Close(player)
 	TimescalePurchase.Close(player)
 	if data[player.UserId] and (EventWallet.Dirty(player) or TimescalePurchase.Dirty(player)) then
