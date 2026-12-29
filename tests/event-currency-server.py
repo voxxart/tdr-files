@@ -53,8 +53,10 @@ function world:GetPartBoundsInBox() return {} end
 local match={Capture=function() return generation end,Now=function() return now end,IsCurrent=function(g) return running and g==generation end}
 local config={QuotasEnabled=false,Enabled=true,CurrencyKey='EventCurrency',DropChance=1,MinAmount=3,MaxAmount=3,Lifetime=10,PickupRadius=6,LaunchDuration=0.5,BounceDuration=0.2,ScatterMin=0,ScatterMax=0,GroundOffset=0,MaxActiveDrops=2,PickupHz=20,PickupDelay=0.15,PickupMaxHeight=8}
 local profiles={[1]={Coins=100,EventCurrency=10},[2]={Coins=200}}
-local writes=0; local stored={}
-local db={GetAsync=function(_,id) return profiles[tonumber(id)] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
+local writes=0; local reads=0; local stored={}
+local db={GetAsync=function(_,id,options)
+ assert(options and options:IsA('DataStoreGetOptions') and options.UseCache==false,'profile reads must use an Instance-created uncached DataStoreGetOptions')
+ reads+=1;return profiles[tonumber(id)] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
 local loaded={metrics={Commit=function() end},quests={Ensure=function() end},daily={},weekly={},achievements={},config=config,match=match,rewards={ApplyXP=function(amount) return amount end}}
 local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={ProfileLoader='loader',MatchCrateRewards='matchCrates',MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers',QuestMetrics='metrics'},EventCurrencySystem={Wallet='wallet'}}}
 function game:GetService(key)
@@ -64,11 +66,12 @@ function game:GetService(key)
 end
 function game:BindToClose(fn) self.Closing=fn end
 local parent={Wallet='wallet',DropStore='store',Quota='quota',Ground='ground'}
-local env=setmetatable({game=game,workspace=world,script={Parent=parent},_G={},Instance={new=node},Vector3={new=vec},CFrame={new=function(p) return {Position=p} end},OverlapParams={new=function() return {} end},RaycastParams={new=function() return {} end},DataStoreGetOptions={new=function() return {} end},Enum={DataStoreRequestType={GetAsync='GetAsync'},RaycastFilterType={Include=1}},
+local env=setmetatable({game=game,workspace=world,script={Parent=parent},_G={},Instance={new=node},Vector3={new=vec},CFrame={new=function(p) return {Position=p} end},OverlapParams={new=function() return {} end},RaycastParams={new=function() return {} end},Enum={DataStoreRequestType={GetAsync='GetAsync'},RaycastFilterType={Include=1}},
  Random={new=function() return {NextNumber=function(_,a,b) return a or 0 end,NextInteger=function(_,a) return a end} end},task={spawn=function(fn,...) if select('#',...)>0 then fn(...) end end,wait=function() end}},{__index=getfenv()})
 local function load(id) if loaded[id] then return loaded[id] end; local fn=assert(loadstring(assert(sources[id],id))); setfenv(fn,env); local result=fn(); loaded[id]=result; return result end
 env.require=load
 load('datastore'); players.PlayerAdded:Fire(p1); players.PlayerAdded:Fire(p2)
+assert(reads==2 and p1.Attributes.DataLoaded==true and p2.Attributes.DataLoaded==true,'profile startup did not complete exactly once per player')
 local wallet=loaded.wallet
 assert(wallet.CanCredit(p1) and p1.Attributes.EventCurrencyBalance==10)
 local service=load('service')

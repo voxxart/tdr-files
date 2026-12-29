@@ -22,7 +22,7 @@ local data = {}
 local loading={}
 local ProfileLoader=require(game.ServerScriptService.Simulation.ProfileLoader)
 local randomLoad=Random.new()
-local freshRead=DataStoreGetOptions.new();freshRead.UseCache=false
+local freshRead=Instance.new("DataStoreGetOptions");freshRead.UseCache=false
 local MatchCrates=require(game.ServerScriptService.Simulation.MatchCrateRewards).Start(function(player) return data[player.UserId] end,database)
 local disconnectSaves = 0
 local EventWallet = require(game.ServerScriptService.EventCurrencySystem.Wallet)
