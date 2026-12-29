@@ -30,7 +30,7 @@ for _,hasWidget in {true,false} do
  local claims=0
  function request:InvokeServer(action,kind,id,period)
   if action=='Snapshot' then return {State=state} end
-  if action=='Close' then return {} end
+  if action=='Close' or action=='Unwatch' then return {} end
   assert(action=='Claim' and kind=='Weekly' and id=='Week' and period==5)
   claims+=1;row.Ready=false;row.Claimed=true
   return {Success=true,State=state}

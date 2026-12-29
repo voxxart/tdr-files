@@ -15,6 +15,46 @@ local alive=true
 local state
 local requesting=false
 local function connect(signal,fn) local c=signal:Connect(fn);table.insert(connections,c);return c end
+local buttons=gui:FindFirstChild('Buttons')
+local questButton=buttons and buttons:FindFirstChild('Quests')
+local indicator=questButton and questButton:FindFirstChild('Indicator')
+if indicator and not indicator:IsA('GuiObject') then indicator=nil end
+local indicatorScale,indicatorBase,indicatorPulse,ownedIndicatorScale
+local indicatorReady=false
+if indicator then
+ indicator.Visible=false
+ indicatorScale=indicator:FindFirstChildWhichIsA('UIScale')
+ if not indicatorScale then indicatorScale=Instance.new('UIScale');indicatorScale.Parent=indicator;ownedIndicatorScale=true end
+ indicatorBase=indicatorScale.Scale
+end
+local function stopIndicatorPulse()
+ if indicatorPulse then indicatorPulse:Cancel();indicatorPulse:Destroy();indicatorPulse=nil end
+ if indicatorScale and indicatorScale.Parent then indicatorScale.Scale=indicatorBase end
+end
+local function updateIndicator(ready)
+ indicatorReady=ready==true
+ if not indicator then return end
+ indicator.Visible=indicatorReady
+ local visible=gui.Enabled~=false and buttons.Visible~=false and questButton.Visible~=false
+ if indicatorReady and visible then
+  if not indicatorPulse then
+   indicatorPulse=TweenService:Create(indicatorScale,TweenInfo.new(.75,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Scale=indicatorBase*1.12})
+   indicatorPulse:Play()
+  end
+ else stopIndicatorPulse() end
+end
+local function readyInState(nextState)
+ for _,kind in {'Daily','Weekly','Achievements'} do
+  for _,row in nextState[kind] or {} do if row.Ready and not row.Claimed then return true end end
+ end
+ return false
+end
+if indicator then
+ local function visibilityChanged() updateIndicator(indicatorReady) end
+ connect(gui:GetPropertyChangedSignal('Enabled'),visibilityChanged)
+ connect(buttons:GetPropertyChangedSignal('Visible'),visibilityChanged)
+ connect(questButton:GetPropertyChangedSignal('Visible'),visibilityChanged)
+end
 local function button(object)
  if not object then return nil end
  return if object:IsA('GuiButton') then object else object:FindFirstChildWhichIsA('GuiButton',true)
@@ -67,7 +107,8 @@ local function invoke(action,kind,id,period)
  local ok,result=pcall(request.InvokeServer,request,action,kind,id,period)
  if not alive then return end
  if ok and type(result)=='table' then
-  if result.State then state=result.State;render() end
+  if result.Ready~=nil then updateIndicator(result.Ready==true) end
+  if result.State then state=result.State;updateIndicator(readyInState(state));render() end
   if action=='Claim' then
    if result.Success==true then
     local sounds=gui:FindFirstChild('Sounds')
@@ -195,10 +236,14 @@ local function visibility()
  end
 end
 connect(menu:GetPropertyChangedSignal('Visible'),visibility)
-connect(stateEvent.OnClientEvent,function(nextState) state=nextState;render() end)
+connect(stateEvent.OnClientEvent,function(nextState)
+ if type(nextState)~='table' then return end
+ if nextState.Ready~=nil then updateIndicator(nextState.Ready==true)
+ else state=nextState;updateIndicator(readyInState(state));render() end
+end)
 -- Existing menu-opening code only needs to set GUI.QuestMenu.Visible=true.
 showPage(false)
-if menu.Visible then visibility() end
+if menu.Visible then visibility() else task.spawn(invoke,'Watch') end
 -- One worker for all cards; no per-card loops or requests for ticking labels.
 local timerTask=task.spawn(function()
  while alive do
@@ -208,8 +253,11 @@ local timerTask=task.spawn(function()
 end)
 script.Destroying:Connect(function()
  alive=false
+ stopIndicatorPulse()
+ if indicator then indicator.Visible=false end
+ if ownedIndicatorScale then indicatorScale:Destroy() end
  task.cancel(timerTask)
  for _,c in connections do c:Disconnect() end
  for _,record in cards do destroy(record) end
- task.spawn(function() pcall(request.InvokeServer,request,'Close') end)
+ task.spawn(function() pcall(request.InvokeServer,request,'Unwatch') end)
 end)

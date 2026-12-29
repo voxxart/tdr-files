@@ -109,6 +109,21 @@ local function rows(data,kind,ledger,defs)
  end)
  return result
 end
+-- Summary checks avoid allocating/sorting full reward rows for a closed menu.
+function Engine.HasClaimable(data,id,now,catalogs)
+ local ledger=Engine.Ensure(data,id,now,catalogs)
+ for _,kind in {'Daily','Weekly'} do
+  for _,entry in ledger[kind].Entries do
+   local def=catalogs[kind][entry.Id]
+   if not entry.Claimed and def and stat(data,def.Progress.Stat)-(entry.Base or 0)>=def.Progress.Goal then return true end
+  end
+ end
+ for name,def in catalogs.Achievements do
+  if type(def)=='table' and def.Progress and not ledger.Achievements[name]
+   and stat(data,def.Progress.Stat)>=def.Progress.Goal then return true end
+ end
+ return false
+end
 function Engine.Snapshot(data,id,now,catalogs)
  local ledger=Engine.Ensure(data,id,now,catalogs)
  local _,_,dailyEnd,weeklyEnd=Engine.Periods(now)

@@ -12,7 +12,7 @@ function Service.Start(getData,saveData)
  end
  local request=remote('QuestRequest','RemoteFunction')
  local changed=remote('QuestState','RemoteEvent')
- local clients,busy,last,pending={},{},{},{}
+ local clients,watchers,lastReady,lastWatch,busy,last,pending={},{},{},{},{},{},{}
  local function snapshot(player)
   local data=getData(player)
   if not data then return nil end
@@ -24,6 +24,17 @@ function Service.Start(getData,saveData)
    end
   end
   return state
+ end
+ local function claimable(player)
+  local data=getData(player)
+  if not data then return false end
+  return pending[player]~=nil or Engine.HasClaimable(data,player.UserId,os.time(),catalogs)
+ end
+ local function stateReady(state)
+  for _,kind in {'Daily','Weekly','Achievements'} do
+   for _,row in state[kind] or {} do if row.Ready and not row.Claimed then return true end end
+  end
+  return false
  end
  local function publish(player)
   local data=getData(player)
@@ -62,22 +73,50 @@ function Service.Start(getData,saveData)
   return result
  end
  request.OnServerInvoke=function(player,action,kind,id,period)
+  -- Passive registration/cleanup is cheap and must not consume the claim rate limit.
+  if action=='Close' then clients[player]=nil;return {} end
+  if action=='Unwatch' then clients[player]=nil;watchers[player]=nil;return {} end
+  if action=='Watch' then
+   if not watchers[player] then
+    watchers[player]=true
+    local now=os.clock()
+    if not lastWatch[player] or now-lastWatch[player]>=0.25 then lastWatch[player]=now;lastReady[player]=claimable(player) end
+   end
+   return {Ready=lastReady[player]==true}
+  end
+  if action=='Snapshot' then clients[player]=true;watchers[player]=true end
   local now=os.clock()
   if last[player] and now-last[player]<0.25 then return {Error='Please wait.'} end
   last[player]=now
-  if action=='Close' then clients[player]=nil;return {} end
-  if action=='Snapshot' then clients[player]=true;return {State=snapshot(player)} end
-  if action=='Claim' then return claim(player,kind,id,period) end
+  if action=='Snapshot' then
+   local state=snapshot(player)
+   if state then lastReady[player]=stateReady(state) end
+   return {State=state}
+  end
+  if action=='Claim' then
+   local result=claim(player,kind,id,period)
+   if result.State then lastReady[player]=stateReady(result.State) end
+   return result
+  end
   return {Error='Invalid quest request.'}
  end
  -- Retired clients can only claim the matching server-defined achievement.
  local legacy=Rep:FindFirstChild('AwardStandardQuest')
  if legacy then legacy.OnServerInvoke=function(player,id) return claim(player,'Achievements',id,0).Success==true end end
- Players.PlayerRemoving:Connect(function(player) clients[player]=nil;busy[player]=nil;last[player]=nil;pending[player]=nil end)
+ Players.PlayerRemoving:Connect(function(player) clients[player]=nil;watchers[player]=nil;lastReady[player]=nil;lastWatch[player]=nil;busy[player]=nil;last[player]=nil;pending[player]=nil end)
  task.spawn(function()
   while true do
    task.wait(5)
-   for player in clients do if player.Parent then local state=snapshot(player);if state then changed:FireClient(player,state) end else clients[player]=nil end end
+   for player in watchers do
+    if not player.Parent then clients[player]=nil;watchers[player]=nil;lastReady[player]=nil;lastWatch[player]=nil
+    elseif clients[player] then
+     local state=snapshot(player)
+     if state then lastReady[player]=stateReady(state);changed:FireClient(player,state) end
+    else
+     local ready=claimable(player)
+     if ready~=lastReady[player] then lastReady[player]=ready;changed:FireClient(player,{Ready=ready}) end
+    end
+   end
   end
  end)
 end
