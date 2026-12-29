@@ -7,7 +7,7 @@ function State:Begin(wave,now,duration,skipRemaining,final)
 end
 function State:Update(now)
  if not self.Active then self.Open=false; return end
- self.Remaining=math.max(0,math.ceil(self.Deadline-now))
+ self.Remaining=math.max(0,math.ceil(self.Deadline-now-1e-7))
  self.Open=not self.Final and not self.Skipped and self.Remaining>0 and self.Remaining<=self.SkipRemaining
 end
 function State:Count(roster)

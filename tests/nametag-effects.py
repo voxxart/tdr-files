@@ -29,7 +29,7 @@ local function node(class,name,parent)
  TextTruncate='None',TextXAlignment='Center',TextYAlignment='Center',TextColor3=Color3.fromRGB(255,255,255),TextStrokeColor3={},
  LineHeight=1,RichText=false,MaxVisibleGraphemes=-1,TextTransparency=0,TextStrokeTransparency=.4,ClipsDescendants=false,
  ZIndex=2,Visible=true,Enabled=true,AbsolutePosition=vec(40,40),AbsoluteSize=vec(200,30),Position=UDim2.fromOffset(0,0),Rotation=0,
- AutomaticSize='None',Transparency=0,TextBounds=vec(120,22)},Children={},Attributes={},Signals={},Changed=signal(),ChildAdded=signal(),ChildRemoved=signal(),Destroying=signal()}
+ AutomaticSize='None',Transparency=0,TextBounds=vec(120,22)},Children={},Attributes={},Signals={},Changed=signal(),ChildAdded=signal(),ChildRemoved=signal(),Destroying=signal(),AncestryChanged=signal()}
  setmetatable(n,{__index=function(self,key)
   if key=='ContentText' then return if self.Props.RichText then self.Props.Text:gsub('<[^>]->','') else self.Props.Text end
   return Methods[key] or self.Props[key] end,__newindex=function(self,key,value)
@@ -39,6 +39,7 @@ local function node(class,name,parent)
    self.Props[key]=value
    if previous then previous.ChildRemoved:Fire(self) end
    if value then table.insert(value.Children,self);value.ChildAdded:Fire(self) end
+   self.AncestryChanged:Fire(self,value)
   else self.Props[key]=value end
   self.Changed:Fire(key);if self.Signals[key] then self.Signals[key]:Fire() end
  end})
@@ -211,7 +212,10 @@ failMetrics=true
 local failed=node('TextLabel','FailedFont',shop);failed.Text='FONT FAIL'
 Effects.Bind(failed,'Sunset');assert(failed:FindFirstChild('LobbyNametagText').Visible)
 measureCount=requests;for i=1,8 do render:Fire(1/30) end;assert(requests==measureCount)
-Effects.Unbind(failed);failMetrics=false
+failMetrics=false
+for i=1,90 do render:Fire(1/30) end
+assert(requests>measureCount and #slices(failed:FindFirstChild('LobbyNametagFragments'),'WaveLetter')>0,'transient font failure never recovered')
+Effects.Unbind(failed)
 yieldMetrics=true
 local pending=node('TextLabel','Pending',shop);pending.Text='ASYNC FONT'
 Effects.Bind(pending,'Sunset');assert(pendingThread and pending:FindFirstChild('LobbyNametagText').Visible)
@@ -250,6 +254,12 @@ publishPreview('Sunset');assert(preview:FindFirstChild('LobbyNametagText'))
 rank.Visible=false;publish('Default');assert(not dn:FindFirstChild('LobbyNametagText') and dn.TextTransparency==0 and not rank:FindFirstChild('LobbyNametagText'))
 preview:Destroy();assert(render:Count()==0,'destroyed shop cards must release the shared worker')
 publish('Sunset');assert(render:Count()==1)
+if dn.AncestryChanged:Count()>0 then
+ dn.Parent=nil;render:Fire(1/30)
+ assert(dn.TextTransparency==0,'streamed-out label kept the hidden source alpha')
+ dn.Parent=billboard
+ assert(dn:FindFirstChild('LobbyNametagText'),'streamed-in label did not rebind its unchanged flair')
+end
 script.Destroying:Fire();assert(render:Count()==0 and dn.TextTransparency==0)
 assert(Definitions.Sunset.Price==3500 and Definitions.Developer.PurchaseType=='Exclusive' and not Definitions.Default.Effect)
 print('Lobby nametag effects: per-grapheme wave, cached/async font metrics, static slicing/noise, readable bursts, gradients/fonts/Unicode, one animator, hidden/distant rest, tag switching, previews, respawn/destruction cleanup and unchanged access/pricing passed')

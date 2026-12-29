@@ -105,6 +105,7 @@ local EventCurrency = require(game.ServerScriptService.EventCurrencySystem.Servi
 local Waves = require(game.ServerScriptService.Simulation.WaveService)
 local HiddenWave = require(game.ServerScriptService.Simulation.HiddenWaveService)
 local HiddenRules = require(ReplicatedStorage.GameModules:WaitForChild("HiddenWaveRules"))
+local Readiness=require(game.ServerScriptService.Simulation.PlayerReadiness)
 local round = {}
 local votes = {}
 local ModifierVotes = {}
@@ -143,6 +144,9 @@ end)
 
 function round.StartGame()
 	if info.GameRunning.Value == true then return end
+	info.Message.Value="Waiting for players to load..."
+	info.Timer.Value=""
+	if not Readiness.WaitForOne() then return end
 	local waves = nil
 	local map = round.LoadMap()
 	local mode
@@ -161,6 +165,7 @@ function round.StartGame()
 		waves=definition.Count;round.GetCasual=definition.Spawn
 		assert(type(waves)=='number' and waves>0 and waves<math.huge and waves==math.floor(waves) and type(round.GetCasual)=='function','CasualWaves requires a positive integer Count and Spawn')
 	end
+	if not Readiness.WaitForOne() then return end
 	info.Message.Value = ""
 	local generation = Match.Begin()
 	HiddenWave.Begin(map, mode, generation)
@@ -168,16 +173,15 @@ function round.StartGame()
 	EventCurrency.BeginMatch(mode, generation)
 
 
-	for i = 12, 0, -1 do
-		if i < 10 then
-			info.Timer.Value = "00:0" .. i
-		else
-			info.Timer.Value = "00:" .. i
-		end
-		if not Match.Wait(generation, 1) then return end
-		info.Message.Value = ""
-		game.StarterGui.GameGui.Sounds.Countdown:Play() mob.ArrowSpawn("Arrow", 4, 0.05, 1, 1, map)
-	end
+	-- A real-time countdown starts only while at least one loaded client remains.
+ if not Readiness.Countdown(20,function() return Match.IsCurrent(generation) end,function(remaining)
+  info.Timer.Value=if remaining then string.format("00:%02d",remaining) else ""
+  info.Message.Value=if remaining then "" else "Waiting for players to load..."
+  if remaining and remaining>0 then
+   game.StarterGui.GameGui.Sounds.Countdown:Play()
+   task.spawn(function() if Match.IsCurrent(generation) then mob.ArrowSpawn("Arrow",4,.05,1,1,map) end end)
+  end
+ end) then return end
 
 	local wave = 1
 	while wave <= waves do

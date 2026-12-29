@@ -1,4 +1,4 @@
--- Lobby-only cosmetic trial. One client animator; no replicated animation updates.
+-- Client nametag effects. One animator; no replicated animation updates.
 local RunService=game:GetService('RunService')
 local Workspace=game:GetService('Workspace')
 local TextService=game:GetService('TextService')
@@ -144,7 +144,7 @@ local function measure(text,font,valid)
  end
 end
 local function requestMetrics(record)
- if record.MetricsBusy or record.MetricsFailed or record.Metrics then return end
+ if record.MetricsBusy or record.MetricsFailed or record.Metrics or (record.MetricsRetryAt and elapsed<record.MetricsRetryAt) then return end
  record.MetricsBusy=true
  local label=record.Label;local version=record.MetricsVersion
  local text=label.ContentText;local font=label.FontFace
@@ -154,7 +154,14 @@ local function requestMetrics(record)
   local result=measure(text,font,valid)
   if records[label]~=record then return end
   record.MetricsBusy=false
-  if version==record.MetricsVersion then record.Metrics=result;record.MetricsFailed=not result;record.LayoutDirty=true end
+  if version==record.MetricsVersion then
+   record.Metrics=result;record.LayoutDirty=true
+   if not result then
+    record.MetricsAttempts=(record.MetricsAttempts or 0)+1
+    record.MetricsFailed=record.MetricsAttempts>=4
+    record.MetricsRetryAt=elapsed+2^record.MetricsAttempts
+   else record.MetricsAttempts=0;record.MetricsRetryAt=nil;record.MetricsFailed=false end
+  end
  end)
 end
 local function bounds(label)
@@ -305,13 +312,11 @@ function Effects.Unbind(label)
  for _,connection in record.Connections do connection:Disconnect() end
  for _,connection in record.StyleConnections do connection:Disconnect() end
  record.Main:Destroy();record.Root:Destroy()
- if label.Parent then
-  write(record,function()
+ write(record,function()
    label.TextTransparency=record.TextAlpha;label.TextStrokeTransparency=record.StrokeAlpha
    label.ClipsDescendants=record.Clip
    for stroke,alpha in record.Strokes do if stroke.Parent then stroke.Transparency=alpha end end
-  end)
- end
+ end)
  if not next(records) and heartbeat then heartbeat:Disconnect();heartbeat=nil;accumulated=0 end
 end
 function Effects.Bind(label,key)
@@ -345,7 +350,7 @@ function Effects.Bind(label,key)
    record.Clip=label.ClipsDescendants;write(record,function() label.ClipsDescendants=false end)
   end
   if property=='Text' or property=='ContentText' or property=='FontFace' or property=='Font' or property=='RichText' then
-   record.MetricsVersion+=1;record.Metrics=nil;record.MetricsFailed=nil;record.LayoutReady=false;record.LayoutDirty=true
+   record.MetricsVersion+=1;record.Metrics=nil;record.MetricsFailed=nil;record.MetricsAttempts=0;record.MetricsRetryAt=nil;record.LayoutReady=false;record.LayoutDirty=true
    rest(record)
   elseif property=='AbsoluteSize' or property=='TextBounds' or property=='TextXAlignment' or property=='TextYAlignment' or property=='TextSize' or property=='TextScaled' or property=='TextWrapped' then record.LayoutDirty=true end
   if textKeys[property] or property=='Font' or property=='ZIndex' or property=='TextTransparency' or property=='TextStrokeTransparency' then

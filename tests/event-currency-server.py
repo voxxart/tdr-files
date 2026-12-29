@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'matchCrates':'ServerScriptService/Simulation/MatchCrateRewards.luau','crateDefinitions':'ReplicatedStorage/GameModules/CrateDefinitions.luau','crateProfile':'ReplicatedStorage/GameModules/CrateProfile.luau','hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
+paths={'loader':'ServerScriptService/Simulation/ProfileLoader.luau','matchCrates':'ServerScriptService/Simulation/MatchCrateRewards.luau','crateDefinitions':'ReplicatedStorage/GameModules/CrateDefinitions.luau','crateProfile':'ReplicatedStorage/GameModules/CrateProfile.luau','hidden':'ReplicatedStorage/GameModules/HiddenWaveRules.luau','modifiers':'ReplicatedStorage/GameModules/ModifierRewardPolicy.luau','purchase':'ServerScriptService/TimescaleSystem/Purchase.luau','service':'ServerScriptService/EventCurrencySystem/Service.luau','wallet':'ServerScriptService/EventCurrencySystem/Wallet.luau','quota':'ServerScriptService/EventCurrencySystem/Quota.luau','store':'ServerScriptService/EventCurrencySystem/DropStore.luau','assets':'ReplicatedStorage/GameModules/EventCurrencyAssets.luau','datastore':'ServerScriptService/Datastore.server.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -54,18 +54,18 @@ local match={Capture=function() return generation end,Now=function() return now 
 local config={QuotasEnabled=false,Enabled=true,CurrencyKey='EventCurrency',DropChance=1,MinAmount=3,MaxAmount=3,Lifetime=10,PickupRadius=6,LaunchDuration=0.5,BounceDuration=0.2,ScatterMin=0,ScatterMax=0,GroundOffset=0,MaxActiveDrops=2,PickupHz=20,PickupDelay=0.15,PickupMaxHeight=8}
 local profiles={[1]={Coins=100,EventCurrency=10},[2]={Coins=200}}
 local writes=0; local stored={}
-local db={GetAsync=function(_,id) return profiles[id] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
+local db={GetAsync=function(_,id) return profiles[tonumber(id)] end,UpdateAsync=function(_,id,fn) writes+=1; stored[id]=fn() end}
 local loaded={metrics={Commit=function() end},quests={Ensure=function() end},daily={},weekly={},achievements={},config=config,match=match,rewards={ApplyXP=function(amount) return amount end}}
-local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={MatchCrateRewards='matchCrates',MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers',QuestMetrics='metrics'},EventCurrencySystem={Wallet='wallet'}}}
+local game={ReplicatedStorage=rep,ServerScriptService={TimescaleSystem={Purchase='purchase'},Simulation={ProfileLoader='loader',MatchCrateRewards='matchCrates',MatchService='match',MatchRewards='rewards',ModifierRewards='modifiers',QuestMetrics='metrics'},EventCurrencySystem={Wallet='wallet'}}}
 function game:GetService(key)
  if key=='ReplicatedStorage' then return rep elseif key=='Players' then return players elseif key=='RunService' then return {Heartbeat=beat,IsStudio=function() return true end}
  elseif key=='HttpService' then return {GenerateGUID=function() return 'test-session' end,JSONEncode=function() return '{}' end}
- elseif key=='DataStoreService' then return {GetDataStore=function() return db end} end
+ elseif key=='DataStoreService' then return {GetDataStore=function() return db end,GetRequestBudgetForRequestType=function() return 100 end} end
 end
 function game:BindToClose(fn) self.Closing=fn end
 local parent={Wallet='wallet',DropStore='store',Quota='quota',Ground='ground'}
-local env=setmetatable({game=game,workspace=world,script={Parent=parent},_G={},Instance={new=node},Vector3={new=vec},CFrame={new=function(p) return {Position=p} end},OverlapParams={new=function() return {} end},RaycastParams={new=function() return {} end},Enum={RaycastFilterType={Include=1}},
- Random={new=function() return {NextNumber=function(_,a,b) return a or 0 end,NextInteger=function(_,a) return a end} end},task={spawn=function() end,wait=function() end}},{__index=getfenv()})
+local env=setmetatable({game=game,workspace=world,script={Parent=parent},_G={},Instance={new=node},Vector3={new=vec},CFrame={new=function(p) return {Position=p} end},OverlapParams={new=function() return {} end},RaycastParams={new=function() return {} end},DataStoreGetOptions={new=function() return {} end},Enum={DataStoreRequestType={GetAsync='GetAsync'},RaycastFilterType={Include=1}},
+ Random={new=function() return {NextNumber=function(_,a,b) return a or 0 end,NextInteger=function(_,a) return a end} end},task={spawn=function(fn,...) if select('#',...)>0 then fn(...) end end,wait=function() end}},{__index=getfenv()})
 local function load(id) if loaded[id] then return loaded[id] end; local fn=assert(loadstring(assert(sources[id],id))); setfenv(fn,env); local result=fn(); loaded[id]=result; return result end
 env.require=load
 load('datastore'); players.PlayerAdded:Fire(p1); players.PlayerAdded:Fire(p2)
@@ -81,7 +81,7 @@ assert(#event.Broadcasts==1 and #event.Broadcasts[1]==2)
 local snap=events.EventCurrencySnapshot.OnServerInvoke(p1); assert(#snap==2)
 p1.Character.HumanoidRootPart.Position=vec(0,1,0)
 step(0.05); assert(profiles[1].EventCurrency==10,'short pickup grace must be respected')
-step(0.06); assert(profiles[1].EventCurrency==16 and profiles[2].EventCurrency==nil)
+step(0.06); assert(profiles[1].EventCurrency==16 and profiles[2].EventCurrency==0)
 assert(service.GetDiagnostics().ActiveDrops==2,'personal collection must not remove another player copy')
 step(0.2); assert(profiles[1].EventCurrency==16,'same player cannot claim twice')
 p2.Character.HumanoidRootPart.Position=vec(0,1,0)

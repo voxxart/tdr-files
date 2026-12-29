@@ -5,6 +5,14 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+-- Profile reads must finish before data-dependent HUD/loadout setup runs.
+local loadingPlayer=Players.LocalPlayer
+while loadingPlayer:GetAttribute("DataLoaded")~=true do
+ loadingPlayer:GetAttributeChangedSignal("DataLoaded"):Wait()
+end
+
 local modules = ReplicatedStorage:WaitForChild("Modules")
 local health = require(modules:WaitForChild("Health"))
 local GameWrapUp = false
@@ -5577,3 +5585,17 @@ local function LoadGui()
 end
 
 LoadGui()
+local loadedRemote=events:WaitForChild("PlayerLoaded")
+local function acknowledgeCharacter(character)
+ while loadingPlayer.Character==character and character.Parent do
+  local root=character:FindFirstChild("HumanoidRootPart")
+  local humanoid=character:FindFirstChildWhichIsA("Humanoid")
+  if root and humanoid and loadingPlayer:FindFirstChild("Kills") and loadingPlayer:FindFirstChild("PlacedTowers") then
+   if humanoid.Health>0 then loadedRemote:FireServer() end
+   return
+  end
+  task.wait(.1)
+ end
+end
+loadingPlayer.CharacterAdded:Connect(function(character) task.spawn(acknowledgeCharacter,character) end)
+if loadingPlayer.Character then task.spawn(acknowledgeCharacter,loadingPlayer.Character) end

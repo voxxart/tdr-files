@@ -73,6 +73,7 @@ local HiddenRules={Mode='Hard',Wave=33,UnlockWave=32}
 local roundEnv=setmetatable({HiddenWave=HiddenWave,HiddenRules=HiddenRules,waveTiming={Easy={}},round=round,info=info,Match=match,Waves=Waves,Players=players,mob=mob,workspace=world,
  EventCurrency={BeginMatch=function() end,CompleteVictory=function() completed+=1 end},ServerStorage={Modes={FindFirstChild=function() return {WaveReward={Value=100},RewardMultiplier={Value=10}} end}},
  events=events,game={ServerScriptService={Simulation={QuestMetrics="metrics"}},StarterGui=starter,GetService=function(_,name) if name=='Players' then return players end; assert(name=='BadgeService'); return {UserHasBadgeAsync=function() return true end} end}}, {__index=env})
+env.Readiness={WaitForOne=function() return true end,Countdown=function(seconds,active,update) update(seconds);local ok=match.Wait(match.Capture(),seconds);if ok then update(0) end;return ok and active() end}
 local init=assert(loadstring(sources.round)); setfenv(init,roundEnv); init()
 local function tick(dt)
  now+=dt*info.GameSpeed.Value

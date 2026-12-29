@@ -12,7 +12,9 @@ end
 local function add(label)
  if watched[label] or not (label:IsA('TextLabel') or label:IsA('TextButton')) then return end
  local function refresh() Effects.Bind(label,label:GetAttribute('LobbyNametagKey')) end
- watched[label]={label:GetAttributeChangedSignal('LobbyNametagKey'):Connect(refresh),label.Destroying:Connect(function() remove(label) end)}
+ watched[label]={label:GetAttributeChangedSignal('LobbyNametagKey'):Connect(refresh),
+  label.AncestryChanged:Connect(function() if label:IsDescendantOf(game) then refresh() end end),
+  label.Destroying:Connect(function() remove(label) end)}
  refresh()
 end
 local added=Collection:GetInstanceAddedSignal(tag):Connect(add)

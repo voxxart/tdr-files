@@ -7,10 +7,15 @@ for i, v in pairs(game.ReplicatedStorage.Towers:GetDescendants()) do
 	end
 end
 
-Players.PlayerAdded:Connect(function(player)
+local initialized={}
+local counted={}
+local function setupPlayer(player)
+ if initialized[player] then return end
+ initialized[player]=true
 
 	-- Give other players a chance to load in
 	task.wait(3)
+ if player.Parent~=Players then initialized[player]=nil;return end
 
 	local gold = Instance.new("NumberValue")
 	gold.Name = "Cash"
@@ -45,6 +50,7 @@ Players.PlayerAdded:Connect(function(player)
 		cash.Value = gold.Value
 	end)
 
+	counted[player]=true
 	workspace.Info.PlrValue.Value += 1
 
 	if workspace.Info.PlrValue.Value >= 3 then
@@ -79,8 +85,11 @@ Players.PlayerAdded:Connect(function(player)
 	if player.Character then
 		setupCharacter(player.Character)
 	end
-end)
+end
+Players.PlayerAdded:Connect(function(player) task.spawn(setupPlayer,player) end)
+for _,player in Players:GetPlayers() do task.spawn(setupPlayer,player) end
 
-Players.PlayerRemoving:Connect(function()
-	workspace.Info.PlrValue.Value -= 1
+Players.PlayerRemoving:Connect(function(player)
+ if counted[player] then workspace.Info.PlrValue.Value -= 1 end
+ counted[player]=nil;initialized[player]=nil
 end)

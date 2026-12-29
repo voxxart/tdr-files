@@ -19,6 +19,10 @@ local ModifierRewards = require(game.ServerScriptService.Simulation.ModifierRewa
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local QuestMetrics=require(game.ServerScriptService.Simulation.QuestMetrics)
 local data = {}
+local loading={}
+local ProfileLoader=require(game.ServerScriptService.Simulation.ProfileLoader)
+local randomLoad=Random.new()
+local freshRead=DataStoreGetOptions.new();freshRead.UseCache=false
 local MatchCrates=require(game.ServerScriptService.Simulation.MatchCrateRewards).Start(function(player) return data[player.UserId] end,database)
 local disconnectSaves = 0
 local EventWallet = require(game.ServerScriptService.EventCurrencySystem.Wallet)
@@ -30,25 +34,20 @@ TimescalePurchase.Bind(function(player) return data[player.UserId] end)
 -- LOAD DATA
 ------------------------------------------------
 local function LoadData(player)
-	local success, playerData
-	local attempt = 1
-
-	repeat
-		success, playerData = pcall(function()
-			return database:GetAsync(player.UserId)
-		end)
-
-		attempt += 1
-		if not success then
-			task.wait(1)
-		end
-
-	until success or attempt >= 6
-
-	if not player.Parent then return end
-	if success then
-		if not playerData then
-			playerData = {
+ if loading[player] or data[player.UserId] or player.Parent~=Players then return end
+ loading[player]=true
+ player:SetAttribute('DataLoaded',false)
+ player:SetAttribute('DataLoadState','Loading')
+ local success,playerData,loadError=ProfileLoader.Read({
+  Read=function() return database:GetAsync(tostring(player.UserId),freshRead) end,
+  Present=function() return player.Parent==Players end,Now=os.clock,Wait=task.wait,
+  Jitter=function() return randomLoad:NextNumber(0,.4) end,
+  Budget=function() return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.GetAsync)>0 end,
+  Report=function(attempt,message) warn('Profile load retry',player.UserId,attempt,message) end,
+ })
+ if player.Parent~=Players then loading[player]=nil;return end
+ if success then
+		local defaults = {
 				Coins = 150,
 				Gems = 0,
 				UnlockedTimescale = 0,
@@ -107,7 +106,8 @@ local function LoadData(player)
 				CompletedMaps = {},
 				HighestWaves = {},
 			}
-		end
+  playerData=playerData or {}
+  for key,value in defaults do if playerData[key]==nil then playerData[key]=value end end
 
 		-- Make sure older player data gets these tables
 		-- without deleting or overwriting their existing data.
@@ -126,27 +126,35 @@ local function LoadData(player)
 		MatchCrates:Loaded(player)
 		EventWallet.Publish(player)
 		TimescalePurchase.Publish(player)
+  loading[player]=nil
+  player:SetAttribute('DataLoadState','Loaded')
+  player:SetAttribute('DataLoaded',true)
 	else
-		player:Kick("Data failed to load")
+  loading[player]=nil
+  player:SetAttribute('DataLoadState','Failed')
+  warn('Profile load failed',player.UserId,loadError)
+		player:Kick("Data failed to load. Please rejoin; your saved data has not been overwritten.")
 	end
 end
 
-Players.PlayerAdded:Connect(LoadData)
-Players.PlayerAdded:Connect(function(player)
-	-- start ticking once their data is loaded
-	task.spawn(function()
-		-- wait for data to be ready however you normally do it
-		while player.Parent do
-			task.wait(60) -- every 60 seconds = 1 minute
-			if not player.Parent then break end
-
-			local playerData = data[player.UserId]
-			if playerData then
-				playerData.Playtime += 1 -- 1 = 1 minute
-			end
-		end
-	end)
-end)
+Players.PlayerAdded:Connect(function(player) task.spawn(LoadData,player) end)
+for _,player in Players:GetPlayers() do task.spawn(LoadData,player) end
+local playtimeWorkers={}
+local function trackPlaytime(player)
+ if playtimeWorkers[player] then return end
+ playtimeWorkers[player]=true
+ task.spawn(function()
+  while player.Parent==Players do
+   task.wait(60)
+   if player.Parent~=Players then break end
+   local current=data[player.UserId]
+   if current then current.Playtime+=1 end
+  end
+  playtimeWorkers[player]=nil
+ end)
+end
+Players.PlayerAdded:Connect(trackPlaytime)
+for _,player in Players:GetPlayers() do trackPlaytime(player) end
 
 ------------------------------------------------
 -- ANTI DOUBLE REWARD LOCK
@@ -645,6 +653,8 @@ Players.PlayerRemoving:Connect(function(player)
 		saveLoadedCurrency(player)
 		disconnectSaves -= 1
 	end
+	loading[player]=nil
+	player:SetAttribute('DataLoaded',false)
 	EventWallet.Forget(player)
 	TimescalePurchase.Forget(player)
 	data[player.UserId] = nil

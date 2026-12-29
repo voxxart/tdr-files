@@ -195,6 +195,18 @@ local function beginTeleport(state)
 			return
 		end
 
+  local savedGroup={}
+  for _,player in group do
+   local store=_G.ShopServer
+   local ok,saved=pcall(function() return store and store.SavePlayerData and store.SavePlayerData(player) end)
+   if ok and saved==true and player.Parent==Players and playerElevator[player]==state then table.insert(savedGroup,player)
+   else removePlayer(player,true,true) end
+  end
+  group={}
+  for _,player in savedGroup do
+   if player.Parent==Players and playerElevator[player]==state and isAlive(player) then table.insert(group,player) end
+  end
+  if #group==0 or state.phase~="teleporting" or state.batchToken~=batchToken then return end
 		local ok, err = pcall(function()
 			TeleportService:TeleportAsync(placeId, group, options)
 		end)

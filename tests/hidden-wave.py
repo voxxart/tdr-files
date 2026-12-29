@@ -117,6 +117,7 @@ round.GetHard=function(wave,spawnMap,scoped)
  if wave==32 then scoped.Spawn('Swordmaster',1,0,1,1,spawnMap);scoped.Spawn('Escort',1,0,1,1,spawnMap)
  else authoredHard(wave,spawnMap,scoped) end
 end
+env.Readiness={WaitForOne=function() return true end,Countdown=function(seconds,active,update) update(seconds);local ok=Match.Wait(Match.Capture(),seconds);if ok then update(0) end;return ok and active() end}
 env.Match=Match;env.Waves=Waves;env.HiddenWave=Hidden;env.HiddenRules=Rules;env.waveTiming={Hard={}}
 env.EventCurrency={BeginMatch=function() end,CompleteVictory=function() victories+=1 end}
 env.ServerStorage={Modes={FindFirstChild=function() return nil end}}

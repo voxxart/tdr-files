@@ -1254,7 +1254,8 @@ local function createNametag(plr, char)
 	end
 	if not current() or not data then return end
 
-	local hrp = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 5)
+	local hrp=char:FindFirstChild("HumanoidRootPart")
+ while current() and not hrp do task.wait(.25);hrp=char:FindFirstChild("HumanoidRootPart") end
 	if not hrp or not current() then return end
 	local old = PlayerUI[plr]
 	if old and old.gui then old.gui:Destroy() end
@@ -1267,6 +1268,8 @@ local function createNametag(plr, char)
 	if not current() then newGui:Destroy(); return end
 	level.Text = "Level " .. tostring(data.Level)
 	dn.Text = string.upper(plr.DisplayName)
+	local enabled=titlesGui.Enabled
+	titlesGui.Enabled=false
 	newGui.Parent = hrp
 	PlayerUI[plr] = {gui = newGui, root = newGui, rank = rank, level = level, dn = dn, crownLoopId = 0}
 	resetHardcoreVisuals(rank, dn)
@@ -1274,6 +1277,7 @@ local function createNametag(plr, char)
 	resetRankVFX(rank)
 	resetDisplayNameGradients(dn)
 	applyFlair(plr, equippedFlair(data), data)
+	if current() then titlesGui.Enabled=enabled end
 end
 
 local function removePlayer(plr)
@@ -1291,6 +1295,14 @@ local function addPlayer(plr)
 	if playerConnections[plr] then return end
 	playerConnections[plr] = {
 		plr:GetAttributeChangedSignal("IsGhost"):Connect(function() updateGhostNametag(plr) end),
+  plr:GetAttributeChangedSignal("DataLoaded"):Connect(function()
+   if plr:GetAttribute("DataLoaded")~=true then return end
+   local data=getPlayerData(plr);local ui=PlayerUI[plr]
+   if data and ui and ui.gui.Parent and plr.Character==playerCharacters[plr] then
+    ui.level.Text="Level "..tostring(data.Level)
+    applyFlair(plr,equippedFlair(data),data)
+   end
+  end),
 		plr.CharacterAdded:Connect(function(char) createNametag(plr, char) end),
 		plr.CharacterRemoving:Connect(function(char)
 			if playerCharacters[plr] ~= char then return end

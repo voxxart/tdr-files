@@ -127,6 +127,15 @@ assert(ui(q).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='HiddenWave'
 local r=player('Default');profiles[r]={Level=0,EquippedFlairs={}};character(r);players.PlayerAdded:Fire(r)
 assert(ui(r).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='Default')
 assert(not collection.Tagged[ui(r).TitlesGui.DisplayName])
+local late=player('LateRoot');profiles[late]={Level=8,EquippedFlairs='Sunset',OwnedTagFlairs={'Sunset'}}
+local lateChar=character(late);local lateRoot=lateChar.HumanoidRootPart;lateRoot.Parent=nil
+players.PlayerAdded:Fire(late)
+for _=1,30 do tick() end
+assert(not lateChar:FindFirstChild('HumanoidRootPart'))
+lateRoot.Parent=lateChar;tick()
+assert(ui(late) and ui(late).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='Sunset','late root permanently lost its saved flair')
+profiles[late].EquippedFlairs='HiddenWave';late:SetAttribute('DataLoaded',true)
+assert(ui(late).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='HiddenWave','profile-ready refresh did not update stale visuals')
 local waiting=player('Leaving');character(waiting);players.PlayerAdded:Fire(waiting)
 players.PlayerRemoving:Fire(waiting);waiting.Parent=nil;tick();assert(#queue==0)
 local latest=ui(p);players.PlayerRemoving:Fire(p)
