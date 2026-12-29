@@ -5,13 +5,21 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local loadingOverlay=script.Parent:FindFirstChild("LoadingScreen")
+if loadingOverlay then loadingOverlay.Visible=true end
+local loadingScreen=require(ReplicatedStorage:WaitForChild("GameModules"):WaitForChild("LoadingScreen")).new(loadingOverlay)
+script.Destroying:Connect(function() loadingScreen:Destroy() end)
+
 if not game:IsLoaded() then game.Loaded:Wait() end
+loadingScreen:SetProgress(25)
 
 -- Profile reads must finish before data-dependent HUD/loadout setup runs.
 local loadingPlayer=Players.LocalPlayer
 while loadingPlayer:GetAttribute("DataLoaded")~=true do
  loadingPlayer:GetAttributeChangedSignal("DataLoaded"):Wait()
 end
+
+loadingScreen:SetProgress(60)
 
 local modules = ReplicatedStorage:WaitForChild("Modules")
 local health = require(modules:WaitForChild("Health"))
@@ -5585,13 +5593,17 @@ local function LoadGui()
 end
 
 LoadGui()
+loadingScreen:SetProgress(90)
 local loadedRemote=events:WaitForChild("PlayerLoaded")
 local function acknowledgeCharacter(character)
  while loadingPlayer.Character==character and character.Parent do
   local root=character:FindFirstChild("HumanoidRootPart")
   local humanoid=character:FindFirstChildWhichIsA("Humanoid")
   if root and humanoid and loadingPlayer:FindFirstChild("Kills") and loadingPlayer:FindFirstChild("PlacedTowers") then
-   if humanoid.Health>0 then loadedRemote:FireServer() end
+   if humanoid.Health>0 then
+    loadingScreen:Finish()
+    if loadingPlayer.Character==character and character.Parent and humanoid.Health>0 then loadedRemote:FireServer() end
+   end
    return
   end
   task.wait(.1)
