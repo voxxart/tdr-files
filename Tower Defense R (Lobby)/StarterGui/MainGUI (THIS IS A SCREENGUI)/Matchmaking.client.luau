@@ -109,7 +109,10 @@ local function collectChoices(container,ids)
    if id then
     local existing=byOption[option]
     if not existing then
-     existing={Option=option,Button=control,Id=id,Score=score};byOption[option]=existing;table.insert(choices,existing)
+     local check=option:FindFirstChild('Check')
+     existing={Option=option,Button=control,Id=id,Score=score,
+      Check=if check and check:IsA('ImageLabel') then check else nil}
+     byOption[option]=existing;table.insert(choices,existing)
     elseif score>existing.Score then existing.Button=control;existing.Score=score end
     break
    end
@@ -148,8 +151,13 @@ local function renderCreation()
   for _,choice in choices do mark(choice.Option,settings[key]==choice.Id) end
  end
  mapInfo(create.MapInfo,settings)
+ for _,mapChoice in mapChoices do
+  if mapChoice.Check then mapChoice.Check.Visible=settings.Map==mapChoice.Id end
+ end
  for _,choice in modifierChoices do
-  mark(choice.Option,if choice.Id=='None' then next(settings.Modifiers)==nil else settings.Modifiers[choice.Id]==true)
+  local selected=if choice.Id=='None' then next(settings.Modifiers)==nil else settings.Modifiers[choice.Id]==true
+  mark(choice.Option,selected)
+  if choice.Check then choice.Check.Visible=selected end
  end
 end
 local function reset()
