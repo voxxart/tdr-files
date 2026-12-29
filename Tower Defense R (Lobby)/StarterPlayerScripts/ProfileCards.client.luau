@@ -66,20 +66,32 @@ local layoutColors = {
 ------------------------------------------------
 
 local function GetPlayerFromPart(part)
-
-	if not part then
-		return nil
+	local ancestor = part
+	while ancestor and ancestor ~= workspace do
+		if ancestor:IsA("Model") then
+			local targetPlayer = Players:GetPlayerFromCharacter(ancestor)
+			if targetPlayer then return targetPlayer end
+		end
+		ancestor = ancestor.Parent
 	end
+	return nil
+end
 
-	local character =
-		part:FindFirstAncestorOfClass("Model")
-
-	if not character then
-		return nil
+-- Mouse.Target automatically ignores the local character. Use an explicit ray
+-- for both input paths so a player's own body/accessories can be selected too.
+local profileRaycastParams = RaycastParams.new()
+profileRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+local profileCamera
+local function GetPlayerAtScreenPosition(position)
+	local camera = workspace.CurrentCamera
+	if not camera or not position then return nil end
+	if profileCamera ~= camera then
+		profileCamera = camera
+		profileRaycastParams.FilterDescendantsInstances = {camera}
 	end
-
-	return Players:GetPlayerFromCharacter(character)
-
+	local ray = camera:ScreenPointToRay(position.X, position.Y)
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, profileRaycastParams)
+	return result and GetPlayerFromPart(result.Instance) or nil
 end
 
 ------------------------------------------------
@@ -102,10 +114,6 @@ end
 ------------------------------------------------
 
 local function HighlightPlayer(targetPlayer)
-
-	if targetPlayer == player then
-		return
-	end
 
 	if currentPlayer == targetPlayer then
 		return
@@ -143,7 +151,7 @@ end
 mouse.Move:Connect(function()
 
 	local targetPlayer =
-		GetPlayerFromPart(mouse.Target)
+		GetPlayerAtScreenPosition(UserInputService:GetMouseLocation())
 
 	if targetPlayer then
 		HighlightPlayer(targetPlayer)
@@ -933,11 +941,6 @@ local function OpenPlayerProfile(
 		return
 	end
 
-	-- Don't open your own profile
-	if targetPlayer == player then
-		return
-	end
-
 	------------------------------------------------
 	-- SELECT PLAYER
 	------------------------------------------------
@@ -1081,99 +1084,20 @@ end
 -- PC CLICK
 ------------------------------------------------
 
-mouse.Button1Down:Connect(function()
-
-	if not currentPlayer then
-		return
-	end
-
-	OpenPlayerProfile(
-		currentPlayer
-	)
-
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+	local targetPlayer = GetPlayerAtScreenPosition(UserInputService:GetMouseLocation())
+	if targetPlayer then OpenPlayerProfile(targetPlayer) end
 end)
 
 ------------------------------------------------
 -- MOBILE PLAYER TAP
 ------------------------------------------------
 
-UserInputService.TouchTap:Connect(function(
-	touchPositions,
-	gameProcessed
-)
-
-	-- Don't interact with players if the tap
-	-- was already handled by another UI element
-	if gameProcessed then
-		return
-	end
-
-	local touchPosition =
-		touchPositions[1]
-
-	if not touchPosition then
-		return
-	end
-
-	------------------------------------------------
-	-- RAYCAST FROM CAMERA
-	------------------------------------------------
-
-	local camera =
-		workspace.CurrentCamera
-
-	if not camera then
-		return
-	end
-
-	local ray =
-		camera:ViewportPointToRay(
-			touchPosition.X,
-			touchPosition.Y
-		)
-
-	local raycastParams =
-		RaycastParams.new()
-
-	raycastParams.FilterType =
-		Enum.RaycastFilterType.Exclude
-
-	raycastParams.FilterDescendantsInstances = {
-		player.Character
-	}
-
-	local result =
-		workspace:Raycast(
-			ray.Origin,
-			ray.Direction * 1000,
-			raycastParams
-		)
-
-	if not result then
-		return
-	end
-
-	------------------------------------------------
-	-- FIND PLAYER
-	------------------------------------------------
-
-	local targetPlayer =
-		GetPlayerFromPart(
-			result.Instance
-		)
-
-	if not targetPlayer then
-		return
-	end
-
-	------------------------------------------------
-	-- OPEN PROFILE
-	------------------------------------------------
-
-	OpenPlayerProfile(
-		targetPlayer
-	)
-
+UserInputService.TouchTap:Connect(function(touchPositions, gameProcessed)
+	if gameProcessed then return end
+	local targetPlayer = GetPlayerAtScreenPosition(touchPositions[1])
+	if targetPlayer then OpenPlayerProfile(targetPlayer) end
 end)
 
 ------------------------------------------------
