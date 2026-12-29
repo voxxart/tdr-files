@@ -34,80 +34,80 @@ TimescalePurchase.Bind(function(player) return data[player.UserId] end)
 -- LOAD DATA
 ------------------------------------------------
 local function LoadData(player)
- if loading[player] or data[player.UserId] or player.Parent~=Players then return end
- loading[player]=true
- player:SetAttribute('DataLoaded',false)
- player:SetAttribute('DataLoadState','Loading')
- local success,playerData,loadError=ProfileLoader.Read({
-  Read=function() return database:GetAsync(tostring(player.UserId),freshRead) end,
-  Present=function() return player.Parent==Players end,Now=os.clock,Wait=task.wait,
-  Jitter=function() return randomLoad:NextNumber(0,.4) end,
-  Budget=function() return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.GetAsync)>0 end,
-  Report=function(attempt,message) warn('Profile load retry',player.UserId,attempt,message) end,
- })
- if player.Parent~=Players then loading[player]=nil;return end
- if success then
+	if loading[player] or data[player.UserId] or player.Parent~=Players then return end
+	loading[player]=true
+	player:SetAttribute('DataLoaded',false)
+	player:SetAttribute('DataLoadState','Loading')
+	local success,playerData,loadError=ProfileLoader.Read({
+		Read=function() return database:GetAsync(tostring(player.UserId),freshRead) end,
+		Present=function() return player.Parent==Players end,Now=os.clock,Wait=task.wait,
+		Jitter=function() return randomLoad:NextNumber(0,.4) end,
+		Budget=function() return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.GetAsync)>0 end,
+		Report=function(attempt,message) warn('Profile load retry',player.UserId,attempt,message) end,
+	})
+	if player.Parent~=Players then loading[player]=nil;return end
+	if success then
 		local defaults = {
-				Coins = 150,
-				Gems = 0,
-				UnlockedTimescale = 0,
-				Shards = 0,
-				Level = 0,
-				Wins = 0,
-				Losses = 0,
-				ModifierWins = {},
-				PVPWins = 0,
-				Exp = 0,
+			Coins = 150,
+			Gems = 0,
+			UnlockedTimescale = 0,
+			Shards = 0,
+			Level = 0,
+			Wins = 0,
+			Losses = 0,
+			ModifierWins = {},
+			PVPWins = 0,
+			Exp = 0,
 
-				EasyWins = 0,
-				NormalWins = 0,
-				HardWins = 0,
-				InsaneWins = 0,
-				Kills = 0,
+			EasyWins = 0,
+			NormalWins = 0,
+			HardWins = 0,
+			InsaneWins = 0,
+			Kills = 0,
 
-				EventCurrency = 0,
-				Dialogue = 1,
-				UiScale = 1,
-				
-				Pumpkins = 0,
-				HalloweenBPLevel1 = 0,
-				RequiredPumpkins = 0,
+			EventCurrency = 0,
+			Dialogue = 1,
+			UiScale = 1,
 
-				BattlePassLevel = 0,
-				RequiredBattlePassExp = 0,
-				RequiredExp = 0,
+			Pumpkins = 0,
+			HalloweenBPLevel1 = 0,
+			RequiredPumpkins = 0,
 
-				SelectedTowers = {"Trooper"},
-				OwnedTowers = {"Trooper"},
+			BattlePassLevel = 0,
+			RequiredBattlePassExp = 0,
+			RequiredExp = 0,
 
-				SelectedMoonEventTowers = {
-					"Golden Juggernaut",
-					"Golden Shotgunner",
-					"Marksman",
-					"General",
-					"DJ"
-				},
+			SelectedTowers = {"Trooper"},
+			OwnedTowers = {"Trooper"},
 
-				OwnedSkins = {},
-				SelectedSkins = {},
-				SkinsHave = {},
+			SelectedMoonEventTowers = {
+				"Golden Juggernaut",
+				"Golden Shotgunner",
+				"Marksman",
+				"General",
+				"DJ"
+			},
 
-				UsedCodes = {},
-				CollectedBattlePassRewards = {},
+			OwnedSkins = {},
+			SelectedSkins = {},
+			SkinsHave = {},
 
-				OwnedQuests = {},
-				ClaimableQuests = {},
+			UsedCodes = {},
+			CollectedBattlePassRewards = {},
 
-				OwnedTagFlairs = {},
-				EquippedFlairs = {},
-				Playtime = 0,
+			OwnedQuests = {},
+			ClaimableQuests = {},
 
-				-- MAP DATA
-				CompletedMaps = {},
-				HighestWaves = {},
-			}
-  playerData=playerData or {}
-  for key,value in defaults do if playerData[key]==nil then playerData[key]=value end end
+			OwnedTagFlairs = {},
+			EquippedFlairs = {},
+			Playtime = 0,
+
+			-- MAP DATA
+			CompletedMaps = {},
+			HighestWaves = {},
+		}
+		playerData=playerData or {}
+		for key,value in defaults do if playerData[key]==nil then playerData[key]=value end end
 
 		-- Make sure older player data gets these tables
 		-- without deleting or overwriting their existing data.
@@ -122,17 +122,17 @@ local function LoadData(player)
 		playerData.Losses = playerData.Losses or 0
 		playerData.ModifierWins = playerData.ModifierWins or {}
 		QuestEngine.Ensure(playerData,player.UserId,os.time(),QuestCatalogs)
-	data[player.UserId] = playerData
+		data[player.UserId] = playerData
 		MatchCrates:Loaded(player)
 		EventWallet.Publish(player)
 		TimescalePurchase.Publish(player)
-  loading[player]=nil
-  player:SetAttribute('DataLoadState','Loaded')
-  player:SetAttribute('DataLoaded',true)
+		loading[player]=nil
+		player:SetAttribute('DataLoadState','Loaded')
+		player:SetAttribute('DataLoaded',true)
 	else
-  loading[player]=nil
-  player:SetAttribute('DataLoadState','Failed')
-  warn('Profile load failed',player.UserId,loadError)
+		loading[player]=nil
+		player:SetAttribute('DataLoadState','Failed')
+		warn('Profile load failed',player.UserId,loadError)
 		player:Kick("Data failed to load. Please rejoin; your saved data has not been overwritten.")
 	end
 end
@@ -141,17 +141,17 @@ Players.PlayerAdded:Connect(function(player) task.spawn(LoadData,player) end)
 for _,player in Players:GetPlayers() do task.spawn(LoadData,player) end
 local playtimeWorkers={}
 local function trackPlaytime(player)
- if playtimeWorkers[player] then return end
- playtimeWorkers[player]=true
- task.spawn(function()
-  while player.Parent==Players do
-   task.wait(60)
-   if player.Parent~=Players then break end
-   local current=data[player.UserId]
-   if current then current.Playtime+=1 end
-  end
-  playtimeWorkers[player]=nil
- end)
+	if playtimeWorkers[player] then return end
+	playtimeWorkers[player]=true
+	task.spawn(function()
+		while player.Parent==Players do
+			task.wait(60)
+			if player.Parent~=Players then break end
+			local current=data[player.UserId]
+			if current then current.Playtime+=1 end
+		end
+		playtimeWorkers[player]=nil
+	end)
 end
 Players.PlayerAdded:Connect(trackPlaytime)
 for _,player in Players:GetPlayers() do trackPlaytime(player) end
@@ -194,7 +194,7 @@ local function saveData(player)
 		modifierPolicy.Multiplier=math.max(0,queuedMultiplier)
 	end
 	local eligibleWin = isTriumph and not modifierPolicy.Reducing
-	
+
 	------------------------------------------------
 	-- MAP PROGRESS
 	------------------------------------------------
@@ -204,7 +204,7 @@ local function saveData(player)
 	-- Make sure these tables exist
 	playerData.CompletedMaps = playerData.CompletedMaps or {}
 	playerData.HighestWaves = playerData.HighestWaves or {}
-	
+
 	------------------------------------------------
 	-- FIRST TIME MEDAL
 	------------------------------------------------
@@ -284,34 +284,34 @@ local function saveData(player)
 	------------------------------------------------
 	if difficulty == "Easy" then
 
-		if wave <= 5 then
+		if wave <= 4 then
 			Coins = math.floor(3 * wave)
 			Exp = math.round(0.75 * wave)
 			BattlePass = 0
-		elseif wave <= 10 then
+		elseif wave <= 7 then
 			Coins = math.floor(5 * wave)
 			Exp = math.round(1.25 * wave)
 			BattlePass = 25
-		elseif wave <= 15 then
+		elseif wave <= 12 then
 			Coins = math.floor(7 * wave)
-			Exp = math.round(2 * wave)
-			BattlePass = 55
-		elseif wave <= 18 then
+			Exp = math.round(1.25 * wave)
+			BattlePass = 0
+		elseif wave <= 15 then
 			Coins = math.floor(9 * wave)
-			Exp = math.round(2.75 * wave)
-			BattlePass = 80
-		elseif wave <= 20 then
+			Exp = math.round(1.5 * wave)
+			BattlePass = 0
+		elseif wave <= 16 then
 			Coins = math.floor(11 * wave)
-			Exp = math.round(3.5 * wave)
-			BattlePass = 95
+			Exp = math.round(2 * wave)
+			BattlePass = 0
 		end
 
 
 		if isTriumph then
-			Coins = math.round(210 * modeBonus.Value)
+			Coins = math.round(275 * modeBonus.Value)
 			Exp = math.round(75 * modeBonus.Value)
 			Gems = math.round(20 * modeBonus.Value)
-			BattlePass = 110
+			BattlePass = 0
 		end
 
 
@@ -328,19 +328,19 @@ local function saveData(player)
 		elseif wave <= 13 then
 			Coins = math.floor(7 * wave)
 			Exp = math.round(1.25 * wave)
-			BattlePass = 60
+			BattlePass = 0
 		elseif wave <= 19 then
 			Coins = math.floor(10 * wave)
 			Exp = math.round(1.75 * wave)
-			BattlePass = 100
+			BattlePass = 0
 		elseif wave <= 23 then
 			Coins = math.floor(13 * wave)
 			Exp = math.round(2.25 * wave)
-			BattlePass = 125
+			BattlePass = 0
 		elseif wave <= 26 then
 			Coins = math.floor(15 * wave)
 			Exp = math.round(2.75 * wave)
-			BattlePass = 150
+			BattlePass = 0
 		end
 
 
@@ -348,7 +348,7 @@ local function saveData(player)
 			Coins = math.round(500 * modeBonus.Value)
 			Exp = math.round(175 * modeBonus.Value)
 			Gems = math.round(45 * modeBonus.Value)
-			BattlePass = 175
+			BattlePass = 0
 		end
 
 
@@ -361,23 +361,23 @@ local function saveData(player)
 		if wave <= 8 then
 			Coins = math.floor(4 * wave)
 			Exp = math.round(1 * wave)
-			BattlePass = 15
+			BattlePass = 0
 		elseif wave <= 15 then
 			Coins = math.floor(7 * wave)
 			Exp = math.round(1.75 * wave)
-			BattlePass = 60
+			BattlePass = 0
 		elseif wave <= 22 then
 			Coins = math.floor(11 * wave)
 			Exp = math.round(2.5 * wave)
-			BattlePass = 110
+			BattlePass = 0
 		elseif wave <= 28 then
 			Coins = math.floor(15 * wave)
 			Exp = math.round(3.25 * wave)
-			BattlePass = 140
+			BattlePass = 0
 		elseif wave <= 32 then
 			Coins = math.floor(20 * wave)
 			Exp = math.round(4 * wave)
-			BattlePass = 170
+			BattlePass = 0
 		end
 
 
@@ -385,7 +385,7 @@ local function saveData(player)
 			Coins = math.round(1050 * modeBonus.Value)
 			Exp = math.round(295 * modeBonus.Value)
 			Gems = math.round(80 * modeBonus.Value)
-			BattlePass = 200
+			BattlePass = 0
 		end
 
 		------------------------------------------------
@@ -459,7 +459,7 @@ local function saveData(player)
 	if ownsPass(player) then
 		Exp = math.round(Exp * 1.25)
 	end
-	
+
 	------------------------------------------------
 	-- FIRST TIME MEDAL BONUS
 	------------------------------------------------
@@ -482,28 +482,28 @@ local function saveData(player)
 	local mapObject=workspace.Map:FindFirstChildOfClass("Folder")
 	local mapDifficulty=mapObject and mapObject:FindFirstChild("Difficulty")
 	local reduced=info.Modifiers:FindFirstChild("Reduced Placement")
- local function activeModifier(name) local flag=info.Modifiers:FindFirstChild(name);return flag and flag.Value==true end
- local base=mapObject and mapObject:FindFirstChild('Base')
- local baseStats=base and base:FindFirstChild('EnemyStats')
- local baseHealth=baseStats and baseStats:FindFirstChild('Health')
+	local function activeModifier(name) local flag=info.Modifiers:FindFirstChild(name);return flag and flag.Value==true end
+	local base=mapObject and mapObject:FindFirstChild('Base')
+	local baseStats=base and base:FindFirstChild('EnemyStats')
+	local baseHealth=baseStats and baseStats:FindFirstChild('Health')
 	QuestMetrics.Commit(player,playerData,{Win=eligibleWin,Mode=difficulty,Map=mapName,
-	 HardMap=mapDifficulty and mapDifficulty.Value=="Hard",ReducedPlacement=reduced and reduced.Value==true,
-	 AnyModifier=#modifierPolicy.Enabled>0,MapDifficulty=mapDifficulty and mapDifficulty.Value,
- LastLife=activeModifier('Last Life'),DeathWish=activeModifier('Death Wish'),BuffedEnemies=activeModifier('Buffed Enemies'),
- BaseHealth=baseHealth and baseHealth.Value})
+		HardMap=mapDifficulty and mapDifficulty.Value=="Hard",ReducedPlacement=reduced and reduced.Value==true,
+		AnyModifier=#modifierPolicy.Enabled>0,MapDifficulty=mapDifficulty and mapDifficulty.Value,
+		LastLife=activeModifier('Last Life'),DeathWish=activeModifier('Death Wish'),BuffedEnemies=activeModifier('Buffed Enemies'),
+		BaseHealth=baseHealth and baseHealth.Value})
 	Exp = MatchRewards.ApplyXP(Exp)
 	playerData.Coins += Coins
 	playerData.Exp += Exp
 	playerData.Gems += Gems
 	TimescalePurchase.Publish(player)
 	ModifierRewards.Record(playerData, modifierPolicy, isTriumph, info.Message.Value == "GAME OVER", difficulty)
-	playerData.Pumpkins += BattlePass
-	
+	--playerData.Pumpkins += BattlePass--
+
 	local plyrKills = player:FindFirstChild("Kills")
-	
+
 	playerData.Kills += plyrKills.Value
 
-	
+
 	------------------------------------------------
 	-- SAVE
 	------------------------------------------------
