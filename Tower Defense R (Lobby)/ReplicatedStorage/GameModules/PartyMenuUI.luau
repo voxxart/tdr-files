@@ -22,6 +22,15 @@ end
 function UI:Connect(signal,callback,list)
  local connection=signal:Connect(callback);table.insert(list or self.Connections,connection);return connection
 end
+function UI:Activate(control,callback,list,requiresIdle)
+ if not control then return end
+ self:Connect(control.Activated,function()
+  if self.Dead or control.Active==false or control.Interactable==false or (requiresIdle and self.Busy) then return end
+  local sound=child(child(self.Gui,'Sounds'),'Click')
+  if sound and sound:IsA('Sound') then sound.TimePosition=0;sound:Play() end
+  callback()
+ end,list)
+end
 function UI:Error(message)
  local gui=self.Gui
  local area=child(gui,'Messages') or child(child(gui,'Info'),'Errors')
@@ -86,19 +95,17 @@ function UI:Row(list,id,name)
  local frame=list.Template:Clone();frame.Name=name;frame:SetAttribute('PartyUserId',id);frame.Parent=list.Parent;frame.Visible=true
  row={Frame=frame,Connections={}};list.Rows[id]=row
  if list.Kind=='Bar' then
-  self:Connect(button(frame).Activated,function() self:Open() end,row.Connections)
+  self:Activate(button(frame),function() self:Open() end,row.Connections)
  elseif list.Kind=='Members' then
   local kick=button(child(frame,'Kick'))
-  if kick then self:Connect(kick.Activated,function() self:Invoke('Kick',id) end,row.Connections) end
+  self:Activate(kick,function() self:Invoke('Kick',id) end,row.Connections,true)
  elseif list.Kind=='Players' then
   local invite=button(frame)
-  if invite then self:Connect(invite.Activated,function()
-   if invite.Active then self:Invoke('Invite',id) end
-  end,row.Connections) end
+  self:Activate(invite,function() self:Invoke('Invite',id) end,row.Connections,true)
  else
   for action,nameOfButton in {Accept='Accept',Decline='Decline'} do
    local control=button(child(frame,nameOfButton))
-   if control then self:Connect(control.Activated,function() self:Invoke(action,id) end,row.Connections) end
+   self:Activate(control,function() self:Invoke(action,id) end,row.Connections,true)
   end
  end
  return row
@@ -198,12 +205,12 @@ function UI.Start(options)
  list('Bar',self.Bar,true);list('Members',self.Members:WaitForChild('Members'))
  list('Players',self.Players:WaitForChild('Display'));list('Invites',self.InviteMenu:WaitForChild('InviteArea'))
  self.Bar.Invite.LayoutOrder=5
- self:Connect(button(self.Bar.Invite).Activated,function() self:Open() end)
- self:Connect(button(self.Members:WaitForChild('LeaveParty')).Activated,function() self:Invoke('Leave') end)
- self:Connect(button(self.Menu:WaitForChild('Party')).Activated,function() self:SetPage('Party') end)
- self:Connect(button(self.Menu:WaitForChild('Invites')).Activated,function() self:SetPage('Invites') end)
+ self:Activate(button(self.Bar.Invite),function() self:Open() end)
+ self:Activate(button(self.Members:WaitForChild('LeaveParty')),function() self:Invoke('Leave') end,nil,true)
+ self:Activate(button(self.Menu:WaitForChild('Party')),function() self:SetPage('Party') end)
+ self:Activate(button(self.Menu:WaitForChild('Invites')),function() self:SetPage('Invites') end)
  local close=button(self.Menu:FindFirstChild('Close'))
- if close then self:Connect(close.Activated,function() self.Menu.Visible=false end) end
+ self:Activate(close,function() self.Menu.Visible=false end)
  self:Connect(self.Menu:GetPropertyChangedSignal('Visible'),function() self:QueueWatch() end)
  self:Connect(gui:GetPropertyChangedSignal('Enabled'),function() self:QueueWatch() end)
  self:Connect(options.Updates.OnClientEvent,function(payload) self:Apply(payload) end)

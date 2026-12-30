@@ -11,12 +11,12 @@ local function node(class,name,parent)
  mt.__index=function(self,key) if self.Props[key]==false then return false end;return index(self,key) end
  local base=n.IsA
  rawset(n,'IsA',function(self,kind) return base(self,kind) or kind=='GuiObject' and class=='ImageLabel' end)
- function n:Clone()
+ rawset(n,'Clone',function(self)
   local copy=node(self.Class,self.Name)
   for key,value in self.Props do if key~='Parent' then copy.Props[key]=value end end
   for _,c in self.Children do c:Clone().Parent=copy end
   return copy
- end
+ end)
  return n
 end
 local now=0;local pending={};local calls={};local rosterReads=0
@@ -90,10 +90,19 @@ local inviteArea=node('Frame','InviteArea',inviteMenu);local inviteTemplate=memb
 control(inviteTemplate,'Accept');control(inviteTemplate,'Decline');local close=control(menu,'Close')
 local messages=node('Frame','Messages',gui);local errorTemplate=node('Frame','Error',messages);node('TextLabel','Message',errorTemplate);errorTemplate.Visible=false
 local errorSound=node('Sound','Error',node('Folder','Sounds',gui))
+local clickSound=node('Sound','Click',gui.Sounds)
 local UI=load('ui');controller=UI.Start({Gui=gui,Player=p1,Request=request,Updates=updates})
 assert(controller.Lists.Bar.Rows[1] and controller.Lists.Members.Rows[1],'own portrait disappeared during startup retry')
 step(.36)
-local function click(control) control.Activated:Fire() end
+assert(not clickSound.PlayCalls,'startup/state updates played a button sound')
+local function click(control)
+ local before=clickSound.PlayCalls or 0
+ local allowed=control.Active~=false and control.Interactable~=false
+ clickSound.TimePosition=7
+ control.Activated:Fire()
+ assert((clickSound.PlayCalls or 0)==before+(if allowed then 1 else 0),'click sound did not match enabled button activation')
+ if allowed then assert(clickSound.TimePosition==0,'rapid clicks did not restart the sound') end
+end
 local function row(kind,id) return assert(controller.Lists[kind].Rows[id]).Frame end
 assert(not menu.Visible and members.Visible and playerArea.Visible and friends.Visible and not inviteMenu.Visible)
 assert(not barTemplate.Visible and #bar:GetChildren()>=4 and row('Bar',1).Button.Icon.Image:find('id=1',1,true))
@@ -106,6 +115,9 @@ click(invite.Button);step(.21)
 assert(menu.Visible and social.Watching[1]=='ui-session' and not playerArea.None.Visible)
 assert(row('Players',2).UserName.Text=='User2' and not row('Players',2).Button.Active)
 assert(row('Players',3).Level.Text=='LVL. 30' and row('Players',3).Button.Active)
+local silent=clickSound.PlayCalls
+controller.Busy=true;row('Players',3).Button.Activated:Fire();controller.Busy=false
+assert(clickSound.PlayCalls==silent,'ignored busy action played a sound')
 click(row('Players',3).Button);assert(not row('Players',3).Button.Active)
 local count=#calls;click(row('Players',3).Button);click(row('Players',2).Button);assert(#calls==count,'disabled invitation issued a request')
 assert(social:Respond(p3,1,false));assert(row('Players',3).Button.Active and errorSound.PlayCalls==1)
@@ -141,12 +153,16 @@ click(invite.Button);step(.21);assert(social.Watching[1])
 gui.Enabled=false;step(.21);assert(not social.Watching[1]);gui.Enabled=true;step(.21);assert(social.Watching[1])
 for _,p in {p2,p3,p4} do social.Gone[p]=true end
 social:RosterChanged(p2);assert(playerArea.None.Visible and next(controller.Lists.Players.Rows)==nil,'empty-server message or player cleanup failed')
+local soundCount=clickSound.PlayCalls;clickSound.Parent=nil
+partyTab.Button.Activated:Fire();assert(controller.Page=='Party' and clickSound.PlayCalls==soundCount,'missing optional Click sound broke navigation')
+clickSound.Parent=gui.Sounds
 local rows={};for _,list in controller.Lists do for _,entry in list.Rows do table.insert(rows,entry.Frame) end end
 local layouts=table.clone(controller.Layouts);controller:Destroy();step(1)
 assert(not social.Watching[1] and controller.Dead)
 for _,frame in rows do assert(frame.Destroyed) end
 for _,layout in layouts do assert(layout.Destroyed) end
 for _,connection in controller.Connections do assert(not connection.Connected) end
+local plays=clickSound.PlayCalls;invite.Button.Activated:Fire();assert(clickSound.PlayCalls==plays,'destroyed controller still played click sound')
 controller:Destroy()
 print('Party UI passed: exact paths, own/peer portraits, usernames/levels/leader colors, stable cards, tabs/strokes/counts, pending/member invite guards, accept/decline/kick/leave, roster visibility, stale replies and complete cleanup')
 '''
