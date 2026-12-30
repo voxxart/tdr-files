@@ -9,6 +9,7 @@ local lobby,busy
 local closedVersions,closedOrder={},{}
 local codeVisible=true;local restoreProfile=true
 local root={Visible=true};local profileCard={Visible=true}
+local partyMenu={Visible=true};local gui={FindFirstChild=function(_,name) if name=='PartyMenu' then return partyMenu end end}
 local home,view={},{}
 local currentPage
 local function page(target) currentPage=target end
@@ -20,7 +21,7 @@ local function errorMessage(message) table.insert(errors,message) end
 local renders=0;local function renderLobby() renders+=1 end
 '''+s[a:b]+r'''
 apply({Lobby={Id='one',Version=1}})
-assert(resets==1 and lobby.Id=='one' and currentPage==view)
+assert(resets==1 and lobby.Id=='one' and currentPage==view and not partyMenu.Visible,'entering a match must close the party overlay')
 apply({Lobby={Id='one',Version=2}});assert(resets==1 and lobby.Version==2)
 apply({Lobby={Id='one',Version=1}});assert(lobby.Version==2)
 apply({Closed=true,Id='one',Version=3,Kicked=true})

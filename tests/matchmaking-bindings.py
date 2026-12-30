@@ -50,6 +50,7 @@ local reward=node('RewardMutliplier','TextLabel',area)
 local icons=node('Modifiers','Frame',area)
 local deathIcon=node('Death Wish','Frame',icons);local farmIcon=node('GenerousFarms','Frame',icons)
 local create={MapInfo=area}
+local requiredSize=1;local gui={GetAttribute=function(_,key) if key=='PartySize' then return requiredSize end end}
 local settings={Size='Squad',Mode='Normal',Visibility='Public',Map='Oasis',Modifiers={}}
 local selection={Visible=false}
 local function mark(object,value) object.Selected=value end
@@ -76,6 +77,9 @@ assert(settings.Modifiers.ExtraLives)
 for _,name in {'Attrition','Recession','Supercell'} do assert(not modifierButtons[name].Activated.Callback and not settings.Modifiers[name],'unfinished modifiers must not launch') end
 assert(rules.Validate(settings,maps),'all UI choices must serialize to server allowlisted IDs')
 assert(not automatic.Activated.Callback,'automatic weekend modifier must not become a manual option')
+requiredSize=4;settings.Size='Solo';renderCreation();assert(settings.Size=='Squad' and not sizeButtons.Solo.Active and sizeButtons.Sqaud.Active)
+sizeButtons.Solo:Click();assert(settings.Size=='Squad','party UI allowed an undersized lobby')
+requiredSize=2;renderCreation();sizeButtons.Solo:Click();assert(settings.Size~='Solo');assert(sizeButtons.Duo.Active and sizeButtons.Trio.Active and sizeButtons.Sqaud.Active)
 local correctReward=node('RewardMultiplier','TextLabel',area);renderCreation();assert(correctReward.Text)
 print('Matchmaking bindings: Squad/Squads, display-name modifiers, nested Vote/Button controls, server-safe IDs, map difficulty gradients, live reward previews and modifier toggling passed')
 '''

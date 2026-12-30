@@ -80,16 +80,26 @@ function Service:Notify(record,previous)
   if server~=self.Server then pcall(Messaging.PublishAsync,Messaging,'TDRMM:'..server,{Id=record.Id}) end
  end
 end
-function Service:Create(player,input)
- if self.Local[player.UserId] then return nil,'Leave your current lobby first.' end
+function Service:_Create(player,input,roster)
+ roster=roster or {player}
+ for _,member in roster do if self.Local[member.UserId] then return nil,'Everyone in your party must leave their current lobby first.' end end
  local settings,message=Rules.Validate(input,Maps);if not settings then return nil,message end
+ if settings.MaxPlayers<#roster then return nil,'Choose a lobby size that fits everyone in your party.' end
  local region=self.Browser and self.Browser:Region(player) or 'ANY'
- local member=self:Member(player)
+ local members={}
+ for _,member in roster do
+  if not self.GetData(member) then return nil,member.Name..' is still loading their data.' end
+  table.insert(members,self:Member(member))
+ end
  local id=Http:GenerateGUID(false)
- if not self:Claim(player.UserId,id) then return nil,'You are already in another lobby.' end
- local record={Id=id,Name=player.Name,Region=region,HostId=player.UserId,HostServer=self.Server,Settings=settings,Members={member},Version=1,Status='Open',Created=os.time()}
- member.Color={255,255,0}
+ local claimed={}
+ local record={Id=id,Name=player.Name,Region=region,HostId=player.UserId,HostServer=self.Server,Settings=settings,Members=members,Version=1,Status='Open',Created=os.time()}
+ members[1].Color={255,255,0}
  local ok,err=pcall(function()
+  for _,member in roster do
+   if not self:Claim(member.UserId,id) then error('A party member is already in another lobby.') end
+   table.insert(claimed,member)
+  end
   if settings.Visibility=='Private' then
    for _=1,8 do
     local alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';local code=''
@@ -103,51 +113,133 @@ function Service:Create(player,input)
    if not record.Code then error('Unable to create an invite code.') end
   end
   self.Parties:SetAsync(id,record,Rules.LeaseSeconds,record.Created)
+  if self.Groups then for _,member in roster do if not self.Groups:Present(member) then error('A party member left during lobby creation.') end end end
  end)
- if not ok then pcall(self.Release,self,player.UserId,id);return nil,'Unable to create lobby. Please retry.' end
- self.Local[player.UserId]=id;self:Notify(record)
+ if not ok then
+  pcall(self.Change,self,id,function(current) current.Status='Closed';current.Version+=1 end)
+  for _,member in claimed do pcall(self.Release,self,member.UserId,id) end
+  if record.Code then pcall(function()
+   self.Codes:UpdateAsync(record.Code,function(old) return if old and old.Id==id then {Id='',Until=0} else old end,Rules.LeaseSeconds)
+  end) end
+  return nil,'Unable to create lobby for the full party. Please retry.'
+ end
+ for _,member in roster do self.Local[member.UserId]=id end
+ self:Notify(record)
  return Party.Snapshot(record)
 end
+function Service:Create(player,input)
+ if self.Groups then return self.Groups:WithGroup(player,true,function(_,roster) return self:_Create(player,input,roster) end) end
+ return self:_Create(player,input)
+end
 -- Public IDs cannot bypass private invite credentials or the atomic capacity check.
-function Service:Join(player,id,code)
- if self.Local[player.UserId] then return nil,'Leave your current lobby first.' end
+function Service:_Join(player,id,code,roster)
+ roster=roster or {player}
+ for _,member in roster do if self.Local[member.UserId] then return nil,'Everyone in your party must leave their current lobby first.' end end
  if code then
   if type(code)~='string' then return nil,'No lobbies found' end
   code=code:match('^%s*(.-)%s*$')
   if #code~=6 then return nil,'No lobbies found' end
-  local entry=self.Codes:GetAsync(string.upper(code));id=entry and entry.Id
+  local entry=self.Codes:GetAsync(string.upper(code))
+  if id and entry and id~=entry.Id then return nil,'That lobby is no longer available.' end
+  id=entry and entry.Id
  end
  if type(id)~='string' or #id>80 then return nil,if code then 'No lobbies found' else 'Lobby not found.' end
  local before=self.Parties:GetAsync(id)
  if not before or before.Status~='Open' then return nil,if code then 'No lobbies found' else 'Lobby is unavailable.' end
  if before.Settings.Visibility=='Private' and (not code or before.Code~=string.upper(code)) then return nil,'Use the private invite code.' end
- local member=self:Member(player)
- if not self:Claim(player.UserId,id) then return nil,'You are already in another lobby.' end
+ local members={}
+ for _,member in roster do
+  if not self.GetData(member) then return nil,member.Name..' is still loading their data.' end
+  table.insert(members,self:Member(member))
+ end
+ local claimed={}
  local accepted,reason=false,nil
- local ok,record=pcall(self.Change,self,id,function(current) accepted,reason=Party.Join(current,member) end)
+ local ok,record=pcall(function()
+  for _,member in roster do
+   if not self:Claim(member.UserId,id) then error('A party member is already in another lobby.') end
+   table.insert(claimed,member)
+  end
+  if self.Groups then for _,member in roster do if not self.Groups:Present(member) then error('A party member left while joining.') end end end
+  return self:Change(id,function(current)
+   accepted=false;reason=nil
+   local copy=table.clone(current);copy.Members=table.clone(current.Members)
+   if current.Removed then copy.Removed=table.clone(current.Removed) end
+   for _,member in members do
+    local success,message=Party.Join(copy,table.clone(member))
+    if not success then reason=message;return end
+   end
+   for key,value in copy do current[key]=value end
+   accepted=true
+  end)
+ end)
  if not ok or not accepted then
-  pcall(self.Release,self,player.UserId,id)
+  for _,member in claimed do pcall(self.Release,self,member.UserId,id) end
   if ok and record and self.Browser then pcall(self.Browser.Publish,self.Browser,record) end
   return nil,reason or 'Unable to join lobby.',{Id=id,Full=reason=='Lobby is full.'}
  end
- self.Local[player.UserId]=id;self:Notify(record,before)
+ if self.Groups then
+  local present=true
+  for _,member in roster do if not self.Groups:Present(member) then present=false end end
+  if not present then
+   local rolledBack=self:Change(id,function(current)
+    for i=#current.Members,1,-1 do
+     local member=current.Members[i]
+     for _,joining in roster do
+      if joining.UserId==member.UserId and not Party.Member(before,member.UserId) then table.remove(current.Members,i);current.Version+=1;break end
+     end
+    end
+   end)
+   for _,member in claimed do pcall(self.Release,self,member.UserId,id) end
+   if rolledBack then self:Notify(rolledBack,before) end
+   return nil,'A party member left while joining the lobby.'
+  end
+ end
+ for _,member in roster do self.Local[member.UserId]=id end
+ self:Notify(record,before)
  return Party.Snapshot(record)
 end
-function Service:Leave(player,target)
+function Service:Join(player,id,code)
+ if self.Groups then return self.Groups:WithGroup(player,true,function(_,roster) return self:_Join(player,id,code,roster) end) end
+ return self:_Join(player,id,code)
+end
+function Service:_Leave(player,target,roster)
  local id=self.Local[player.UserId];if not id then return nil,'You are not in a lobby.' end
  local before=self.Parties:GetAsync(id);if not before then self.Local[player.UserId]=nil;self:Release(player.UserId,id);return nil end
  local accepted,reason
  local record=self:Change(id,function(current)
   if target then accepted,reason=Party.Kick(current,player.UserId,target)
-  else accepted,reason=Party.Leave(current,player.UserId) end
+  else
+   accepted,reason=Party.Leave(current,player.UserId)
+   if accepted and current.Status~='Closed' then
+    for _,member in roster or {} do if member~=player and self.Local[member.UserId]==id then Party.Leave(current,member.UserId) end end
+   end
+  end
  end)
  if not accepted then return nil,reason end
- if target then self:Release(target,id) elseif record.Status~='Closed' then self:Release(player.UserId,id) end
+ if target then self:Release(target,id)
+ elseif record.Status~='Closed' then
+  self:Release(player.UserId,id)
+  for _,member in roster or {} do if member~=player and not Party.Member(record,member.UserId) then self:Release(member.UserId,id) end end
+ end
  if record.Status=='Closed' then for _,member in before.Members do self:Release(member.UserId,id) end end
  self:Notify(record,before)
  return true
 end
-function Service:StartLobby(player)
+function Service:Leave(player,target)
+ if not self.Groups then return self:_Leave(player,target) end
+ return self.Groups:WithGroup(player,false,function(group,roster)
+  local leader=group.LeaderId==player.UserId
+  local success,err=self:_Leave(player,target,not target and leader and roster or nil)
+  if not success then return nil,err end
+  local removed=if target then Players:GetPlayerByUserId(target) elseif not leader then player else nil
+  if removed and self.Groups.Groups[removed.UserId]==group then
+   self.Groups:Publish(self.Groups:Detach(removed))
+   if target then self.Groups.Options.Send(removed,{Error='You were kicked from the party. You need a new invitation to rejoin.'}) end
+  end
+  return true
+ end)
+end
+function Service:_StartLobby(player)
  local id=self.Local[player.UserId];if not id then return nil,'No lobby selected.' end
  local nonce=Http:GenerateGUID(false)
  local accepted,reason
@@ -173,6 +265,10 @@ function Service:StartLobby(player)
  end
  self:Notify(record)
  return true
+end
+function Service:StartLobby(player)
+ if self.Groups then return self.Groups:WithGroup(player,true,function() return self:_StartLobby(player) end) end
+ return self:_StartLobby(player)
 end
 function Service:LaunchLocal(player,record)
  if self.Teleporting[player] then return end
@@ -313,6 +409,7 @@ function Service.Start(getData,saveData)
   if not ok then warn('Matchmaking request failed: '..tostring(result));return {Error='Matchmaking is unavailable. Please retry.'} end
   return result
  end
+ self.Groups=require(script.Parent.SocialParty).Start(self,Players,Rep)
  task.spawn(function()
   while not self.Subscription do
    local ok,subscription=pcall(Messaging.SubscribeAsync,Messaging,'TDRMM:'..self.Server,function(message)
@@ -326,7 +423,7 @@ function Service.Start(getData,saveData)
  Players.PlayerRemoving:Connect(function(player)
   task.spawn(function()
    local id=self.Local[player.UserId];local record=id and self.Cache[id]
-   if record and record.Status=='Open' then pcall(self.Leave,self,player) end
+   if record and record.Status=='Open' then pcall(self._Leave,self,player) end
    self.Local[player.UserId]=nil;self.Teleporting[player]=nil;busy[player]=nil;last[player]=nil
    browseBusy[player]=nil;browseLast[player]=nil;self.Browser:Forget(player)
    local used=false;for _,other in self.Local do if other==id then used=true;break end end

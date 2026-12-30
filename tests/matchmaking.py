@@ -72,7 +72,7 @@ function fakeBrowser:Region(player) self.Regions[player.UserId]=true;return 'NA'
 function fakeBrowser:Forget(player) self.Regions[player.UserId]=nil end
 function fakeBrowser:Publish(record) table.insert(self.Published,record.Id) end
 function fakeBrowser:List(player,input) return {Entries={},Region='NA',Received=input} end
-local script={Parent={Party=Party,Browser={new=function() return fakeBrowser end}}}
+local script={Parent={SocialParty={Start=function() return nil end},Party=Party,Browser={new=function() return fakeBrowser end}}}
 local Random={new=function() return rng end}
 local require=function(value) return value end
 local Instance={new=function(class) assert(class=='TeleportOptions');return {SetTeleportData=function(self,value) self.Data=value end} end}

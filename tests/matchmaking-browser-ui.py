@@ -158,6 +158,8 @@ local create=node('MatchmakingMenu','Frame',root)
 local selection=node('Selection','Frame',create)
 local view=node('LobbyView','Frame',root);view.Visible=false
 local profileCard=node('PlayerProfileCard','Frame',root);profileCard.Visible=false
+local partyMenu=node('PartyMenu','Frame',root)
+local gui={FindFirstChild=function(_,name) if name=='PartyMenu' then return partyMenu end end}
 local optionsView=node('Options','Frame',view);option(optionsView,'Start');option(optionsView,'Leave')
 local mapArea=node('MapInfo','Frame',view)
 node('MapImage','ImageLabel',mapArea)

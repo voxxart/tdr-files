@@ -147,8 +147,18 @@ local function mapInfo(area,current)
  end end
 end
 local function renderCreation()
+ local partySize=gui:GetAttribute('PartySize') or 1
+ if (rules.Sizes[settings.Size] or 0)<partySize then
+  for _,id in {'Solo','Duo','Trio','Squad'} do if rules.Sizes[id]>=partySize then settings.Size=id;break end end
+ end
  for key,choices in settingChoices do
-  for _,choice in choices do mark(choice.Option,settings[key]==choice.Id) end
+  for _,choice in choices do
+   mark(choice.Option,settings[key]==choice.Id)
+   if key=='Size' then
+    choice.Button.Active=(rules.Sizes[choice.Id] or 0)>=partySize
+    choice.Button.AutoButtonColor=choice.Button.Active
+   end
+  end
  end
  mapInfo(create.MapInfo,settings)
  for _,mapChoice in mapChoices do
@@ -205,6 +215,7 @@ local function apply(result)
   lobby=incoming
   if entering then
    codeVisible=false;restoreProfile=false;profileCard.Visible=false;clearSlots()
+   local partyMenu=gui:FindFirstChild('PartyMenu');if partyMenu then partyMenu.Visible=false end
    root.Visible=true;page(view)
    if browser then browser:Reset() end
   end
@@ -291,7 +302,10 @@ renderLobby=function()
 end
 for key,choices in settingChoices do
  for _,choice in choices do
-  connect(choice.Button.Activated,function() settings[key]=choice.Id;renderCreation() end)
+  connect(choice.Button.Activated,function()
+   if key=='Size' and (rules.Sizes[choice.Id] or 0)<(gui:GetAttribute('PartySize') or 1) then return end
+   settings[key]=choice.Id;renderCreation()
+  end)
  end
 end
 local function openSelection(name)
@@ -310,13 +324,21 @@ for _,choice in modifierChoices do
   selection.Visible=false;renderCreation()
  end)
 end
-connect(button(home.Options.Create).Activated,function() reset();page(create) end)
+connect(button(home.Options.Create).Activated,function()
+ local leader=gui:GetAttribute('PartyLeaderId')
+ if leader and leader~=player.UserId then errorMessage('Only your party leader can create a matchmaking lobby.');return end
+ reset();page(create)
+end)
 local homeOptions=home:FindFirstChild('Options') or root:WaitForChild('Options')
 connect(button(homeOptions.Lobbies).Activated,function() if viewer then page(viewer) end end)
 local back=child(child(home,'SecondaryOptions'),'Return')
 if button(back) then connect(button(back).Activated,function() root.Visible=false end) end
 connect(button(create.Options.Cancel).Activated,function() reset();page(home) end)
-connect(button(create.Options.Create).Activated,function() invoke('Create',settings) end)
+connect(button(create.Options.Create).Activated,function()
+ local leader=gui:GetAttribute('PartyLeaderId')
+ if leader and leader~=player.UserId then errorMessage('Only your party leader can create a matchmaking lobby.');return end
+ invoke('Create',settings)
+end)
 connect(button(view.Options.Leave).Activated,function() invoke('Leave') end)
 connect(button(view.Options.Start).Activated,function()
  if busy or not lobby or lobby.HostId~=player.UserId or lobby.Status~='Open' then return end
@@ -334,6 +356,7 @@ end)
 connect(root:GetPropertyChangedSignal('Visible'),function()
  if root.Visible and not restoreProfile then if lobby then page(view) else page(home) end end
 end)
+connect(gui:GetAttributeChangedSignal('PartySize'),function() if settings then renderCreation() end end)
 script.Destroying:Connect(function()
  for _,connection in connections do connection:Disconnect() end
  clearSlots()
