@@ -32,6 +32,7 @@ function UI:Activate(control,callback,list,requiresIdle)
  end,list)
 end
 function UI:Error(message)
+ if self.Notifications:Show('Error',message) then return end
  local gui=self.Gui
  local area=child(gui,'Messages') or child(child(gui,'Info'),'Errors')
  local template=child(area,'Error') or child(area,'Message') or child(area,'Template')
@@ -48,6 +49,17 @@ function UI:Error(message)
   task.delay(4,function() self.Errors[copy]=nil;copy:Destroy() end)
  else warn(message) end
  local sound=child(child(gui,'Sounds'),'Error');if sound then sound:Play() end
+end
+function UI:Invite(id)
+ if not self.State then return end
+ local party=self.State.Party
+ for _,member in party.Members do
+  if member.UserId==id then self:Error('Error: '..member.Name..' is Already in Party');return end
+ end
+ local outgoing=self.State.Outgoing or {}
+ if outgoing[id] or outgoing[tostring(id)] then self:Error('Error: Already an Outgoing Invite');return end
+ if #party.Members>=4 then self:Error('Your party is full.');return end
+ self:Invoke('Invite',id)
 end
 function UI:Invoke(action,arg,quiet)
  if self.Dead or self.Busy then return end
@@ -101,7 +113,7 @@ function UI:Row(list,id,name)
   self:Activate(kick,function() self:Invoke('Kick',id) end,row.Connections,true)
  elseif list.Kind=='Players' then
   local invite=button(frame)
-  self:Activate(invite,function() self:Invoke('Invite',id) end,row.Connections,true)
+  self:Activate(invite,function() self:Invite(id) end,row.Connections,true)
  else
   for action,nameOfButton in {Accept='Accept',Decline='Decline'} do
    local control=button(child(frame,nameOfButton))
@@ -119,7 +131,6 @@ function UI:RenderList(list,values)
  local seen={}
  local party=self.State.Party
  local leader=party.LeaderId==self.Player.UserId
- local memberIds={};for _,member in party.Members do memberIds[member.UserId]=true end
  for index,member in values do
   local id=member.UserId;seen[id]=true
   local row=self:Row(list,id,member.Name);local frame=row.Frame
@@ -130,9 +141,7 @@ function UI:RenderList(list,values)
    avatar(child(frame,'Avatar'),id)
    local control=button(frame)
    if control then
-    local outgoing=self.State.Outgoing or {}
-    local pending=outgoing[id] or outgoing[tostring(id)]
-    control.Active=leader and #party.Members<4 and not memberIds[id] and not pending
+    control.Active=leader
     control.Interactable=control.Active
     control.AutoButtonColor=control.Active
    end
@@ -152,6 +161,10 @@ function UI:RenderList(list,values)
 end
 function UI:Apply(payload)
  if not payload or self.Dead then return end
+ if payload.Notification then
+  local notice=payload.Notification
+  if not self.Notifications:Show(notice.Kind,notice.Text,notice.Id) and notice.Kind=='Error' then self:Error(notice.Text) end
+ end
  if payload.Error then self:Error(payload.Error) end
  if not payload.Party or (payload.Version or 0)<self.Version then return end
  self.Version=payload.Version or 0
@@ -174,6 +187,7 @@ end
 function UI:Destroy()
  if self.Dead then return end
  self.Dead=true;self.WatchGeneration+=1
+ self.Notifications:Destroy()
  for _,connection in self.Connections do connection:Disconnect() end
  for _,list in self.Lists do
   local ids={};for id in list.Rows do table.insert(ids,id) end
@@ -190,6 +204,7 @@ function UI.Start(options)
  local gui=options.Gui
  local self=setmetatable({Gui=gui,Player=options.Player,Request=options.Request,Bar=gui:WaitForChild('Party'),Menu=gui:WaitForChild('PartyMenu'),
   Connections={},Layouts={},Lists={},Errors={},Roster={},Version=-1,Watching=false,WatchGeneration=0,WatchToken=Http:GenerateGUID(false)},UI)
+ self.Notifications=require(script.Parent:WaitForChild('PartyNotifications')).new(gui)
  self.Members=self.Menu:WaitForChild('Members')
  self.Players=self.Menu:WaitForChild('Players')
  self.Friends=self.Menu:FindFirstChild('Friends')

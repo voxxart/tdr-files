@@ -48,11 +48,17 @@ function Social:Snapshot(player)
  end
  return snapshot
 end
-function Social:Publish(affected)
+function Social:Publish(affected,notices)
  self.Version+=1
  for id in affected or {} do
   local player=self.Options.FindPlayer(id)
-  if self:Present(player) then self.Options.Send(player,self:Snapshot(player)) end
+  if self:Present(player) then
+   local snapshot=self:Snapshot(player)
+   if notices and notices[id] then
+    snapshot.Notification=table.clone(notices[id]);snapshot.Notification.Id='party:'..self.Version..':'..tostring(id)
+   end
+   self.Options.Send(player,snapshot)
+  end
  end
 end
 function Social:RosterChanged(player)
@@ -108,16 +114,16 @@ function Social:Invite(player,id)
  if not self:Present(target) then return nil,'That player is no longer in this server.' end
  local other=self:Ensure(target)
  return self:WithGroups(player,other,true,function(group)
-  if self.Groups[id]==group then return nil,'That player is already in your party.' end
+  if self.Groups[id]==group then return nil,'Error: '..target.Name..' is Already in Party' end
+  local invitations=self.Invites[id] or {}
+  if invitations[player.UserId] then return nil,'Error: Already an Outgoing Invite' end
   if #group.Members>=MAX_MEMBERS then return nil,'Your party is full.' end
   local allowed,reason=self.Options.CanEdit(group)
   if not allowed then return nil,reason end
-  local invitations=self.Invites[id] or {}
-  if invitations[player.UserId] then return nil,'That player has not answered your invitation yet.' end
   local count=0;for _ in invitations do count+=1 end
   if count>=32 then return nil,'That player has too many pending invitations.' end
   invitations[player.UserId]=group;self.Invites[id]=invitations
-  self:Publish({[id]=true,[player.UserId]=true})
+  self:Publish({[id]=true,[player.UserId]=true},{[player.UserId]={Kind='Message',Text='Invited '..target.Name}})
   return true
  end)
 end
@@ -133,8 +139,7 @@ function Social:Respond(player,id,accept)
   if not accept then
    self.Invites[player.UserId][id]=nil
    if not next(self.Invites[player.UserId]) then self.Invites[player.UserId]=nil end
-   self:Publish({[player.UserId]=true,[id]=true})
-   self.Options.Send(leader,{Error=player.Name..' declined your party invite.'})
+   self:Publish({[player.UserId]=true,[id]=true},{[id]={Kind='Error',Text=player.Name..' Declined Your Party Request'}})
    return true
   end
   if old==invited then return nil,'You are already in this party.' end
@@ -152,7 +157,9 @@ function Social:Respond(player,id,accept)
   self.Groups[player.UserId]=invited;table.insert(invited.Members,player)
   self.Invites[player.UserId][id]=nil
   if not next(self.Invites[player.UserId]) then self.Invites[player.UserId]=nil end
-  self:Publish(affected)
+  local notices={}
+  for _,member in invited.Members do notices[member.UserId]={Kind='Join',Text=player.Name..' Joined the Party'} end
+  self:Publish(affected,notices)
   return true
  end)
 end

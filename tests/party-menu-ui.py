@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1];base=root/'Tower Defense R (Lobby)'
-paths={'fixture':root/'tests/fixtures/settings-engine.luau','ui':base/'ReplicatedStorage/GameModules/PartyMenuUI.luau','social':base/'ServerScriptService/Matchmaking/SocialParty.luau'}
+paths={'fixture':root/'tests/fixtures/settings-engine.luau','ui':base/'ReplicatedStorage/GameModules/PartyMenuUI.luau','social':base/'ServerScriptService/Matchmaking/SocialParty.luau','notifications':base/'ReplicatedStorage/GameModules/PartyNotifications.luau'}
 code='local sources={}\n'+''.join(f'sources.{key}=[====[{p.read_text()}]====]\n' for key,p in paths.items())+r'''
 local fixture=assert(loadstring(sources.fixture))();local signal=fixture.Signal
 local function node(class,name,parent)
@@ -20,11 +20,11 @@ local function node(class,name,parent)
  return n
 end
 local now=0;local pending={};local calls={};local rosterReads=0
-local function later(seconds,fn) table.insert(pending,{At=now+seconds,Fn=fn}) end
+local function later(seconds,fn) local record={At=now+seconds,Fn=fn};table.insert(pending,record);return record end
 local function step(seconds)
  now+=seconds
  local queue=pending;pending={}
- for _,task in queue do if task.At<=now then task.Fn() else table.insert(pending,task) end end
+ for _,task in queue do if not task.Cancelled then if task.At<=now then task.Fn() else table.insert(pending,task) end end end
 end
 local function color(r,g,b) return {R=r,G=g,B=b} end
 local function matches(c,r,g,b) return c.R==r and c.G==g and c.B==b end
@@ -35,11 +35,17 @@ for id=1,4 do
 end
 local p1,p2,p3,p4=table.unpack(roster)
 local updates={OnClientEvent=signal()};local controller
-local env=setmetatable({game={GetService=function() return {GenerateGUID=function() return 'ui-session' end} end},
- Instance={new=function(class) return node(class,class) end},Color3={fromRGB=color},UDim2={new=fixture.Dim},UDim={new=function(a,b) return {Scale=a,Offset=b} end},
- Enum={SortOrder={LayoutOrder='LayoutOrder'},FillDirection={Horizontal='Horizontal',Vertical='Vertical'}},
- task={spawn=function(fn) fn() end,delay=later},warn=function(message) error(message) end},{__index=getfenv()})
+local tweens={}
+local tweenService={Create=function(_,object,info,goal)
+ local tween={Info=info,Play=function() for key,value in goal do object[key]=value end end,Cancel=function(self) self.Cancelled=true end,Destroy=function(self) self.Destroyed=true end}
+ table.insert(tweens,tween);return tween
+end}
+local env=setmetatable({game={GetService=function(_,name) if name=='TweenService' then return tweenService end;return {GenerateGUID=function() return 'ui-session' end} end},
+ Instance={new=function(class) return node(class,class) end},Color3={fromRGB=color},UDim2={new=fixture.Dim,fromOffset=function(x,y) return fixture.Dim(0,x,0,y) end,fromScale=function(x,y) return fixture.Dim(x,0,y,0) end},Vector2={zero={X=0,Y=0}},TweenInfo={new=function(...) return table.pack(...) end},UDim={new=function(a,b) return {Scale=a,Offset=b} end},
+ Enum={EasingStyle={Quad='Quad'},EasingDirection={Out='Out',In='In'},SortOrder={LayoutOrder='LayoutOrder'},FillDirection={Horizontal='Horizontal',Vertical='Vertical'}},
+ task={spawn=function(fn) fn() end,delay=later,cancel=function(record) record.Cancelled=true end},warn=function(message) error(message) end},{__index=getfenv()})
 local function load(key) local fn=assert(loadstring(sources[key]));setfenv(fn,env);return fn() end
+env.script={Parent={WaitForChild=function(_,name) assert(name=='PartyNotifications');return 'notifications' end}};env.require=load
 local social=load('social').new({GetPlayers=function() rosterReads+=1;return roster end,
  FindPlayer=function(id) return roster[id] end,Present=function(p) return p.Parent==players end,
  GetData=function(p) return profiles[p.UserId] end,CanEdit=function() return true end,BeforeJoin=function() return true end,BeforeRemove=function() return true end,
@@ -92,6 +98,9 @@ control(inviteTemplate,'Accept');control(inviteTemplate,'Decline');local close=c
 local messages=node('Frame','Messages',gui);local errorTemplate=node('Frame','Error',messages);node('TextLabel','Message',errorTemplate);errorTemplate.Visible=false
 local errorSound=node('Sound','Error',node('Folder','Sounds',gui))
 local clickSound=node('Sound','Click',gui.Sounds)
+local joinSound=node('Sound','Join',gui.Sounds)
+local notifications=node('Frame','Notifications',gui)
+for _,kind in {'Join','Message','Error'} do node('TextLabel','Main',node('Frame',kind,notifications)) end
 local UI=load('ui');controller=UI.Start({Gui=gui,Player=p1,Request=request,Updates=updates})
 assert(controller.Lists.Bar.Rows[1] and controller.Lists.Members.Rows[1],'own portrait disappeared during startup retry')
 step(.36)
@@ -114,15 +123,18 @@ assert(gui:GetAttribute('PartySize')==2 and gui:GetAttribute('PartyLeaderId')==1
 local stableSelf=row('Bar',1);local stableMember=row('Members',2)
 click(invite.Button);step(.21)
 assert(menu.Visible and social.Watching[1]=='ui-session' and not playerArea.None.Visible)
-assert(row('Players',2).UserName.Text=='User2' and not row('Players',2).Button.Active)
+assert(row('Players',2).UserName.Text=='User2' and row('Players',2).Button.Active)
 assert(row('Players',3).Level.Text=='LVL. 30' and row('Players',3).Button.Active)
 local silent=clickSound.PlayCalls
 controller.Busy=true;row('Players',3).Button.Activated:Fire();controller.Busy=false
 assert(clickSound.PlayCalls==silent,'ignored busy action played a sound')
-click(row('Players',3).Button);assert(not row('Players',3).Button.Active)
-local count=#calls;click(row('Players',3).Button);click(row('Players',2).Button);assert(#calls==count,'disabled invitation issued a request')
-assert(social:Respond(p3,1,false));assert(row('Players',3).Button.Active and errorSound.PlayCalls==1)
-assert(messages:FindFirstChild('PartyError').Message.Text:find('declined'))
+click(row('Players',3).Button);assert(row('Players',3).Button.Active)
+assert(controller.Notifications.Entries[#controller.Notifications.Entries].Content.Main.Text=='Invited User3' and joinSound.PlayCalls==1)
+local count=#calls;click(row('Players',3).Button);click(row('Players',2).Button);assert(#calls==count,'duplicate/member invitation issued a request')
+assert(controller.Notifications.Entries[#controller.Notifications.Entries-1].Content.Main.Text=='Error: Already an Outgoing Invite')
+assert(controller.Notifications.Entries[#controller.Notifications.Entries].Content.Main.Text=='Error: User2 is Already in Party')
+assert(social:Respond(p3,1,false));assert(row('Players',3).Button.Active and errorSound.PlayCalls==3)
+assert(controller.Notifications.Entries[#controller.Notifications.Entries].Content.Main.Text=='User3 Declined Your Party Request')
 profiles[2].Level=77;social:RosterChanged(p2)
 assert(row('Members',2)==stableMember and row('Members',2).Level.Text=='LVL. 77' and row('Bar',1)==stableSelf,'cards were rebuilt for level changes')
 assert(social:Invite(p4,1));assert(inviteTab.Button.TextLabel.Text=='Invites (1)' and not inviteMenu.None.Visible)
@@ -131,6 +143,7 @@ assert(inviteMenu.Visible and not members.Visible and not playerArea.Visible and
 assert(matches(inviteTab.Button.Stroke.Color,255,255,255) and matches(partyTab.Button.Stroke.Color,80,80,80))
 assert(row('Invites',4).PlayerName.Text=='User4' and row('Invites',4).Portrait.Avatar.Image:find('id=4',1,true))
 click(row('Invites',4).Accept.Button)
+assert(controller.Notifications.Entries[#controller.Notifications.Entries].Content.Main.Text=='User1 Joined the Party')
 assert(controller.State.Party.LeaderId==4 and not invite.Visible and leave.Visible)
 assert(not controller.Lists.Invites.Rows[4] and inviteMenu.None.Visible and inviteTab.Button.TextLabel.Text=='Invites (0)')
 assert(#social:Snapshot(p2).Party.Members==1,'old leader acceptance stranded followers')
@@ -157,6 +170,7 @@ social:RosterChanged(p2);assert(playerArea.None.Visible and next(controller.List
 local soundCount=clickSound.PlayCalls;clickSound.Parent=nil
 partyTab.Button.Activated:Fire();assert(controller.Page=='Party' and clickSound.PlayCalls==soundCount,'missing optional Click sound broke navigation')
 clickSound.Parent=gui.Sounds
+notifications.Parent=nil;controller:Error('Fallback error');assert(messages:FindFirstChild('PartyError').Message.Text=='Fallback error');notifications.Parent=gui
 local rows={};for _,list in controller.Lists do for _,entry in list.Rows do table.insert(rows,entry.Frame) end end
 local layouts=table.clone(controller.Layouts);controller:Destroy();step(1)
 assert(not social.Watching[1] and controller.Dead)

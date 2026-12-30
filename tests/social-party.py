@@ -62,11 +62,16 @@ local function invite(host,p) assert(social:Invite(host,p.UserId)) end
 local function accept(p,host) assert(social:Respond(p,host.UserId,true)) end
 for _,p in roster do assert(count(p)==1 and social:Snapshot(p).Party.LeaderId==p.UserId) end
 invite(p1,p2);assert(not social:Invite(p1,2),'duplicate pending invite')
+assert(messages[1][#messages[1]].Notification.Kind=='Message' and messages[1][#messages[1]].Notification.Text=='Invited User2')
+assert(not messages[2][#messages[2]].Notification,'invite confirmation went to the recipient')
+local _,duplicate=social:Invite(p1,2);assert(duplicate=='Error: Already an Outgoing Invite')
 assert(not social:Respond(p2,7,true),'forged acceptance')
 assert(#social:Snapshot(p2).Invites==1 and social:Snapshot(p1).Outgoing['2'])
 assert(social:Respond(p2,1,false));assert(#social:Snapshot(p2).Invites==0 and not social:Snapshot(p1).Outgoing['2'])
-assert(messages[1][#messages[1]].Error:find('declined'))
+assert(messages[1][#messages[1]].Notification.Text=='User2 Declined Your Party Request')
 invite(p1,p2);accept(p2,p1);assert(count(p1)==2 and social:Snapshot(p2).Party.LeaderId==1)
+for _,id in {1,2} do assert(messages[id][#messages[id]].Notification.Kind=='Join' and messages[id][#messages[id]].Notification.Text=='User2 Joined the Party') end
+local _,already=social:Invite(p1,2);assert(already=='Error: User2 is Already in Party')
 assert(not social:Invite(p2,3),'guest invited another player')
 assert(not social:Invite(p1,2),'member was reinvited')
 invite(p1,p3);invite(p1,p4);invite(p1,p5);accept(p3,p1);accept(p4,p1)
@@ -124,6 +129,7 @@ assert(request(p7,'Invite',1).Success);assert(rep.PartyRequest.OnServerInvoke(p7
 -- Accepting as a different party leader dissolves the old group safely.
 invite(p5,p6);accept(p6,p5);assert(count(p5)==2)
 invite(p7,p5);accept(p5,p7);assert(count(p7)==2 and count(p6)==1 and social:Snapshot(p6).Party.LeaderId==6)
+assert(not messages[6][#messages[6]].Notification,'old party members received a different party join announcement')
 -- Disconnects during yielding group operations cannot leak claimed or half-joined members.
 claimHook=function(id) if id==5 then players.PlayerRemoving:Fire(p5) end end
 assert(not mm:Create(p7,settings('Duo')) and not mm.Local[7] and count(p7)==1)
