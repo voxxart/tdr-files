@@ -84,7 +84,7 @@ for _,server in {'A','B'} do
   SaveData=function(p) saves[p.UserId]=(saves[p.UserId] or 0)+1;return true end,
   Update={FireClient=function(_,p,value) updates[p.UserId]=value end}},Service)
 end
-for id=1,4 do players[id]={UserId=id,Name='User'..id,DisplayName='Display'..id,Server=if id==1 then 'A' else 'B',Parent=true};profiles[id]={Level=id,SelectedTowers={'Starter'},SelectedSkins={Starter='Default'}} end
+for id=1,4 do players[id]={UserId=id,Name='User'..id,DisplayName='Display'..id,Server=if id==1 then 'A' else 'B',Parent=true};profiles[id]={Level=id,Losses=id,SelectedTowers={'Starter'},SelectedSkins={Starter='Default'}} end
 local host=players[1];local guest=players[2]
 local party=as('A',function() return services.A:Create(host,settings('Duo','Private')) end)
 assert(party.Name==host.Name and party.Region=='ANY')
@@ -98,7 +98,7 @@ assert(not as('B',function() return services.B:Join(players[3],nil,party.Code) e
 assert(stores.Membership:GetAsync('3').Id=='','failed capacity check must release claim')
 assert(not as('B',function() return services.B:StartLobby(guest) end))
 assert(not as('B',function() return services.B:Leave(guest,host.UserId) end))
-assert(services.A:GetProfile(host,guest.UserId).Level==2 and not services.A:GetProfile(host,999))
+assert(services.A:GetProfile(host,guest.UserId).Level==2 and services.A:GetProfile(host,guest.UserId).Loses==2 and not services.A:GetProfile(host,999))
 as('A',function() services.A:Leave(host,guest.UserId) end)
 assert(updates[2].Closed and updates[2].Kicked==true and updates[2].Version==stores.Parties:GetAsync(party.Id).Version and services.B.Local[2]==nil)
 as('B',function() assert(services.B:Join(guest,nil,string.lower(party.Code))) end)

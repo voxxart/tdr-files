@@ -10,7 +10,31 @@ local UserInputService = game:GetService("UserInputService")
 
 local gui = player:WaitForChild("PlayerGui")
 local GameGUI = gui:WaitForChild("MainGUI")
-local ProfileCard = GameGUI:WaitForChild("PlayerProfileCard")
+local ProfileWindow=GameGUI:FindFirstChild("ProfileCard") or GameGUI:FindFirstChild("PlayerProfileCard")
+while not ProfileWindow do
+ local added=GameGUI.ChildAdded:Wait()
+ if added.Name=="ProfileCard" or added.Name=="PlayerProfileCard" then ProfileWindow=added end
+end
+local ProfileCard=ProfileWindow:FindFirstChild("ProfileCard") or ProfileWindow
+local PlayerInfoArea=ProfileCard:WaitForChild("PlayerInfoArea")
+local statArea=PlayerInfoArea:WaitForChild("DetailedStats"):WaitForChild("InviteArea")
+local statLabels={}
+for _,name in {"Wins","Loses","EasyWins","NormalWins","HardWins"} do
+ statLabels[name]=statArea:WaitForChild(name):WaitForChild("Label")
+end
+local avatarIcon=PlayerInfoArea:WaitForChild("PlayerIcon"):WaitForChild("Icon")
+local levelLabel=PlayerInfoArea:WaitForChild("Level")
+local profileRequest=0
+local alive=true
+local connections={}
+local function connect(signal,callback)
+ local connection=signal:Connect(callback);table.insert(connections,connection);return connection
+end
+local function visible(value)
+ if ProfileCard~=ProfileWindow then ProfileCard.Visible=value end
+ ProfileWindow.Visible=value
+end
+visible(false)
 
 ------------------------------------------------
 -- REPLICATED STORAGE
@@ -20,9 +44,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GetPlayerProfile =
 	ReplicatedStorage:WaitForChild("GetPlayerProfile")
-
-local Maps =
-	require(ReplicatedStorage:WaitForChild("MapIndex"))
 
 local TowerShop =
 	require(ReplicatedStorage:WaitForChild("TowerShop"))
@@ -115,13 +136,12 @@ end
 
 local function HighlightPlayer(targetPlayer)
 
-	if currentPlayer == targetPlayer then
+	local character = targetPlayer.Character
+	if currentPlayer == targetPlayer and currentHighlight and currentHighlight.Parent==character then
 		return
 	end
 
 	RemoveHighlight()
-
-	local character = targetPlayer.Character
 
 	if not character then
 		return
@@ -136,6 +156,7 @@ local function HighlightPlayer(targetPlayer)
 
 	highlight.FillTransparency = 1
 	highlight.OutlineTransparency = 0
+	if targetPlayer==player then highlight.OutlineColor=Color3.fromRGB(70,70,70) end
 
 	highlight.Parent = character
 
@@ -148,7 +169,7 @@ end
 -- MOUSE HOVER
 ------------------------------------------------
 
-mouse.Move:Connect(function()
+connect(mouse.Move,function()
 
 	local targetPlayer =
 		GetPlayerAtScreenPosition(UserInputService:GetMouseLocation())
@@ -165,35 +186,21 @@ end)
 -- PROFILE PICTURE
 ------------------------------------------------
 
-local function LoadProfilePicture(
-	targetPlayer,
-	PlayerInfoArea
-)
+local function UpdatePlayerStats(PlayerData)
+ PlayerInfoArea.PlayerName.Text=(PlayerData.Username or "Player").."'s Profile"
+ levelLabel.Text="Lvl. "..tostring(PlayerData.Level or 0)
+ for name,label in statLabels do
+  local value=PlayerData[name]
+  if name=="Loses" and value==nil then value=PlayerData.Losses end
+  label.Text=tostring(value or 0)
+ end
+end
 
-	local success, image = pcall(function()
-
-		return Players:GetUserThumbnailAsync(
-			targetPlayer.UserId,
-			Enum.ThumbnailType.HeadShot,
-			Enum.ThumbnailSize.Size420x420
-		)
-
-	end)
-
-	if success then
-
-		PlayerInfoArea.PlayerIcon.ImageLabel.Image =
-			image
-
-	else
-
-		warn(
-			"Failed to load profile picture for "
-				.. targetPlayer.Name
-		)
-
-	end
-
+local function LoadProfilePicture(targetPlayer,request)
+ if not alive or request~=profileRequest or selectedPlayer~=targetPlayer or not ProfileWindow.Visible then return end
+ avatarIcon.Image="rbxthumb://type=AvatarHeadShot&id="..tostring(targetPlayer.UserId).."&w=420&h=420"
+ local success,image=pcall(Players.GetUserThumbnailAsync,Players,targetPlayer.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size420x420)
+ if success and alive and request==profileRequest and selectedPlayer==targetPlayer and ProfileWindow.Visible then avatarIcon.Image=image end
 end
 
 ------------------------------------------------
@@ -530,14 +537,6 @@ local function UpdatePlayerTowers(PlayerData)
 
 		end
 
-		print(
-			"Profile Slot",
-			slotIndex,
-			"Tower:",
-			towerName,
-			"Skin:",
-			skinName
-		)
 
 		------------------------------------------------
 		-- UPDATE SLOT
@@ -576,7 +575,7 @@ end
 
 task.spawn(function()
 
-	while true do
+	while alive do
 
 		task.wait(1)
 
@@ -584,20 +583,23 @@ task.spawn(function()
 		-- ONLY RUN WHILE A PROFILE IS OPEN
 		------------------------------------------------
 
-		if ProfileCard.Visible
+		if ProfileWindow.Visible
 			and selectedPlayer
 		then
 
+			local target=selectedPlayer
+			local request=profileRequest
 			local success, PlayerData =
 				pcall(function()
 
 					return GetPlayerProfile:InvokeServer(
-						if type(selectedPlayer)=="table" then selectedPlayer.UserId else selectedPlayer
+						if type(target)=="table" then target.UserId else target
 					)
 
 				end)
 
-			if success and PlayerData then
+			if success and PlayerData and alive and request==profileRequest and selectedPlayer==target and ProfileWindow.Visible then
+				UpdatePlayerStats(PlayerData)
 
 				local newTowerDataKey =
 					GetTowerDataKey(
@@ -638,453 +640,37 @@ task.spawn(function()
 end)
 
 ------------------------------------------------
--- UPDATE PLAYER MAP INDEX
-------------------------------------------------
-
-local function UpdatePlayerMapIndex(
-	PlayerData
-)
-
-	local PlayerMapIndex =
-		ProfileCard:WaitForChild(
-			"PlayerMapIndex"
-		)
-
-	local ScrollingFrame =
-		PlayerMapIndex:WaitForChild(
-			"ScrollingFrame"
-		)
-
-	local Template =
-		ScrollingFrame:WaitForChild(
-			"Template"
-		)
-
-	local CompletedMaps =
-		PlayerData.CompletedMaps or {}
-
-	local HighestWaves =
-		PlayerData.HighestWaves or {}
-
-	------------------------------------------------
-	-- TITLE
-	------------------------------------------------
-
-	PlayerMapIndex.TextLabel.Text =
-		PlayerData.Username .. "'s Index"
-
-	------------------------------------------------
-	-- COMPLETION
-	------------------------------------------------
-
-	local TotalCompletions = 0
-	local CompletedCount = 0
-
-	------------------------------------------------
-	-- EXISTING MAPS
-	------------------------------------------------
-
-	local ExistingMaps = {}
-
-	for _, MapFrame in ipairs(
-		ScrollingFrame:GetChildren()
-		) do
-
-		if MapFrame:IsA("GuiObject")
-			and MapFrame ~= Template
-		then
-
-			ExistingMaps[
-			MapFrame.Name
-			] = true
-
-		end
-
-	end
-
-	------------------------------------------------
-	-- MAPS
-	------------------------------------------------
-
-	for Order, MapName in ipairs(
-		Maps.MapNames
-		) do
-
-		local MapInfo =
-			Maps.Maps[MapName]
-
-		if MapInfo then
-
-			local MapFrame
-
-			------------------------------------------------
-			-- GET / CREATE
-			------------------------------------------------
-
-			if ExistingMaps[MapName] then
-
-				MapFrame =
-					ScrollingFrame:FindFirstChild(
-						MapName
-					)
-
-			else
-
-				MapFrame =
-					Template:Clone()
-
-				MapFrame.Name =
-					MapName
-
-				MapFrame.Visible = true
-
-				MapFrame.Parent =
-					ScrollingFrame
-
-			end
-
-			------------------------------------------------
-			-- ORDER
-			------------------------------------------------
-
-			MapFrame.LayoutOrder =
-				Order
-
-			------------------------------------------------
-			-- NAME
-			------------------------------------------------
-
-			MapFrame.MapName.Text =
-				MapName
-				.. " - "
-				.. MapInfo.Difficulty
-
-			------------------------------------------------
-			-- IMAGE
-			------------------------------------------------
-
-			local MapImage =
-				MapFrame:FindFirstChild(
-					"MapIcon",
-					true
-				)
-
-			if MapImage
-				and MapImage:IsA("Frame")
-			then
-
-				local ImageLabel =
-					MapImage:FindFirstChild(
-						"ImageLabel"
-					)
-
-				if ImageLabel then
-
-					ImageLabel.Image =
-						MapInfo.Image
-
-				end
-
-			end
-
-			------------------------------------------------
-			-- BEST WAVE
-			------------------------------------------------
-
-			local HighestWave =
-				MapFrame:FindFirstChild(
-					"BestWave"
-				)
-
-			if HighestWave
-				and HighestWave:IsA("TextLabel")
-			then
-
-				HighestWave.Text =
-					"Best Wave: "
-					.. tostring(
-						HighestWaves[
-						MapName
-						] or 0
-					)
-
-			end
-
-			------------------------------------------------
-			-- MEDALS
-			------------------------------------------------
-
-			local Medals =
-				MapFrame:FindFirstChild(
-					"Medals"
-				)
-
-			if Medals then
-
-				local MapCompletions =
-					CompletedMaps[
-				MapName
-				] or {}
-
-				local Modes = {
-					"Easy",
-					"Normal",
-					"Hard",
-				}
-
-				for _, Mode in ipairs(
-					Modes
-					) do
-
-					local Medal =
-						Medals:FindFirstChild(
-							Mode
-						)
-
-					if Medal
-						and (
-							Medal:IsA(
-								"ImageLabel"
-							)
-								or Medal:IsA(
-									"ImageButton"
-								)
-						)
-					then
-
-						TotalCompletions += 1
-
-						if MapCompletions[
-							Mode
-							] == true
-						then
-
-							CompletedCount += 1
-
-							Medal.ImageColor3 =
-								Color3.fromRGB(
-									255,
-									255,
-									255
-								)
-
-						else
-
-							Medal.ImageColor3 =
-								Color3.fromRGB(
-									0,
-									0,
-									0
-								)
-
-						end
-
-					end
-
-				end
-
-			end
-
-		end
-
-	end
-
-	------------------------------------------------
-	-- COMPLETION PERCENTAGE
-	------------------------------------------------
-
-	local CompletionPercentage = 0
-
-	if TotalCompletions > 0 then
-
-		CompletionPercentage =
-			(
-				CompletedCount
-				/ TotalCompletions
-			) * 100
-
-	end
-
-	------------------------------------------------
-	-- COMPLETION LABEL
-	------------------------------------------------
-
-	local CompletedLabel =
-		PlayerMapIndex:FindFirstChild(
-			"Completed",
-			true
-		)
-
-	if CompletedLabel
-		and CompletedLabel:IsA("TextLabel")
-	then
-
-		CompletedLabel.Text =
-			string.format(
-				"%.1f%% Complete",
-				CompletionPercentage
-			)
-
-	end
-
-end
-
-------------------------------------------------
 -- OPEN PLAYER PROFILE
 ------------------------------------------------
 
-local function OpenPlayerProfile(
-	targetPlayer
-)
+local function CloseProfile()
+ profileRequest+=1;selectedPlayer=nil;lastTowerDataKey=nil
+ ProfileWindow:SetAttribute("PlayerUserId",nil)
+ visible(false)
+end
 
-	if not targetPlayer then
-		return
-	end
-
-	------------------------------------------------
-	-- SELECT PLAYER
-	------------------------------------------------
-
-	selectedPlayer =
-		targetPlayer
-
-	lastTowerDataKey = nil
-
-	------------------------------------------------
-	-- SHOW PROFILE
-	------------------------------------------------
-
-	ProfileCard.Visible = true
-
-	ProfileCard.PlayerMapIndex.Visible =
-		false
-
-	ProfileCard:SetAttribute(
-		"PlayerUserId",
-		selectedPlayer.UserId
-	)
-
-	------------------------------------------------
-	-- GET DATA
-	------------------------------------------------
-
-	local PlayerData
-
-	local success, result =
-		pcall(function()
-
-			return GetPlayerProfile:InvokeServer(
-				if type(selectedPlayer)=="table" then selectedPlayer.UserId else selectedPlayer
-			)
-
-		end)
-
-	if not success then
-		selectedPlayer = nil
-		ProfileCard.Visible = false
-		warn(
-			"Failed to get player profile:",
-			result
-		)
-
-		return
-
-	end
-
-	PlayerData = result
-
-	if not PlayerData then
-		selectedPlayer = nil
-		ProfileCard.Visible = false
-		warn(
-			"Failed to get player profile"
-		)
-
-		return
-
-	end
-
-	------------------------------------------------
-	-- PLAYER INFO
-	------------------------------------------------
-
-	local PlayerInfoArea =
-		ProfileCard:WaitForChild(
-			"PlayerInfoArea"
-		)
-
-	PlayerInfoArea.PlayerName.Text =
-		PlayerData.Username
-		.. "'s Profile"
-
-	PlayerInfoArea.Wins.Text =
-		"Wins: "
-		.. tostring(
-			PlayerData.Wins
-		)
-
-	PlayerInfoArea.LevelCount.Text =
-		"Lvl. "
-		.. tostring(
-			PlayerData.Level
-		)
-
-	------------------------------------------------
-	-- MODE WINS
-	------------------------------------------------
-
-	local WinsArea =
-		PlayerInfoArea:WaitForChild(
-			"WinsArea"
-		)
-
-	WinsArea.EasyWins.Amount.Text =
-		tostring(
-			PlayerData.EasyWins
-		)
-
-	WinsArea.NormalWins.Amount.Text =
-		tostring(
-			PlayerData.NormalWins
-		)
-
-	WinsArea.HardWins.Amount.Text =
-		tostring(
-			PlayerData.HardWins
-		)
-
-	------------------------------------------------
-	-- PROFILE PICTURE
-	------------------------------------------------
-
-	LoadProfilePicture(
-		selectedPlayer,
-		PlayerInfoArea
-	)
-
-	------------------------------------------------
-	-- TOWERS
-	------------------------------------------------
-
-	UpdatePlayerTowers(
-		PlayerData
-	)
-
-	------------------------------------------------
-	-- MAP INDEX
-	------------------------------------------------
-
-	UpdatePlayerMapIndex(
-		PlayerData
-	)
-
+local function OpenPlayerProfile(targetPlayer)
+ if not targetPlayer or not alive then return end
+ profileRequest+=1
+ local request=profileRequest
+ selectedPlayer=targetPlayer;lastTowerDataKey=nil
+ ProfileWindow:SetAttribute("PlayerUserId",targetPlayer.UserId)
+ visible(true)
+ local success,data=pcall(GetPlayerProfile.InvokeServer,GetPlayerProfile,
+  if type(targetPlayer)=="table" then targetPlayer.UserId else targetPlayer)
+ if not alive or request~=profileRequest or selectedPlayer~=targetPlayer or not ProfileWindow.Visible then return end
+ if not success or not data then CloseProfile();warn("Failed to get player profile",data);return end
+ UpdatePlayerStats(data)
+ UpdatePlayerTowers(data)
+ lastTowerDataKey=GetTowerDataKey(data)
+ task.spawn(LoadProfilePicture,targetPlayer,request)
 end
 
 ------------------------------------------------
 -- PC CLICK
 ------------------------------------------------
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
+connect(UserInputService.InputBegan,function(input, gameProcessed)
 	if gameProcessed or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
 	local targetPlayer = GetPlayerAtScreenPosition(UserInputService:GetMouseLocation())
 	if targetPlayer then OpenPlayerProfile(targetPlayer) end
@@ -1094,7 +680,7 @@ end)
 -- MOBILE PLAYER TAP
 ------------------------------------------------
 
-UserInputService.TouchTap:Connect(function(touchPositions, gameProcessed)
+connect(UserInputService.TouchTap,function(touchPositions, gameProcessed)
 	if gameProcessed then return end
 	local targetPlayer = GetPlayerAtScreenPosition(touchPositions[1])
 	if targetPlayer then OpenPlayerProfile(targetPlayer) end
@@ -1103,52 +689,22 @@ end)
 ------------------------------------------------
 -- CLOSE PROFILE CARD
 ------------------------------------------------
-
-local PlayerInfoArea =
-	ProfileCard:WaitForChild(
-		"PlayerInfoArea"
-	)
-
-local CloseButton =
-	PlayerInfoArea.CloseArea:WaitForChild(
-		"Button"
-	)
-
-CloseButton.Activated:Connect(function()
-
-	ProfileCard.Visible = false
-
-	ProfileCard.PlayerMapIndex.Visible =
-		false
-
-	selectedPlayer = nil
-
-	lastTowerDataKey = nil
-
+local CloseButton=ProfileCard:WaitForChild("Close")
+if not CloseButton:IsA("GuiButton") then CloseButton=CloseButton:WaitForChild("Button") end
+connect(CloseButton.Activated,CloseProfile)
+connect(ProfileWindow:GetPropertyChangedSignal("Visible"),function()
+ if not ProfileWindow.Visible and selectedPlayer then CloseProfile() end
 end)
 
-------------------------------------------------
--- OPEN / CLOSE MAP INDEX
-------------------------------------------------
-
-local OpenMapIndexButton =
-	PlayerInfoArea.OpenMapIndex:WaitForChild(
-		"Button"
-	)
-
-OpenMapIndexButton.Activated:Connect(function()
-
-	if not selectedPlayer then
-		return
-	end
-
-	ProfileCard.PlayerMapIndex.Visible =
-		not ProfileCard.PlayerMapIndex.Visible
-
-end)
 -- Same profile card for party members, including members in another Lobby server.
 local partyProfile=GameGUI:FindFirstChild("OpenMatchmakingProfile") or Instance.new("BindableEvent")
 partyProfile.Name="OpenMatchmakingProfile";partyProfile.Parent=GameGUI
-partyProfile.Event:Connect(function(member)
+connect(partyProfile.Event,function(member)
  if type(member)=="table" and type(member.UserId)=="number" then OpenPlayerProfile(member) end
+end)
+
+script.Destroying:Connect(function()
+ alive=false;CloseProfile();RemoveHighlight()
+ for _,connection in connections do connection:Disconnect() end
+ table.clear(connections)
 end)

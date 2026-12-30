@@ -1076,14 +1076,12 @@ ReplicatedStorage.GetPlayerProfile.OnServerInvoke = function(player, targetPlaye
 		DisplayName = targetPlayer.DisplayName,
 
 		Wins = targetData.Wins or 0,
+		Loses = targetData.Loses or targetData.Losses or 0,
 		Level = targetData.Level or 0,
 
 		EasyWins = targetData.EasyWins or 0,
 		NormalWins = targetData.NormalWins or 0,
 		HardWins = targetData.HardWins or 0,
-
-		CompletedMaps = targetData.CompletedMaps or {},
-		HighestWaves = targetData.HighestWaves or {},
 
 		-- Equipped towers
 		SelectedTowers = targetData.SelectedTowers or {},

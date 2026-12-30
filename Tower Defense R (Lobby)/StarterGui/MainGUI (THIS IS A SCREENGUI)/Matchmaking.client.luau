@@ -13,7 +13,11 @@ local rules=require(Rep:WaitForChild('GameModules'):WaitForChild('MatchmakingCon
 local maps=require(Rep:WaitForChild('MapIndex'))
 local request=Rep:WaitForChild('MatchmakingRequest')
 local updates=Rep:WaitForChild('MatchmakingState')
-local profileCard=gui:WaitForChild('PlayerProfileCard')
+local profileCard=gui:FindFirstChild('ProfileCard') or gui:FindFirstChild('PlayerProfileCard')
+while not profileCard do
+ local added=gui.ChildAdded:Wait()
+ if added.Name=='ProfileCard' or added.Name=='PlayerProfileCard' then profileCard=added end
+end
 local profileOpen=gui:FindFirstChild('OpenMatchmakingProfile') or Instance.new('BindableEvent')
 profileOpen.Name='OpenMatchmakingProfile';profileOpen.Parent=gui
 local lobby,busy,settings

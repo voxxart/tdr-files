@@ -17,10 +17,9 @@ local function equal(a,b)
  return true
 end
 local function profile(player,data)
- return {Username=player.Name,DisplayName=player.DisplayName,Level=data.Level or 0,Wins=data.Wins or 0,
+ return {Username=player.Name,DisplayName=player.DisplayName,Level=data.Level or 0,Wins=data.Wins or 0,Loses=data.Loses or data.Losses or 0,
   EasyWins=data.EasyWins or 0,NormalWins=data.NormalWins or 0,HardWins=data.HardWins or 0,
-  SelectedTowers=table.clone(data.SelectedTowers or {}),SelectedSkins=table.clone(data.SelectedSkins or {}),
-  CompletedMaps=data.CompletedMaps or {},HighestWaves=data.HighestWaves or {}}
+  SelectedTowers=table.clone(data.SelectedTowers or {}),SelectedSkins=table.clone(data.SelectedSkins or {})}
 end
 function Service:Claim(userId,id)
  local now=os.time()
