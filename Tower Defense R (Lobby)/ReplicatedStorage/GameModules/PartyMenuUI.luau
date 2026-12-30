@@ -133,6 +133,7 @@ function UI:RenderList(list,values)
     local outgoing=self.State.Outgoing or {}
     local pending=outgoing[id] or outgoing[tostring(id)]
     control.Active=leader and #party.Members<4 and not memberIds[id] and not pending
+    control.Interactable=control.Active
     control.AutoButtonColor=control.Active
    end
   else

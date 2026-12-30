@@ -83,6 +83,7 @@ local friends=node('Frame','Friends',menu)
 local playerArea=node('Frame','Players',menu);node('TextLabel','None',playerArea)
 local display=node('Frame','Display',playerArea);local playerTemplate=node('Frame','Template',display)
 node('TextLabel','UserName',playerTemplate);node('TextLabel','Level',playerTemplate);node('ImageLabel','Avatar',playerTemplate);node('ImageButton','Button',playerTemplate)
+playerTemplate.Button.Active=false;playerTemplate.Button.Interactable=false
 local partyTab=control(menu,'Party');node('UIStroke','Stroke',partyTab.Button)
 local inviteTab=control(menu,'Invites');node('UIStroke','Stroke',inviteTab.Button);node('TextLabel','TextLabel',inviteTab.Button)
 local inviteMenu=node('Frame','InviteMenu',menu);node('TextLabel','None',inviteMenu)
