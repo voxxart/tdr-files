@@ -187,7 +187,10 @@ end)
 ------------------------------------------------
 
 local function UpdatePlayerStats(PlayerData)
- PlayerInfoArea.PlayerName.Text=(PlayerData.Username or "Player").."'s Profile"
+ local username=PlayerData.Username or "Player"
+ local displayName=PlayerData.DisplayName
+ PlayerInfoArea.PlayerName.Text=if type(displayName)=="string" and displayName~="" and displayName~=username
+  then displayName.." (@"..username..")" else username
  levelLabel.Text="Lvl. "..tostring(PlayerData.Level or 0)
  for name,label in statLabels do
   local value=PlayerData[name]

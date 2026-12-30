@@ -55,9 +55,9 @@ local function run(kind)
  node('ModuleScript','TowerIcons',gm).Key='icons';node('ModuleScript','TowerShop',rep).Key='shop'
  local remote=node('RemoteFunction','GetPlayerProfile',rep)
  local supplied={
-  [1]={Username='Own',Level=10,Wins=20,Loses=3,EasyWins=4,NormalWins=5,HardWins=11,SelectedTowers={'Trooper'},SelectedSkins={'Festive Trooper'}},
-  [2]={Username='Other',Level=22,Wins=60,Losses=9,EasyWins=10,NormalWins=20,HardWins=30,SelectedTowers={'Mortar'},SelectedSkins={}},
-  [99]={Username='RemoteMember',Level=30,Wins=90,Loses=12,EasyWins=15,NormalWins=25,HardWins=50,SelectedTowers={'Trooper'},SelectedSkins={}},
+  [1]={Username='Own',DisplayName='OwnDisplay',Level=10,Wins=20,Loses=3,EasyWins=4,NormalWins=5,HardWins=11,SelectedTowers={'Trooper'},SelectedSkins={'Festive Trooper'}},
+  [2]={Username='Other',DisplayName='Other',Level=22,Wins=60,Losses=9,EasyWins=10,NormalWins=20,HardWins=30,SelectedTowers={'Mortar'},SelectedSkins={}},
+  [99]={Username='RemoteMember',DisplayName='Remote Display',Level=30,Wins=90,Loses=12,EasyWins=15,NormalWins=25,HardWins=50,SelectedTowers={'Trooper'},SelectedSkins={}},
  }
  local reads=0;local pauseProfile;local pauseThumb;local warnings={};local jobs={}
  function remote:InvokeServer(target)
@@ -109,29 +109,32 @@ local function run(kind)
  click(own,true);assert(reads==0)
  click(own)
  assert(window.Visible and card.Visible and window:GetAttribute('PlayerUserId')==1)
- assert(area.PlayerName.Text=="Own's Profile" and area.Level.Text=='Lvl. 10' and avatar.Image=='thumbnail-1')
+ assert(area.PlayerName.Text=="OwnDisplay (@Own)" and area.Level.Text=='Lvl. 10' and avatar.Image=='thumbnail-1')
  assert(stats.Wins.Label.Text=='20' and stats.Loses.Label.Text=='3' and stats.HardWins.Label.Text=='11')
  assert(slots.Slot1.Button.Pattern.Image=='rbxassetid://101' and slots.Slot1.Price.Text=='$200')
  assert(slots.Slot2.Button.Pattern.Image=='' and slots.Slot2.Price.Text=='$0')
  local old=reads;supplied[1].Loses=4;supplied[1].Level=11;resume(worker)
  assert(reads==old+1 and stats.Loses.Label.Text=='4' and area.Level.Text=='Lvl. 11','existing refresh did not update stats')
+ supplied[1].DisplayName=nil;resume(worker);assert(area.PlayerName.Text=='Own','missing display name did not fall back to username')
+ supplied[1].DisplayName='';resume(worker);assert(area.PlayerName.Text=='Own','empty display name did not fall back to username')
+ supplied[1].DisplayName='OwnDisplay'
  click(other);assert(stats.Loses.Label.Text=='9' and slots.Slot1.Button.Pattern.Image=='rbxassetid://200')
  assert(match(slots.Slot1.Button.UIStroke.Color,255,89,89))
  close.Activated:Fire();assert(not window.Visible and not card.Visible and window:GetAttribute('PlayerUserId')==nil)
  old=reads;resume(worker);assert(reads==old,'closed card polled profile data')
  gui.OpenMatchmakingProfile:Fire({UserId=99,Name='RemoteMember'})
- assert(window.Visible and stats.Loses.Label.Text=='12' and area.PlayerName.Text=="RemoteMember's Profile",'cross-server profile could not open')
+ assert(window.Visible and stats.Loses.Label.Text=='12' and area.PlayerName.Text=="Remote Display (@RemoteMember)",'cross-server profile could not open')
  window.Visible=false;old=reads;resume(worker);assert(reads==old,'external close left stale refresh work')
- hit=own.Character.Head;input.TouchTap:Fire({{X=20,Y=20}},false);assert(window.Visible and area.PlayerName.Text=="Own's Profile")
+ hit=own.Character.Head;input.TouchTap:Fire({{X=20,Y=20}},false);assert(window.Visible and area.PlayerName.Text=="OwnDisplay (@Own)")
  -- Older avatar/profile RPCs cannot overwrite a newly selected player.
  pauseThumb=2;click(other);local thumbnailJob=jobs[#jobs];assert(thumbnailJob.Waiting=='thumbnail')
  click(own);assert(avatar.Image=='thumbnail-1');resume(thumbnailJob);assert(avatar.Image=='thumbnail-1')
  pauseThumb=nil;pauseProfile=1
  local opening=coroutine.create(function() click(own) end);assert(coroutine.resume(opening))
  click(other);local ok,err=coroutine.resume(opening);assert(ok,err)
- assert(area.PlayerName.Text=="Other's Profile" and stats.Loses.Label.Text=='9')
+ assert(area.PlayerName.Text=="Other" and stats.Loses.Label.Text=='9')
  pauseProfile=nil;click(own);pauseProfile=1;resume(worker);assert(worker.Waiting=='profile')
- click(other);resume(worker);assert(area.PlayerName.Text=="Other's Profile")
+ click(other);resume(worker);assert(area.PlayerName.Text=="Other")
  pauseProfile=nil
  script.Destroying:Fire();assert(not window.Visible and not other.Character:FindFirstChild('LocalHoverHighlight'))
  resume(worker);assert(coroutine.status(worker.Co)=='dead')
