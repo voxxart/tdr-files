@@ -52,18 +52,26 @@ end
 function Service:Error(player,message)
  if player.Parent then self.Update:FireClient(player,{Error=message}) end
 end
+function Service:Attach(roster,actor,id,passive)
+ self.Passive=self.Passive or {}
+ for _,member in roster do
+  self.Local[member.UserId]=id
+  self.Passive[member.UserId]=if passive or member~=actor then id else nil
+ end
+end
 function Service:Apply(record)
  local cached=self.Cache[record.Id]
- if cached and cached.Version>record.Version then return end
+ if cached and cached.Version>record.Version then record=cached end
  self.Cache[record.Id]=record
  for _,player in Players:GetPlayers() do
   if self.Local[player.UserId]==record.Id then
    if record.Status=='Closed' or not Party.Member(record,player.UserId) then
     self.Local[player.UserId]=nil;pcall(self.Release,self,player.UserId,record.Id)
+    if self.Passive then self.Passive[player.UserId]=nil end
     local removed=record.Removed and record.Removed[tostring(player.UserId)]
     self.Update:FireClient(player,{Closed=true,Id=record.Id,Version=record.Version,Kicked=removed and removed.Reason=='Kicked'})
    else
-    self.Update:FireClient(player,{Lobby=Party.Snapshot(record)})
+    self.Update:FireClient(player,{Lobby=Party.Snapshot(record),Passive=self.Passive~=nil and self.Passive[player.UserId]==record.Id})
     if record.Status=='Launching' then task.spawn(function() self:LaunchLocal(player,record) end) end
    end
   end
@@ -123,7 +131,7 @@ function Service:_Create(player,input,roster)
   end) end
   return nil,'Unable to create lobby for the full party. Please retry.'
  end
- for _,member in roster do self.Local[member.UserId]=id end
+ self:Attach(roster,player,id)
  self:Notify(record)
  return Party.Snapshot(record)
 end
@@ -132,7 +140,7 @@ function Service:Create(player,input)
  return self:_Create(player,input)
 end
 -- Public IDs cannot bypass private invite credentials or the atomic capacity check.
-function Service:_Join(player,id,code,roster)
+function Service:_Join(player,id,code,roster,passive)
  roster=roster or {player}
  for _,member in roster do if self.Local[member.UserId] then return nil,'Everyone in your party must leave their current lobby first.' end end
  if code then
@@ -194,7 +202,7 @@ function Service:_Join(player,id,code,roster)
    return nil,'A party member left while joining the lobby.'
   end
  end
- for _,member in roster do self.Local[member.UserId]=id end
+ self:Attach(roster,player,id,passive)
  self:Notify(record,before)
  return Party.Snapshot(record)
 end
@@ -204,7 +212,7 @@ function Service:Join(player,id,code)
 end
 function Service:_Leave(player,target,roster)
  local id=self.Local[player.UserId];if not id then return nil,'You are not in a lobby.' end
- local before=self.Parties:GetAsync(id);if not before then self.Local[player.UserId]=nil;self:Release(player.UserId,id);return nil end
+ local before=self.Parties:GetAsync(id);if not before then self.Local[player.UserId]=nil;if self.Passive then self.Passive[player.UserId]=nil end;self:Release(player.UserId,id);return nil end
  local accepted,reason
  local record=self:Change(id,function(current)
   if target then accepted,reason=Party.Kick(current,player.UserId,target)
@@ -358,14 +366,17 @@ function Service:Tick()
     end
    end
   else
-   for _,player in Players:GetPlayers() do if self.Local[player.UserId]==id then self.Local[player.UserId]=nil;self:Release(player.UserId,id);self.Update:FireClient(player,{Closed=true,Id=id}) end end
+   for _,player in Players:GetPlayers() do if self.Local[player.UserId]==id then
+    self.Local[player.UserId]=nil;if self.Passive then self.Passive[player.UserId]=nil end
+    self:Release(player.UserId,id);self.Update:FireClient(player,{Closed=true,Id=id})
+   end end
    self.Cache[id]=nil
   end
  end
 end
 function Service.Start(getData,saveData)
  local self=setmetatable({GetData=getData,SaveData=saveData,Server=game.JobId~='' and game.JobId or Http:GenerateGUID(false),
-  Local={},Cache={},Teleporting={},Random=Random.new()},Service)
+  Local={},Cache={},Teleporting={},Passive={},Random=Random.new()},Service)
  self.Browser=Browser.new()
  self.Parties=Memory:GetSortedMap(Rules.StoreName..'_Parties')
  self.Membership=Memory:GetHashMap(Rules.StoreName..'_Members')
@@ -394,7 +405,7 @@ function Service.Start(getData,saveData)
   local ok,result=pcall(function()
    if action=='Status' then
     local id=self.Local[player.UserId]
-    return {Lobby=id and self.Cache[id] and Party.Snapshot(self.Cache[id])}
+    return {Lobby=id and self.Cache[id] and Party.Snapshot(self.Cache[id]),Passive=id~=nil and self.Passive[player.UserId]==id}
    elseif action=='Create' then local lobby,err=self:Create(player,arg);return {Lobby=lobby,Error=err}
    elseif action=='JoinCode' then local lobby,err=self:Join(player,nil,arg);return {Lobby=lobby,Error=err}
    elseif action=='JoinPublic' then local lobby,err,unavailable=self:Join(player,arg);return {Lobby=lobby,Error=err,Unavailable=unavailable}
@@ -425,6 +436,7 @@ function Service.Start(getData,saveData)
    local id=self.Local[player.UserId];local record=id and self.Cache[id]
    if record and record.Status=='Open' then pcall(self._Leave,self,player) end
    self.Local[player.UserId]=nil;self.Teleporting[player]=nil;busy[player]=nil;last[player]=nil
+   self.Passive[player.UserId]=nil
    browseBusy[player]=nil;browseLast[player]=nil;self.Browser:Forget(player)
    local used=false;for _,other in self.Local do if other==id then used=true;break end end
    if id and not used then self.Cache[id]=nil end

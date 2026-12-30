@@ -63,14 +63,15 @@ local function accept(p,host) assert(social:Respond(p,host.UserId,true)) end
 for _,p in roster do assert(count(p)==1 and social:Snapshot(p).Party.LeaderId==p.UserId) end
 invite(p1,p2);assert(not social:Invite(p1,2),'duplicate pending invite')
 assert(messages[1][#messages[1]].Notification.Kind=='Message' and messages[1][#messages[1]].Notification.Text=='Invited User2')
-assert(not messages[2][#messages[2]].Notification,'invite confirmation went to the recipient')
+assert(messages[2][#messages[2]].Notification.Kind=='Message' and messages[2][#messages[2]].Notification.Text=='User1 Invited You to Their Party')
 local _,duplicate=social:Invite(p1,2);assert(duplicate=='Error: Already an Outgoing Invite')
 assert(not social:Respond(p2,7,true),'forged acceptance')
 assert(#social:Snapshot(p2).Invites==1 and social:Snapshot(p1).Outgoing['2'])
 assert(social:Respond(p2,1,false));assert(#social:Snapshot(p2).Invites==0 and not social:Snapshot(p1).Outgoing['2'])
 assert(messages[1][#messages[1]].Notification.Text=='User2 Declined Your Party Request')
 invite(p1,p2);accept(p2,p1);assert(count(p1)==2 and social:Snapshot(p2).Party.LeaderId==1)
-for _,id in {1,2} do assert(messages[id][#messages[id]].Notification.Kind=='Join' and messages[id][#messages[id]].Notification.Text=='User2 Joined the Party') end
+assert(messages[1][#messages[1]].Notification.Kind=='Join' and messages[1][#messages[1]].Notification.Text=='User2 Joined the Party')
+assert(not messages[2][#messages[2]].Notification,'joining player received their own join notice')
 local _,already=social:Invite(p1,2);assert(already=='Error: User2 is Already in Party')
 assert(not social:Invite(p2,3),'guest invited another player')
 assert(not social:Invite(p1,2),'member was reinvited')
@@ -83,14 +84,21 @@ assert(not mm:Create(p1,settings('Trio')) and writes==before,'undersized lobby t
 assert(not mm:Create(p2,settings('Squad')),'guest created a lobby')
 local lobby=assert(mm:Create(p1,settings('Squad')))
 assert(#lobby.Members==4)
+assert(not mm.Passive[1])
+for _,id in {2,3,4} do assert(mm.Passive[id]==lobby.Id and messages[id][#messages[id]].Passive==true) end
 for _,p in {p1,p2,p3,p4} do assert(mm.Local[p.UserId]==lobby.Id and mm.Membership:GetAsync(tostring(p.UserId)).Id==lobby.Id) end
 assert(mm:Leave(p2));assert(count(p1)==3 and count(p2)==1 and not mm.Local[2])
 assert(#mm.Parties:GetAsync(lobby.Id).Members==3)
+assert(not mm.Passive[2] and not messages[2][#messages[2]].Notification)
+for _,id in {1,3,4} do assert(messages[id][#messages[id]].Notification.Text=='User2 has Left the Party') end
 invite(p1,p2);accept(p2,p1);assert(count(p1)==4 and mm.Local[2]==lobby.Id and #mm.Parties:GetAsync(lobby.Id).Members==4)
+assert(mm.Passive[2]==lobby.Id,'accepting an invitation into an existing lobby opened matchmaking')
 assert(social:Kick(p1,2));assert(count(p1)==3 and count(p2)==1 and not mm.Local[2])
 assert(not social:Respond(p2,1,true),'kicked member reused an old invite')
 assert(messages[2][#messages[2]].Error:find('new invitation'))
+local notificationCount=#messages[1]
 assert(mm:Leave(p1));assert(mm.Parties:GetAsync(lobby.Id).Status=='Closed' and count(p1)==3)
+for i=notificationCount+1,#messages[1] do assert(not messages[1][i].Notification,'closing a match lobby announced a social-party departure') end
 for _,p in {p1,p3,p4} do assert(not mm.Local[p.UserId] and social:Snapshot(p).Party.LeaderId==1) end
 -- Claim failures roll back the whole group. No host-only lobby leaks out.
 local group=mm.Groups.Groups[1]
@@ -108,14 +116,24 @@ claimHook=nil;assert(coroutine.resume(co));assert(created and not group.Busy)
 assert(mm:Leave(p1))
 -- Joining public lobbies also moves the party atomically and respects free capacity.
 local other=assert(mm:Create(p6,settings('Squad')))
+-- A newer directory push may arrive before the yielding join returns/attaches followers.
+local raced=false
+changeHook=function(id)
+ if id==other.Id then
+  changeHook=nil;raced=true
+  local newer=mm.Parties:GetAsync(id);newer.Version+=1;mm:Apply(newer)
+ end
+end
 assert(mm:Join(p1,other.Id));assert(#mm.Parties:GetAsync(other.Id).Members==4)
+assert(raced and messages[3][#messages[3]].Lobby.Version==mm.Cache[other.Id].Version and messages[3][#messages[3]].Passive,'newly attached followers missed a fresher cached lobby')
+assert(not mm.Passive[1] and mm.Passive[3]==other.Id and mm.Passive[4]==other.Id,'joining another host treated the party leader as an automatic follower')
 invite(p1,p6);assert(not social:Respond(p6,1,true) and social:Snapshot(p6).Party.LeaderId==6,'match host became a guest of another party and lost Start permission')
 assert(social:Respond(p6,1,false))
 assert(mm:Leave(p1));assert(count(p1)==3 and #mm.Parties:GetAsync(other.Id).Members==1 and mm.Local[6]==other.Id)
 assert(mm:Leave(p6))
 other=assert(mm:Create(p6,settings('Duo')))
 assert(not mm:Join(p1,other.Id) and #mm.Parties:GetAsync(other.Id).Members==1,'partial group joined a too-small lobby')
-for _,p in {p1,p3,p4} do assert(not mm.Local[p.UserId] and mm.Membership:GetAsync(tostring(p.UserId)).Id=='') end
+for _,p in {p1,p3,p4} do assert(not mm.Local[p.UserId] and not mm.Passive[p.UserId] and mm.Membership:GetAsync(tostring(p.UserId)).Id=='') end
 assert(mm:Leave(p6))
 -- Read subscriptions are session-scoped; an old UI cannot unsubscribe its replacement.
 local function request(p,action,arg) now+=.3;return rep.PartyRequest.OnServerInvoke(p,action,arg) end
@@ -129,10 +147,11 @@ assert(request(p7,'Invite',1).Success);assert(rep.PartyRequest.OnServerInvoke(p7
 -- Accepting as a different party leader dissolves the old group safely.
 invite(p5,p6);accept(p6,p5);assert(count(p5)==2)
 invite(p7,p5);accept(p5,p7);assert(count(p7)==2 and count(p6)==1 and social:Snapshot(p6).Party.LeaderId==6)
-assert(not messages[6][#messages[6]].Notification,'old party members received a different party join announcement')
+assert(messages[6][#messages[6]].Notification.Text=='User5 has Left the Party','old party did not receive the departing leader notice')
 -- Disconnects during yielding group operations cannot leak claimed or half-joined members.
 claimHook=function(id) if id==5 then players.PlayerRemoving:Fire(p5) end end
 assert(not mm:Create(p7,settings('Duo')) and not mm.Local[7] and count(p7)==1)
+assert(messages[7][#messages[7]].Notification.Text=='User5 has Left the Party','disconnect did not notify remaining members')
 assert(mm.Membership:GetAsync('7').Id=='' and mm.Membership:GetAsync('5').Id=='')
 claimHook=nil
 other=assert(mm:Create(p6,settings('Squad')))

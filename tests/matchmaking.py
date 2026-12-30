@@ -134,6 +134,10 @@ local listed=Rep.MatchmakingBrowse.OnServerInvoke(players[3],{Capacity=2})
 assert(listed.Region=='NA' and listed.Received.Capacity==2)
 assert(Rep.MatchmakingBrowse.OnServerInvoke(players[3],{Capacity=2}).RetryAfter==2,'browser remote must throttle separately')
 assert(not Rep.MatchmakingRequest.OnServerInvoke(players[3],'Status').Error,'browse request must not lock party actions')
+started.Local[4]='followed';started.Passive[4]='followed'
+started.Cache.followed={Id='followed',HostId=3,Status='Open',Version=1,Settings={Visibility='Public',MaxPlayers=4},Members={member(3),member(4)}}
+local restored=Rep.MatchmakingRequest.OnServerInvoke(players[4],'Status')
+assert(restored.Passive==true and restored.Lobby.Id=='followed','status restored an automatic follower as an active lobby join')
 print('Matchmaking: allowlists, additive rewards, host permissions, capacity, private codes, cross-server updates/kicks/profiles and shared reserved-server launch passed')
 '''
 assert (lobby/'ReplicatedStorage/GameModules/MatchmakingConfig.luau').read_bytes()==(root/'Tower Defense R/ReplicatedStorage/GameModules/MatchmakingConfig.luau').read_bytes()

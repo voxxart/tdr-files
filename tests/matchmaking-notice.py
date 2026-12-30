@@ -131,6 +131,22 @@ root.Visible=false;assert(notice.Visible and notice.PlayerCount.Text=='2/2')
 noticeController:SetPending('a',false);assert(noticeController.Lobby.Id=='b','late pending cleanup cannot alter a replacement party')
 apply({Closed=true,Id='a',Version=8,Kicked=true});assert(notice.Visible and noticeController.Lobby.Id=='b')
 apply({Closed=true,Id='b',Version=2});assert(not notice.Visible and not teleport.Visible and noticeController.Lobby==nil)
+-- Automatic followers get Notice, preserving other open UI. Explicit View opens matchmaking.
+local partyMenu=node('Frame','PartyMenu',gui);partyMenu.Visible=true;profileCard.Visible=true
+root.Visible=true
+apply({Lobby=snapshot('follower',1,'Open',1),Passive=true})
+assert(not root.Visible and notice.Visible and view.Visible and partyMenu.Visible and profileCard.Visible,'automatic party entry opened/closed unrelated menus')
+apply({Lobby=snapshot('follower',2,'Open',1,'Valley',4,3),Passive=true})
+assert(not root.Visible and notice.Visible and notice.PlayerCount.Text=='3/4')
+open.Activated:Fire()
+assert(root.Visible and not notice.Visible and not partyMenu.Visible and not profileCard.Visible)
+apply({Lobby=snapshot('follower',3,'Open',1),Passive=true})
+assert(root.Visible and not notice.Visible,'roster refresh closed a manually opened matchmaking menu')
+apply({Closed=true,Id='follower',Version=4})
+root.Visible=false
+apply({Lobby=snapshot('acting-leader',1,'Open',3,'Oasis',4,3),Passive=false})
+assert(root.Visible and not notice.Visible,'party leader joining another host was treated as a follower')
+apply({Closed=true,Id='acting-leader',Version=2})
 apply({Lobby=snapshot('c',1,'Launching',2)});root.Visible=false;assert(teleport.Visible)
 script.Destroying:Fire()
 assert(not notice.Visible and not teleport.Visible and not noticeController.Alive and noticeController.Lobby==nil and next(slots)==nil)

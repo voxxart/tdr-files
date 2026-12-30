@@ -97,6 +97,10 @@ function Social:Detach(player,affected)
  local group=self.Groups[player.UserId]
  if not group or not table.find(group.Members,player) then return end
  affected=affected or {};addGroup(affected,group)
+ local notices={}
+ for _,member in group.Members do
+  if member~=player then notices[member.UserId]={Kind='Join',Text=player.Name..' has Left the Party'} end
+ end
  if group.LeaderId==player.UserId then
   self:CancelInvites(group,affected)
   for _,member in group.Members do self.Groups[member.UserId]=nil end
@@ -106,7 +110,7 @@ function Social:Detach(player,affected)
   self.Groups[player.UserId]=nil
   if self:Present(player) then self:Ensure(player) end
  end
- return affected
+ return affected,notices
 end
 function Social:Invite(player,id)
  if type(id)~='number' or id%1~=0 or id==player.UserId then return nil,'Choose another player.' end
@@ -123,7 +127,10 @@ function Social:Invite(player,id)
   local count=0;for _ in invitations do count+=1 end
   if count>=32 then return nil,'That player has too many pending invitations.' end
   invitations[player.UserId]=group;self.Invites[id]=invitations
-  self:Publish({[id]=true,[player.UserId]=true},{[player.UserId]={Kind='Message',Text='Invited '..target.Name}})
+  self:Publish({[id]=true,[player.UserId]=true},{
+   [player.UserId]={Kind='Message',Text='Invited '..target.Name},
+   [id]={Kind='Message',Text=player.Name..' Invited You to Their Party'},
+  })
   return true
  end)
 end
@@ -151,14 +158,16 @@ function Social:Respond(player,id,accept)
   if not moved then return nil,message end
   if not self:Present(player) or not self:Present(leader) or self.Groups[id]~=invited then return nil,'The party is no longer available.' end
   local affected={};addGroup(affected,old);addGroup(affected,invited)
-  self:Detach(player,affected)
+  local _,notices=self:Detach(player,affected)
+  notices=notices or {}
   local solo=self.Groups[player.UserId]
   if solo then self:CancelInvites(solo,affected) end
   self.Groups[player.UserId]=invited;table.insert(invited.Members,player)
   self.Invites[player.UserId][id]=nil
   if not next(self.Invites[player.UserId]) then self.Invites[player.UserId]=nil end
-  local notices={}
-  for _,member in invited.Members do notices[member.UserId]={Kind='Join',Text=player.Name..' Joined the Party'} end
+  for _,member in invited.Members do
+   if member~=player then notices[member.UserId]={Kind='Join',Text=player.Name..' Joined the Party'} end
+  end
   self:Publish(affected,notices)
   return true
  end)
@@ -184,20 +193,21 @@ function Social:Kick(player,id)
   if not allowed then return nil,reason end
   local removed,message=self.Options.BeforeRemove(target)
   if not removed then return nil,message end
-  local affected=self:Detach(target)
+  local affected,notices=self:Detach(target)
   local invitations=self.Invites[id]
   if invitations then invitations[player.UserId]=nil end
-  self:Publish(affected)
+  self:Publish(affected,notices)
   if self:Present(target) then self.Options.Send(target,{Error='You were kicked from the party. You need a new invitation to rejoin.'}) end
   return true
  end)
 end
 function Social:Remove(player)
  self.Gone[player]=true
- local affected=self:Detach(player) or {}
+ local affected,notices=self:Detach(player)
+ affected=affected or {}
  for id in self.Watching do affected[id]=true end
  self.Invites[player.UserId]=nil;self.Watching[player.UserId]=nil
- self:Publish(affected)
+ self:Publish(affected,notices)
 end
 function Social.Start(matchmaking,players,rep)
  local function remote(name,class)
@@ -229,7 +239,7 @@ function Social.Start(matchmaking,players,rep)
    if id and not current then
     local record=matchmaking.Cache[id]
     if not record or record.Status~='Open' then return false,'The matchmaking lobby is launching or unavailable.' end
-    local lobby,err=matchmaking:_Join(p,id,record.Settings.Visibility=='Private' and record.Code or nil,{p})
+    local lobby,err=matchmaking:_Join(p,id,record.Settings.Visibility=='Private' and record.Code or nil,{p},true)
     return lobby~=nil,err
    end
    return true

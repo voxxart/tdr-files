@@ -214,9 +214,14 @@ local function apply(result)
   -- Commit membership before visibility callbacks run or the browser destroys its cards.
   lobby=incoming
   if entering then
-   codeVisible=false;restoreProfile=false;profileCard.Visible=false;clearSlots()
-   local partyMenu=gui:FindFirstChild('PartyMenu');if partyMenu then partyMenu.Visible=false end
-   root.Visible=true;page(view)
+   codeVisible=false;restoreProfile=false;clearSlots()
+   if result.Passive then root.Visible=false
+   else
+    profileCard.Visible=false
+    local partyMenu=gui:FindFirstChild('PartyMenu');if partyMenu then partyMenu.Visible=false end
+    root.Visible=true
+   end
+   page(view)
    if browser then browser:Reset() end
   end
   renderLobby();page(view)
@@ -371,6 +376,7 @@ end
 noticeController=require(Rep.GameModules:WaitForChild('MatchmakingNoticeUI')).Start({Gui=gui,Root=root,Start=view.Options.Start,
  Player=player,Rules=rules,Maps=maps,Text=text,Button=button,Difficulty=setDifficulty,Open=function()
   if not lobby then return end
+  local partyMenu=gui:FindFirstChild('PartyMenu');if partyMenu then partyMenu.Visible=false end
   restoreProfile=false;profileCard.Visible=false;root.Visible=true;page(view)
  end})
 noticeController:Update(lobby)
