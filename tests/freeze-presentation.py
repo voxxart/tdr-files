@@ -53,7 +53,7 @@ assert(shell.Parent==visual and shell.Material==1 and shell.Transparency<1)
 assert(shell.Props.CanCollide==false and shell.Props.CanQuery==false and shell.Props.CanTouch==false and shell.Props.Anchored==false and shell.Massless)
 assert(shell:GetChildren()[1]:IsA('WeldConstraint') and shell:GetChildren()[1].Part0==first.Source,'ice must follow the animated source limb')
 assert(not shell:FindFirstChild('DoNotCopy') and shell.TextureID=='','geometry clones copied behavior/texture')
-assert(shell.Size.X>first.Size.X and shell.Size.X<first.Size.X+.13)
+assert(shell.Size.X>first.Size.X and shell.Size.X<first.Size.X+.16)
 for _=1,20 do update(state) end
 local oldTransparency=shell.Transparency;local oldSize=shell.Size.X
 local meshShell
@@ -87,11 +87,11 @@ built=0;for _,r in records do if r.FreezeIce then built+=1 end end
 assert(built==Ice.Settings.MaxActive and #visual:GetChildren()<=Ice.Settings.MaxParts)
 for _,r in records do Ice.Clear(r) end
 assert(#visual:GetChildren()==0,'thaw/death/renderer cleanup leaked ice parts')
--- The global part cap also holds when a rig contains more than eighteen visible parts.
+-- Detailed rigs get broader coverage while keeping per-enemy/global/build limits.
 local _,large=model()
-for i=1,40 do node('Part','Limb'..i,large.Model) end
+for i=1,80 do node('Part','Limb'..i,large.Model) end
 update(large)
-assert(#large.FreezeIce.Parts==24,'per-enemy body-part cap was not enforced')
+assert(#large.FreezeIce.Parts==70,'expected 64 coatings plus at most six crystals')
 Ice.Clear(large)
 local complex={}
 for i=1,30 do
@@ -100,9 +100,55 @@ end
 for _=1,25 do
  Ice.BeginFrame(.1);for _,r in complex do Ice.Update(r,r.Root.CFrame,V.zero,.1) end
 end
-assert(#visual:GetChildren()==504 and #visual:GetChildren()<=Ice.Settings.MaxParts,'complex rigs exceeded the global ice-part cap')
+assert(#visual:GetChildren()==512 and #visual:GetChildren()<=Ice.Settings.MaxParts,'complex rigs exceeded the global ice-part cap')
 for _,r in complex do Ice.Clear(r) end
 assert(#visual:GetChildren()==0)
+-- Armor-heavy enemies must coat their outer geometry, rather than only the base limbs.
+local armored,armoredState=model()
+local armor={}
+for i=1,40 do
+ local part=node('MeshPart','Armor'..i,armored);part.Size=V.new(4,3,1);armor[i]=part
+ part.MaterialVariant='DarkArmor';part.LocalTransparencyModifier=.4
+end
+update(armoredState)
+local armorGroup=assert(armoredState.FreezeIce)
+local covered={};local coatings=0;local crystals=0
+for _,entry in armorGroup.Parts do
+ if entry.Padding then
+  covered[entry.Source]=entry.Object;coatings+=1
+  assert(entry.Object.MaterialVariant=='' and entry.Object.LocalTransparencyModifier==0,'authored material/visibility leaked into ice')
+ else crystals+=1 end
+end
+assert(coatings==46 and crystals==6,'decorated rig lost body or armor coatings to the old eighteen-part cutoff')
+for _,part in armor do
+ assert(covered[part],'outer armor was omitted')
+ assert(part.MaterialVariant=='DarkArmor' and part.LocalTransparencyModifier==.4,'source armor was modified')
+end
+Ice.Clear(armoredState)
+-- Size-aware expansion keeps large plates outside their underlying surface.
+local giant,giantState=model()
+local plate=node('MeshPart','ChestPlate',giant);plate.Size=V.new(20,16,8)
+for _=1,30 do update(giantState) end
+local coating
+for _,entry in giantState.FreezeIce.Parts do if entry.Source==plate and entry.Padding then coating=entry.Object end end
+assert(coating and coating.Size.X>plate.Size.X+.5 and coating.Size.Z>plate.Size.Z+.3,'large armor only received a tiny fixed expansion')
+Ice.Clear(giantState)
+-- When a cap is necessary, important surface area wins over tiny alphabetical details.
+local busy,busyState=model()
+for i=1,80 do local detail=node('Part','A_Detail'..i,busy);detail.Size=V.new(.1,.1,.1) end
+local outer=node('MeshPart','ZZ_OuterArmor',busy);outer.Size=V.new(8,8,2)
+update(busyState)
+local hasOuter=false
+for _,entry in busyState.FreezeIce.Parts do if entry.Source==outer then hasOuter=true end end
+assert(hasOuter,'large exterior armor lost priority to tiny details')
+Ice.Clear(busyState)
+-- A large first rig cannot exceed the hard part-construction budget that frame.
+local _,firstLarge=model();local _,secondLarge=model()
+for i=1,80 do node('Part','Plate'..i,firstLarge.Model);node('Part','Plate'..i,secondLarge.Model) end
+Ice.BeginFrame(.1);Ice.Update(firstLarge,firstLarge.Root.CFrame,V.zero,.1);Ice.Update(secondLarge,secondLarge.Root.CFrame,V.zero,.1)
+assert(firstLarge.FreezeIce and not secondLarge.FreezeIce and #visual:GetChildren()<=Ice.Settings.BuildPartsPerFrame)
+update(secondLarge);assert(secondLarge.FreezeIce,'deferred rig never built on the next frame')
+Ice.Clear(firstLarge);Ice.Clear(secondLarge)
 -- Execute the real animation speed function and budget state machine.
 local Visibility=assert(loadstring(sources.visibility))()
 local fn=assert(loadstring(sources.budget));setfenv(fn,setmetatable({script={Parent={ScreenVisibility='visibility'}},require=function() return Visibility end},{__index=getfenv()}));local Budget=fn()
