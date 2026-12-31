@@ -1,47 +1,142 @@
--- Client-only ice shells, owned by EnemyRenderer. No connections or background tasks.
+-- Local, fitted ice coatings. The renderer owns their lifetime; welds follow animated limbs.
 local Ice = {}
-Ice.Settings = {MaxActive = 64, MaxDistance = 300}
-local active = 0
+Ice.Settings = {MaxActive = 32, MaxParts = 512, MaxPartsPerEnemy = 18,
+	MaxDistance = 300, BuildsPerFrame = 2, MeltResponse = 12, StyleHz = 30}
+local active, partCount, time, buildsLeft = 0, 0, 0, 2
+local excluded = {HumanoidRootPart=true, EnemyProxyRoot=true, Hitbox=true}
+local limbNames = {'arm', 'leg', 'hand', 'foot'}
 
-function Ice.Clear(state)
-	if state.FreezeShell then
-		state.FreezeShell:Destroy()
-		state.FreezeShell = nil
-		state.FreezeShellOffset = nil
-		active -= 1
-	end
+local function destroy(state)
+	local group = state.FreezeIce
+	if not group then return end
+	for _, entry in group.Parts do entry.Object:Destroy() end
+	partCount -= #group.Parts
+	active -= 1
+	state.FreezeIce = nil
 end
-
-function Ice.Update(state, cframe, cameraPosition)
+function Ice.Clear(state)
+	destroy(state)
+	state.IceRetryAt = nil
+end
+function Ice.BeginFrame(dt)
+	time += math.max(0, dt)
+	buildsLeft = Ice.Settings.BuildsPerFrame
+end
+local function rank(part)
+	local name = string.lower(part.Name)
+	if name == 'head' or string.find(name, 'torso', 1, true) then return 0 end
+	for _, limb in limbNames do
+		if string.find(name, limb, 1, true) then return 1 end
+	end
+	return 2
+end
+local function prepare(object, source, offset, parent)
+	object.Name = 'EnemyLimbIce'
+	object.Anchored = false
+	object.Massless = true
+	object.CanCollide = false
+	object.CanTouch = false
+	object.CanQuery = false
+	object.CastShadow = false
+	object.Material = Enum.Material.Ice
+	object.Color = Color3.fromRGB(155, 225, 255)
+	object.Reflectance = 0.12
+	object.Transparency = 1
+	object.CFrame = source.CFrame * offset
+	local weld = Instance.new('WeldConstraint')
+	weld.Part0 = source
+	weld.Part1 = object
+	weld.Parent = object
+	object.Parent = parent
+end
+local function build(state)
 	local model = state.Model
-	local visible = model:GetAttribute('Frozen') == true
+	if active >= Ice.Settings.MaxActive or buildsLeft <= 0 or time < (state.IceRetryAt or 0) then return end
+	if model:GetAttribute('LightweightEnemy') and not model:GetAttribute('EnemyVisualReady') then return end
+	buildsLeft -= 1
+	local candidates = {}
+	for _, part in model:GetDescendants() do
+		if part:IsA('BasePart') and not excluded[part.Name] and part.Transparency < 0.95
+			and part.Size.Magnitude > 0.05 then table.insert(candidates, part) end
+	end
+	table.sort(candidates, function(a, b)
+		local ar, br = rank(a), rank(b)
+		return if ar == br then a:GetFullName() < b:GetFullName() else ar < br
+	end)
+	local count = math.min(#candidates, Ice.Settings.MaxPartsPerEnemy)
+	local needed = count + math.ceil(count / 3)
+	if count == 0 or partCount + needed > Ice.Settings.MaxParts then state.IceRetryAt = time + 0.25; return end
+	local group = {Parts={}, Ratio=0, Elapsed=0, Root=state.Root}
+	local parent = workspace:FindFirstChild('Visual') or workspace
+	for index = 1, count do
+		local source = candidates[index]
+		local shell = source:Clone()
+		if not shell then continue end
+		-- Retain only geometry; never copy scripts, joints, emitters, decals or textures.
+		for _, child in shell:GetChildren() do
+			if not child:IsA('SpecialMesh') then child:Destroy() end
+		end
+		if shell:IsA('MeshPart') then shell.TextureID = '' end
+		local mesh = shell:FindFirstChildOfClass('SpecialMesh')
+		if mesh then
+			mesh.TextureId = ''
+			mesh.VertexColor = Vector3.new(1, 1, 1)
+			for _, child in mesh:GetChildren() do child:Destroy() end
+		end
+		if shell:IsA('UnionOperation') then shell.UsePartColor = true end
+		prepare(shell, source, CFrame.new(), parent)
+		table.insert(group.Parts, {Object=shell, Source=source, Size=source.Size, Padding=true, Mesh=mesh, MeshScale=mesh and mesh.Scale})
+		-- A few angular crystals break up the smooth coating without a particle loop.
+		if index % 3 == 1 then
+			local crystal = Instance.new('WedgePart')
+			local size = source.Size
+			local width = math.clamp(math.min(size.X, size.Y, size.Z) * 0.4, 0.15, 0.8)
+			local offset = CFrame.new(size.X * 0.3, size.Y * 0.25, -size.Z * 0.5)
+				* CFrame.Angles(0, math.rad((index * 71) % 90 - 45), math.rad(20))
+			prepare(crystal, source, offset, parent)
+			table.insert(group.Parts, {Object=crystal, Source=source, Size=Vector3.new(width, width * 1.6, width)})
+		end
+	end
+	if #group.Parts == 0 then state.IceRetryAt = time + 0.25; return end
+	state.FreezeIce = group
+	active += 1
+	partCount += #group.Parts
+end
+function Ice.Update(state, cframe, cameraPosition, dt)
+	local model = state.Model
+	local frozen = model:GetAttribute('Frozen') == true
+	local coated = model:GetAttribute('FreezeCoated') == true
+	local target = if frozen then 1 else if coated then model:GetAttribute('FreezeRatio') or 0 else 0
+	target = math.clamp(target, 0, 1)
+	local visible = target > 0 or state.FreezeIce ~= nil
 	if visible and cameraPosition then
 		local delta = cframe.Position - cameraPosition
 		visible = delta:Dot(delta) <= Ice.Settings.MaxDistance ^ 2
 	end
-	if not visible then Ice.Clear(state); return end
-	if not state.FreezeShell then
-		if active >= Ice.Settings.MaxActive or not model:GetAttribute('EnemyVisualReady')
-			and model:GetAttribute('LightweightEnemy') then return end
-		local box, size = model:GetBoundingBox()
-		state.FreezeShellOffset = state.Root.CFrame:ToObjectSpace(box)
-		local shell = Instance.new('Part')
-		shell.Name = 'EnemyFreezeIce'
-		shell.Size = size + Vector3.new(0.35, 0.35, 0.35)
-		shell.Anchored = true
-		shell.CanCollide = false
-		shell.CanTouch = false
-		shell.CanQuery = false
-		shell.CastShadow = false
-		shell.Material = Enum.Material.Ice
-		shell.Color = Color3.fromRGB(155, 225, 255)
-		shell.Transparency = 0.65
-		shell.CFrame = cframe * state.FreezeShellOffset
-		shell.Parent = workspace:FindFirstChild('Visual') or workspace
-		state.FreezeShell = shell
-		active += 1
+	if not visible then destroy(state); return end
+	if not state.FreezeIce and target > 0 then build(state) end
+	local group = state.FreezeIce
+	if not group then return end
+	if group.Root ~= state.Root then destroy(state); return end
+	group.Elapsed += math.max(0, dt or 1/60)
+	if group.Elapsed < 1 / Ice.Settings.StyleHz then return end
+	local blend = 1 - math.exp(-Ice.Settings.MeltResponse * group.Elapsed)
+	group.Elapsed = 0
+	group.Ratio += (target - group.Ratio) * blend
+	if math.abs(group.Ratio - target) < 0.0005 then group.Ratio = target end
+	if target == 0 and group.Ratio < 0.005 then destroy(state); return end
+	local ratio = math.round(group.Ratio * 1000) / 1000
+	for _, entry in group.Parts do
+		if not entry.Source:IsDescendantOf(model) or entry.Source.Transparency >= 0.95 or not entry.Object.Parent then destroy(state); return end
 	end
-	state.FreezeShell.CFrame = cframe * state.FreezeShellOffset
+	if group.StyledRatio == ratio then return end
+	group.StyledRatio = ratio
+	for _, entry in group.Parts do
+		local object = entry.Object
+		if entry.Mesh then entry.Mesh.Scale = entry.MeshScale * (1 + 0.05 * ratio) end
+		object.Transparency = 1 - (if entry.Padding then 0.62 else 0.78) * ratio ^ 0.7
+		object.Size = if entry.Padding then entry.Size + Vector3.new(0.12, 0.12, 0.12) * ratio
+			else entry.Size * math.max(0.02, ratio ^ 0.5)
+	end
 end
-
 return Ice

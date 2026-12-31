@@ -1162,7 +1162,29 @@ local function sendSyncPacket(packet)
 	lastSyncPackets += 1; lastSyncBytes += buffer.len(packet)
 	EnemySync:FireAllClients(packet)
 end
-local function syncSpeed(runtime) return effectiveSpeed(runtime, Match.Now()) end
+local function syncSpeed(runtime)
+	local progress = Freeze.Progress(runtime)
+	local ratio = math.round(progress * 1000) / 1000
+	if ratio ~= (runtime.PublishedFreezeRatio or 0) then
+		runtime.PublishedFreezeRatio = ratio
+		runtime.Model:SetAttribute('FreezeRatio', ratio)
+	end
+	-- Self-imposed attack holds do not count as a slowdown. Preserve the last
+	-- moving factor through a hold; external speed reductions still compose.
+	local original = runtime.OrigSpeedValue
+	local baseline = math.max(runtime.BaseSpeed, original and original.Value or 0)
+	if runtime.Speed > 0 and baseline > 0 then
+		runtime.LastMovingFactor = math.clamp(runtime.Speed / baseline, 0, 1)
+	end
+	local now = Match.Now()
+	local factor = (runtime.LastMovingFactor or 1) * (1 - progress)
+	local percent = if runtime.StunUntil > now then 100 else math.round((1 - factor) * 10000) / 100
+	if percent ~= (runtime.PublishedSlowdown or 0) then
+		runtime.PublishedSlowdown = percent
+		runtime.Model:SetAttribute('SlowdownPercent', percent)
+	end
+	return effectiveSpeed(runtime, now)
+end
 local function sendCompressedSync()
 	lastSyncPackets, lastSyncBytes = 0, 0
 	syncSequence = (syncSequence + 1) % 4294967296

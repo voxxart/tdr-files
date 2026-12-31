@@ -96,7 +96,7 @@ local render=signal()
 local env=setmetatable({script={Destroying=signal()},workspace=world,game={GetService=function(_,key)
  if key=='Workspace' then return world elseif key=='ReplicatedStorage' then return rep elseif key=='RunService' then return {BindToRenderStep=function(_,_,priority,fn) assert(priority==210); render:Connect(fn) end,UnbindFromRenderStep=function() end} else return {} end
 end},Vector3={new=vec},CFrame={new=frame,lookAt=lookAt,Angles=function(_,y) return frame(vec(0,0,0),vec(math.cos(y),0,-math.sin(y))) end},task={spawn=function(fn) fn() end},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
- require=function(id) if id=='ice' then return {Clear=function() end,Update=function() end} elseif id=='bezier' then return bezier elseif id=='data' then return data elseif id=='swordMotion' then return swordMotion elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
+ require=function(id) if id=='ice' then return {Clear=function() end,Update=function() end,BeginFrame=function() end} elseif id=='bezier' then return bezier elseif id=='data' then return data elseif id=='swordMotion' then return swordMotion elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
  os={clock=function() return wall end}},{__index=getfenv()})
 local function enemy(id,far)
  local m=node('Model','Enemy'..id)

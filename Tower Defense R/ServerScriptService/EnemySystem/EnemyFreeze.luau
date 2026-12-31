@@ -2,8 +2,8 @@
 local Freeze = {}
 Freeze.Settings = {
 	ThresholdRatio = 0.5,
-	ThawDelay = 5,
-	FrozenHold = 5,
+	ThawDelay = 2.5,
+	FrozenHold = 2.5,
 	ThawRate = 0.02, -- Fraction of the threshold lost per game second.
 	FrozenThawMultiplier = 2.5,
 }
@@ -12,6 +12,10 @@ local function setFrozen(runtime, frozen, now)
 	if runtime.Frozen == frozen then return end
 	runtime.Frozen = frozen
 	if frozen then
+		if not runtime.FreezeCoated then
+			runtime.FreezeCoated = true
+			if runtime.Model then runtime.Model:SetAttribute('FreezeCoated', true) end
+		end
 		runtime.FreezePausedAt = now
 		runtime.FreezeThawAt = now + Freeze.Settings.FrozenHold
 	else
@@ -35,17 +39,33 @@ function Freeze.Update(runtime, now)
 	local elapsed = now - math.max(previous, runtime.FreezeThawAt or now)
 	if elapsed <= 0 then return end
 	local rate = Freeze.Threshold(runtime) * Freeze.Settings.ThawRate
-	if runtime.Frozen then rate *= Freeze.Settings.FrozenThawMultiplier end
 	if rate <= 0 then return end
 	local remainder = runtime.FreezeThawRemainder or 0
+	if runtime.Frozen then
+		local frozenRate = rate * Freeze.Settings.FrozenThawMultiplier
+		if frozenRate <= 0 then return end
+		local releaseAfter = (1 - remainder) / frozenRate
+		if elapsed + 1e-9 < releaseAfter then
+			runtime.FreezeThawRemainder = remainder + elapsed * frozenRate
+			return
+		end
+		-- The first whole point lost releases full freeze. Remaining frame time
+		-- thaws at the normal rate, keeping coarse/fine updates equivalent.
+		amount = math.max(0, amount - 1)
+		runtime.FreezeAmount = amount
+		setFrozen(runtime, false, now - elapsed + releaseAfter)
+		elapsed = math.max(0, elapsed - releaseAfter)
+		remainder = 0
+	end
 	local loss = elapsed * rate + remainder
 	local whole = math.floor(loss + 1e-9)
 	runtime.FreezeThawRemainder = math.max(0, loss - whole)
-	local timeToEmpty = (math.ceil(amount) - remainder) / rate
 	runtime.FreezeAmount = math.max(0, amount - whole)
 	if runtime.FreezeAmount == 0 then
-		-- Use the precise crossing time so frame stalls do not extend the action pause.
-		if runtime.Frozen then setFrozen(runtime, false, now - elapsed + timeToEmpty) end
+		if runtime.FreezeCoated then
+			runtime.FreezeCoated = false
+			if runtime.Model then runtime.Model:SetAttribute('FreezeCoated', false) end
+		end
 		runtime.FreezeThawAt = nil
 		runtime.FreezeThawRemainder = 0
 	end
@@ -66,12 +86,15 @@ function Freeze.Add(runtime, amount, now)
 	return true
 end
 
-function Freeze.SpeedMultiplier(runtime)
-	if runtime.Frozen then return 0 end
+function Freeze.Progress(runtime)
 	local amount = runtime.FreezeAmount or 0
-	if amount <= 0 then return 1 end
+	if amount <= 0 then return 0 end
 	local threshold = Freeze.Threshold(runtime)
-	return if threshold > 0 then 1 - math.clamp(amount / threshold, 0, 1) else 1
+	return if threshold > 0 then math.clamp(amount / threshold, 0, 1) else 0
+end
+
+function Freeze.SpeedMultiplier(runtime)
+	return if runtime.Frozen then 0 else 1 - Freeze.Progress(runtime)
 end
 
 return Freeze

@@ -542,6 +542,7 @@ end)
 RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,function(dt)
 	if not running() then clearRenderer(); return end
 	EnemyVisuals.BeginFrame()
+	Ice.BeginFrame(dt)
 	processPending()
 	summonEffectsBudget = Settings.SummonEffectsPerFrame or 8
 	visualGameTime += dt * gameSpeed
@@ -698,7 +699,9 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 			if state.FrozenFrame then
 				baseCFrame = state.FrozenFrame
 			end
-			Ice.Update(state, baseCFrame, cameraPosition)
+			local iceDt = wall - (state.LastIceRender or (wall - dt))
+			state.LastIceRender = wall
+			Ice.Update(state, baseCFrame, cameraPosition, iceDt)
 			state.Position = baseCFrame.Position
 			count += 1
 			moveParts[count] = root

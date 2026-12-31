@@ -175,10 +175,10 @@ assert(math.abs(probe.Alpha-at-.019)<1e-9,'5% buildup must slow authoritative mo
 service.ApplyFreeze(probe,4750);assert(probe.Frozen and probe.Model:GetAttribute('Frozen'))
 at=probe.Alpha;step(1);assert(probe.Alpha==at and probe.SpeedValue.Value==10)
 speed(0);local built=probe.FreezeAmount;step(100);assert(probe.FreezeAmount==built and probe.Frozen)
-speed(1);step(3);assert(probe.FreezeAmount==5000)
-step(1);assert(probe.FreezeAmount==4750 and probe.Frozen,'full freeze thaws at 5% of threshold per game second after five idle seconds')
+speed(1);step(.5);assert(probe.FreezeAmount==5000)
+step(1);assert(probe.FreezeAmount==4900 and not probe.Frozen,'first thaw point must release full freeze after 2.5 idle seconds')
 -- Finish thaw through explicit state updates, without moving the rest of the synthetic horde.
-Freeze.Update(probe,now+19)
+Freeze.Update(probe,now+49)
 assert(probe.FreezeAmount==0 and not probe.Frozen and probe.SpeedValue.Value==10)
 assert(#probe.Connections==0,'freeze must not add per-enemy update listeners')
 -- Killing a runtime twice updates counts only once.

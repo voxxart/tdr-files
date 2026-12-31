@@ -21,7 +21,7 @@ return {
 		SwordRain = {Cooldown=80, Animation='SwordRain', Duration=3, ImpactAt=0.60,
 			Count=5, FlightTime=0.60, Height=100, Damage=600, Radius=2, Stun=10, Freeze=true},
 		FireBreathe = {Cooldown=30, Animation='FireBreathe', Duration=3, ImpactAt=0.30,
-			ChannelEnd=2.90, DPS=140, Tick=0.20, Freeze=true, Face=true},
+			ChannelEnd=2.90, DPS=140, Tick=0.20, Angle=55, Freeze=true, Face=true},
 		Scream = {Cooldown=40, Animation='Scream', Duration=1.72, ImpactAt=0.77,
 			NearDamage=1000, Damage=185, UnitDamage=185, Radius=5, Freeze=true},
 		EMP = {Cooldown=35, Animation='EMP', Duration=1.40, ImpactAt=0.60, EffectsEnd=1.15,

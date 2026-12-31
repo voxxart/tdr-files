@@ -230,7 +230,21 @@ local Match = scope.Clock
 			else task.delay(cfg.FlightTime,impact) end
 		end
 	end
-	handlers.FireBreathe=function(cfg)
+	handlers.FireBreathe=function(cfg,target)
+		local position=origin()
+		if not position or not valid(target) then return end
+		local aim=target.PrimaryPart.Position-position
+		local length=math.sqrt(aim.X*aim.X+aim.Z*aim.Z)
+		local ax,az=0,-1
+		if length>1e-6 then ax,az=aim.X/length,aim.Z/length end
+		local cosine=math.cos(math.rad(cfg.Angle or 55)*.5)
+		local rangeSquared=(cfg.Range or math.huge)^2
+		local function inCone(tower)
+			local point=tower.PrimaryPart.Position
+			local dx,dz=point.X-position.X,point.Z-position.Z
+			local distance=dx*dx+dz*dz
+			return distance<=rangeSquared and (distance<1e-12 or dx*ax+dz*az+1e-8>=math.sqrt(distance)*cosine)
+		end
 		waitUntil(cfg.ImpactAt);broadcast('ChannelStart')
 		local previous=cfg.ImpactAt
 		local applied=0
@@ -241,7 +255,7 @@ local Match = scope.Clock
 			local total=math.floor(cfg.DPS*(nextTick-cfg.ImpactAt))
 			local amount=total-applied
 			for _, tower in towers:GetChildren() do
-				if valid(tower) and not air(tower) and amount>0 then hit(tower,amount) end
+				if valid(tower) and not air(tower) and amount>0 and inCone(tower) then hit(tower,amount) end
 			end
 			applied=total
 			previous=nextTick

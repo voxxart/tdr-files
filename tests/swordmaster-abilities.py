@@ -218,6 +218,11 @@ behavior.Cancel();advance(5);assert(#rows('Ability','SwordImpact',b)==1,'cancell
 b,behavior=makeBoss('FireBreathe');primary=tower(1);far=tower(5000)
 local fireAir=tower(.1,0,{Flying=true});local fireAviator=tower(.2);val(fireAviator.Config,'Aviator',true,'BoolValue')
 local fireFalse=tower(.3);val(fireFalse.Config,'Flying',false,'BoolValue')
+local side=tower(1,10);local behind=tower(-1,0)
+local half=math.rad(27.5)
+local edge=tower(math.cos(half)*20,math.sin(half)*20)
+local oppositeEdge=tower(math.cos(half)*20,-math.sin(half)*20)
+local outside=tower(math.cos(half+.0001)*20,math.sin(half+.0001)*20)
 local previousHP=hp(primary);local fireHits=0
 primary.Config.Health.HealthValue.Changed:Connect(function(value)
  local damage=previousHP-value;assert(damage>0 and damage==math.floor(damage),'fractional Fire Breathe damage')
@@ -231,6 +236,8 @@ advance(.0011);assert(math.abs(hp(primary)-972)<1e-6)
 advance(2.4);assert(math.abs(hp(primary)-636)<1e-6 and math.abs(hp(far)-636)<1e-6)
 advance(.2);assert(math.abs(hp(primary)-636)<1e-6 and not b:GetAttribute('SwordmasterAbilityActive'))
 assert(hp(fireAir)==1000 and hp(fireAviator)==1000 and hp(fireFalse)==636 and fireHits==13)
+assert(hp(side)==1000 and hp(behind)==1000 and hp(outside)==1000,'Fire Breathe escaped its forward cone')
+assert(hp(edge)==636 and hp(oppositeEdge)==636,'both 27.5-degree boundaries must be inside the 55-degree cone')
 
 -- Fractional DPS remains integer per hit, preserves carry, and floors the total.
 local oldDPS=settings.Abilities.FireBreathe.DPS;settings.Abilities.FireBreathe.DPS=141.5

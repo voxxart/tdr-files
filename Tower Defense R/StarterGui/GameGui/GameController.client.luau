@@ -727,6 +727,21 @@ local function renderEnemyResistance(attributes, stats)
 	end
 end
 
+local function renderEnemySlowdown(attributes, mob)
+	local row = attributes:FindFirstChild("Slowdown")
+	if not row then return end
+	local amount = mob:GetAttribute("SlowdownPercent")
+	if mob:GetAttribute("Frozen") == true then amount = 100 end
+	amount = if type(amount) == "number" and amount == amount then math.clamp(amount, 0, 100) else 0
+	row.Visible = amount > 0
+	if amount <= 0 then return end
+	local input = row:FindFirstChild("Input")
+	if input then
+		local text = string.format("%.2f", amount):gsub("0+$", ""):gsub("%.$", "")
+		input.Text = "-" .. text .. "%"
+	end
+end
+
 local function HoverOverMob(mob, mousePos)
 	if not mob then
 		hoverGui.Visible = false
@@ -771,6 +786,7 @@ local function HoverOverMob(mob, mousePos)
 		hoverGui.Attributes.ExplosionResist.Visible = false
 	end
 	renderEnemyResistance(hoverGui.Attributes, EnemyStats)
+	renderEnemySlowdown(hoverGui.Attributes, mob)
 	local shield = EnemyStats:FindFirstChild("ShieldHealth")
 	if shield and shield.Health.Value > 0 then
 		hoverGui.HealthFrame.Health.CurrentShield.Visible = true
