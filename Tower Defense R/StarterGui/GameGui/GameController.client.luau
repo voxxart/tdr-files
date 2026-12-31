@@ -16,7 +16,7 @@ loadingScreen:SetProgress(25)
 -- Profile reads must finish before data-dependent HUD/loadout setup runs.
 local loadingPlayer=Players.LocalPlayer
 while loadingPlayer:GetAttribute("DataLoaded")~=true do
- loadingPlayer:GetAttributeChangedSignal("DataLoaded"):Wait()
+	loadingPlayer:GetAttributeChangedSignal("DataLoaded"):Wait()
 end
 
 loadingScreen:SetProgress(60)
@@ -5596,18 +5596,18 @@ LoadGui()
 loadingScreen:SetProgress(90)
 local loadedRemote=events:WaitForChild("PlayerLoaded")
 local function acknowledgeCharacter(character)
- while loadingPlayer.Character==character and character.Parent do
-  local root=character:FindFirstChild("HumanoidRootPart")
-  local humanoid=character:FindFirstChildWhichIsA("Humanoid")
-  if root and humanoid and loadingPlayer:FindFirstChild("Kills") and loadingPlayer:FindFirstChild("PlacedTowers") then
-   if humanoid.Health>0 then
-    loadingScreen:Finish()
-    if loadingPlayer.Character==character and character.Parent and humanoid.Health>0 then loadedRemote:FireServer() end
-   end
-   return
-  end
-  task.wait(.1)
- end
+	while loadingPlayer.Character==character and character.Parent do
+		local root=character:FindFirstChild("HumanoidRootPart")
+		local humanoid=character:FindFirstChildWhichIsA("Humanoid")
+		if root and humanoid and loadingPlayer:FindFirstChild("Kills") and loadingPlayer:FindFirstChild("PlacedTowers") then
+			if humanoid.Health>0 then
+				loadingScreen:Finish()
+				if loadingPlayer.Character==character and character.Parent and humanoid.Health>0 then loadedRemote:FireServer() end
+			end
+			return
+		end
+		task.wait(.1)
+	end
 end
 loadingPlayer.CharacterAdded:Connect(function(character) task.spawn(acknowledgeCharacter,character) end)
 if loadingPlayer.Character then task.spawn(acknowledgeCharacter,loadingPlayer.Character) end
