@@ -1164,7 +1164,9 @@ local function sendSyncPacket(packet)
 end
 local function syncSpeed(runtime)
 	local progress = Freeze.Progress(runtime)
-	local ratio = math.round(progress * 1000) / 1000
+	-- Keep partial frost below 1 even on high-health bosses; rounding to 1
+	-- would leave their Walk track stopped after gameplay freeze has ended.
+	local ratio = progress
 	if ratio ~= (runtime.PublishedFreezeRatio or 0) then
 		runtime.PublishedFreezeRatio = ratio
 		runtime.Model:SetAttribute('FreezeRatio', ratio)

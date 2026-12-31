@@ -55,6 +55,14 @@ local before=plays; assert(controller:Request(off,'Walk')); assert(plays==before
 controller:Step(3,1); off.PrimaryPart.Position.X=0; controller:Step(0.1,1)
 assert(off.Tracks.Walk.IsPlaying)
 controller:Clear(); assert(#controller.Records==0 and next(controller.ByModel)==nil)
+-- A Walk requested while hidden must integrate changing frost even before its track exists.
+adapter.WalkFactor=function(m) return m.Factor or 1 end
+local late=model();late.Factor=.1;late.PrimaryPart.Position.X=1000
+assert(controller:Request(late,'Walk'))
+controller:Step(2,1);late.Factor=.5;controller:Step(0,1);controller:Step(2,1)
+late.PrimaryPart.Position.X=0;controller:Step(0,1)
+assert(late.Tracks.Walk.IsPlaying and math.abs(late.Tracks.Walk.TimePosition-1.2)<1e-7,'late offscreen Walk ignored earlier frost rates')
+controller:Clear()
 print('Enemy animation budget passed: screen culling, stopped offscreen tracks, loop phase, pause, current/expired attacks, explicit stop, lazy load, cleanup')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:

@@ -12,7 +12,7 @@ paths={
  'visibility':base/'ReplicatedStorage/GameModules/ScreenVisibility.luau',
 }
 animations=(base/'StarterPlayer/StarterPlayerScripts/Animations.client.luau').read_text()
-a=animations.index('local function updateTrackSpeed(')
+a=animations.index('local function frostWalkFactor(')
 track_speed=animations[a:animations.index('\nlocal function disconnectConnection(',a)]
 code='local sources={}\n'+''.join(f'sources.{k}=[====[{p.read_text()}]====]\n' for k,p in paths.items())
 code+=r'''
@@ -120,7 +120,7 @@ function enemy:GetAttribute(k) return self.Attributes[k] end
 function enemy:FindFirstChild() return self.PrimaryPart end
 function enemy:GetExtentsSize() return {Magnitude=4} end
 local adapter={IsEnemy=function() return true end,Camera=function() return camera end,Tracks=function(m) return m.Tracks end,
- Frozen=function(m) return m:GetAttribute('Frozen')==true end,Rate=function() return 1 end,
+ Frozen=function(m) return m:GetAttribute('Frozen')==true end,WalkFactor=frostWalkFactor,Rate=function() return 1 end,
  Speed=updateTrackSpeed,Play=function() error('freeze must not restart Walk') end,Fallback=function() error('freeze lost the current pose') end}
 enemyAnimationBudget=Budget.new(adapter)
 enemyAnimationBudget:Observe(enemy)
@@ -135,6 +135,35 @@ assert(walk.IsPlaying and walk.Speed==0 and math.abs(walk.TimePosition-.7)<1e-7)
 enemyAnimationBudget:Pause(enemy,true)
 enemy.Attributes.Frozen=false;enemyAnimationBudget:Step(.1,2);assert(walk.Speed==0,'thaw must not release a separate animation pause')
 enemyAnimationBudget:Pause(enemy,false);updateTrackSpeed(enemy,walk,'Walk');assert(walk.Speed==2 and walk.TimePosition==.7)
+-- Walk/Walk2 follow frost without changing attack rate or restarting a track.
+local walk2=table.clone(walk);walk2.Name='Walk2';walk2.TimePosition=.5
+local attack=table.clone(walk);attack.Name='Attack';attack.TimePosition=0;attack.Looped=false;attack.Length=10;attack.Speed=2
+enemy.Tracks.Walk2=walk2;enemy.Tracks.Attack=attack
+enemy.Attributes.FreezeRatio=.9;enemyAnimationBudget:Step(0,2)
+assert(math.abs(walk.Speed-.2)<1e-8 and math.abs(walk2.Speed-.2)<1e-8 and attack.Speed==2)
+assert(walk.TimePosition==.7,'frost rate updates restarted the walk')
+enemy.PrimaryPart.Position.X=1000;enemyAnimationBudget:Step(0,2)
+enemyAnimationBudget:Step(1,2)
+enemy.Attributes.FreezeRatio=.5;enemyAnimationBudget:Step(0,2)
+enemyAnimationBudget:Step(1,2)
+enemy.PrimaryPart.Position.X=0;enemyAnimationBudget:Step(0,2)
+assert(math.abs(walk.TimePosition-1.9)<1e-7 and math.abs(walk2.TimePosition-1.7)<1e-7,'hidden walk phase ignored changing frost rates')
+assert(math.abs(attack.TimePosition-4)<1e-7 and walk.Speed==1 and attack.Speed==2,'partial frost slowed an attack animation')
+enemy.Attributes.Frozen=true;enemyAnimationBudget:Step(0,2)
+enemy.PrimaryPart.Position.X=1000;enemyAnimationBudget:Step(0,2)
+enemyAnimationBudget:Step(50,2)
+enemy.Attributes.Frozen=false;enemy.Attributes.FreezeRatio=.75;enemyAnimationBudget:Step(0,2)
+enemyAnimationBudget:Step(1,2)
+enemy.PrimaryPart.Position.X=0;enemyAnimationBudget:Step(0,2)
+assert(math.abs(walk.TimePosition-.4)<1e-7 and math.abs(attack.TimePosition-6)<1e-7,'full-freeze pause or timescale was counted twice')
+SpeedOverrides.Enemy=3;updateTrackSpeed(enemy,walk,'Walk');assert(walk.Speed==1.5,'authored walk speed override was lost')
+SpeedOverrides.Enemy=nil
+enemy.Attributes.FreezeRatio=.999998;enemyAnimationBudget:Step(0,2)
+assert(walk.Speed>0 and math.abs(walk.Speed-.000004)<1e-9,'partial boss frost incorrectly stopped Walk')
+enemy.Attributes.FreezeRatio=0;enemyAnimationBudget:Step(0,2);assert(walk.Speed==2)
+gameSpeed=0;updateTrackSpeed(enemy,walk,'Walk');assert(walk.Speed==0)
+gameSpeed=2
+enemy.Attributes.FreezeRatio=0/0;updateTrackSpeed(enemy,walk,'Walk');assert(walk.Speed==2)
 enemy.Parent=nil;enemyAnimationBudget:Step(.1,2);assert(#enemyAnimationBudget.Records==0)
 print('Freeze presentation passed: bounded local ice shells, rig/streaming offsets, distance/model/part/build caps, complete cleanup, actual Walk speed/pose, timescale and offscreen/manual-pause virtualization')
 '''

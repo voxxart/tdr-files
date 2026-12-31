@@ -7,6 +7,9 @@ end
 local function clock(self,r)
  return self.GameTime-r.PauseTotal-(if r.PauseAt then self.GameTime-r.PauseAt else 0)
 end
+local function animationClock(self,r,name)
+ return if name=='Walk' or name=='Walk2' then r.WalkTime else clock(self,r)
+end
 function Budget:Observe(model)
  local r=self.ByModel[model]
  if r then return r end
@@ -15,7 +18,7 @@ function Budget:Observe(model)
  local radius=8
  local ok,size=pcall(function() return model:GetExtentsSize() end)
  if ok then radius=math.max(2,size.Magnitude/2) end
- r={Model=model,Root=root,Radius=radius,Visible=true,Virtual={},PauseTotal=0,Index=#self.Records+1}
+ r={Model=model,Root=root,Radius=radius,Visible=true,Virtual={},PauseTotal=0,WalkTime=0,WalkAt=self.GameTime,WalkFactor=1,Index=#self.Records+1}
  self.Records[r.Index]=r; self.ByModel[model]=r
  self:Check(r)
  return r
@@ -37,10 +40,23 @@ local function seek(track,position)
 end
 function Budget:Check(r)
  local frozen=self.Adapter.Frozen and self.Adapter.Frozen(r.Model) or false
- if r.Frozen~=frozen then
-  r.Frozen=frozen; self:SyncPause(r)
+ local frozenChanged=r.Frozen~=frozen
+ if frozenChanged then r.Frozen=frozen; self:SyncPause(r) end
+ local t=clock(self,r)
+ -- Integrate locomotion separately: hidden Walk tracks must account for every
+ -- frost-rate change without slowing attack animations or counting pause twice.
+ r.WalkTime+=math.max(0,t-r.WalkAt)*r.WalkFactor
+ r.WalkAt=t
+ local factor=self.Adapter.WalkFactor and self.Adapter.WalkFactor(r.Model) or 1
+ if type(factor)~='number' or factor~=factor then factor=1 end
+ factor=math.clamp(factor,0,1)
+ local walkChanged=r.WalkFactor~=factor
+ r.WalkFactor=factor
+ if frozenChanged or walkChanged then
   for _,track in pairs(self.Adapter.Tracks(r.Model) or {}) do
-   if track.IsPlaying then self.Adapter.Speed(r.Model,track,track.Name) end
+   if track.IsPlaying and (frozenChanged or track.Name=='Walk' or track.Name=='Walk2') then
+    self.Adapter.Speed(r.Model,track,track.Name)
+   end
   end
  end
  local root=r.Model.PrimaryPart or r.Root
@@ -60,12 +76,11 @@ function Budget:Check(r)
  end
  if visible==r.Visible then return end
  r.Visible=visible
- local t=clock(self,r)
  if not visible then
   table.clear(r.Virtual)
   for _,track in pairs(self.Adapter.Tracks(r.Model) or {}) do
    if track.IsPlaying then
-    table.insert(r.Virtual,{Track=track,Position=track.TimePosition,At=t,Rate=self.Adapter.Rate(r.Model,track.Name)})
+    table.insert(r.Virtual,{Track=track,Position=track.TimePosition,At=animationClock(self,r,track.Name),Rate=self.Adapter.Rate(r.Model,track.Name)})
     track:Stop(0)
    end
   end
@@ -78,7 +93,7 @@ function Budget:Check(r)
    local playing=false
    for _,v in r.Virtual do
     local track=v.Track
-    local position=v.Position+(t-v.At)*v.Rate
+    local position=v.Position+(animationClock(self,r,track.Name)-v.At)*v.Rate
     if track.Looped or track.Length<=0 or position<track.Length then
      track:Play(0); self.Adapter.Speed(r.Model,track,track.Name); seek(track,position); playing=true
     end
@@ -97,7 +112,7 @@ function Budget:Request(model,name)
  if not self.Adapter.IsEnemy(model) then return false end
  local r=self:Observe(model)
  if not r then return false end
- r.LastRequest={Name=name,At=clock(self,r)}
+ r.LastRequest={Name=name,At=animationClock(self,r,name)}
  if not r.Visible then
   r.Pending=r.LastRequest; r.Seek=nil; table.clear(r.Virtual)
   return true
@@ -117,7 +132,7 @@ function Budget:Played(model,track,name)
  if not pending or pending.Name~=name then return end
  pending.Track=track
  if track.Length>0 then
-  local position=(clock(self,r)-pending.At)*self.Adapter.Rate(model,name)
+  local position=(animationClock(self,r,name)-pending.At)*self.Adapter.Rate(model,name)
   r.Seek=nil
   if not track.Looped and position>=track.Length then track:Stop(0); self.Adapter.Fallback(model)
   else seek(track,position) end

@@ -48,9 +48,12 @@ end
 update();assert(not row.Visible and hoverGui.Visible and resistanceCalls==1)
 runtime.FreezeAmount=250;update()
 assert(row.Visible and row.Input.Text=='-5%' and mob:GetAttribute('FreezeRatio')==.05)
-runtime.FreezeAmount=4999;update();assert(row.Input.Text=='-99.98%','near-threshold enemies must not round up to full freeze')
+runtime.FreezeAmount=4999;update();assert(mob:GetAttribute('FreezeRatio')==.9998);assert(row.Input.Text=='-99.98%','near-threshold enemies must not round up to full freeze')
 runtime.FreezeAmount=5000;mob:SetAttribute('Frozen',true);update();assert(row.Input.Text=='-100%')
 runtime.FreezeAmount=4999;mob:SetAttribute('Frozen',false);update();assert(row.Input.Text=='-99.98%')
+runtime.MaxHealth=1000000;runtime.FreezeAmount=499999;update()
+assert(mob:GetAttribute('FreezeRatio')<1 and mob:GetAttribute('FreezeRatio')==499999/500000,'large boss frost rounded partial freeze to full')
+runtime.MaxHealth=10000
 -- Flamethrower changes both Speed and OrigSpeed; its slowdown still needs to show.
 runtime.Speed=7;original.Value=7;runtime.FreezeAmount=0;update();assert(row.Input.Text=='-30%')
 runtime.FreezeAmount=2500;update();assert(row.Input.Text=='-65%','normal and freeze slowdowns should compose, not add')

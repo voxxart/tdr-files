@@ -39,10 +39,13 @@ function Freeze.Update(runtime, now)
 	local elapsed = now - math.max(previous, runtime.FreezeThawAt or now)
 	if elapsed <= 0 then return end
 	local rate = Freeze.Threshold(runtime) * Freeze.Settings.ThawRate
+	-- Full freeze latches the faster thaw rate for this entire buildup cycle.
+	-- FreezeCoated resets only when buildup reaches zero, including between hits.
+	if runtime.FreezeCoated then rate *= Freeze.Settings.FrozenThawMultiplier end
 	if rate <= 0 then return end
 	local remainder = runtime.FreezeThawRemainder or 0
 	if runtime.Frozen then
-		local frozenRate = rate * Freeze.Settings.FrozenThawMultiplier
+		local frozenRate = rate
 		if frozenRate <= 0 then return end
 		local releaseAfter = (1 - remainder) / frozenRate
 		if elapsed + 1e-9 < releaseAfter then
@@ -50,7 +53,7 @@ function Freeze.Update(runtime, now)
 			return
 		end
 		-- The first whole point lost releases full freeze. Remaining frame time
-		-- thaws at the normal rate, keeping coarse/fine updates equivalent.
+		-- keeps the latched rate, keeping coarse/fine updates equivalent.
 		amount = math.max(0, amount - 1)
 		runtime.FreezeAmount = amount
 		setFrozen(runtime, false, now - elapsed + releaseAfter)
