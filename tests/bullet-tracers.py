@@ -93,8 +93,8 @@ local render=signal(); local destroyed=signal()
 local info={GameRunning={Value=true,Changed=signal()},Message={Value='',Changed=signal()},GameSpeed={Value=1}}
 local towers={ChildRemoved=signal()}
 local world=node('Workspace'); world.Info=info; world.Towers=towers; world.CurrentCamera={CFrame={Position=pos(0)}}
-local pool={Tokens=64,Active={},Emissions=0,ClearCount=0}
-function pool:Emit(from,to) self.Emissions+=1; self.LastFrom=from; self.LastTo=to end
+local pool={Tokens=64,Active={},Emissions=0,ClearCount=0,Origins={}}
+function pool:Emit(from,to) self.Emissions+=1; self.LastFrom=from; self.LastTo=to;table.insert(self.Origins,from) end
 function pool:Step(_,_,low) self.Low=low end
 function pool:Clear() self.ClearCount+=1; table.clear(self.Active) end
 function pool:Destroy() self.Destroyed=true end
@@ -103,7 +103,7 @@ local modules=node('Folder'); modules.CombatProfiles='profiles'; modules.BulletT
 local rep={GameModules=modules,Events=node('Folder')}; rep.Events.AnimateTower=events.AnimateTower
 local env=setmetatable({workspace=world,script={Destroying=destroyed},typeof=function(v) return type(v)=='table' and v.Instance and 'Instance' or type(v) end,
  game={GetService=function(_,name) if name=='ReplicatedStorage' then return rep elseif name=='Players' then return {LocalPlayer=player} else return {RenderStepped=render} end end},
- require=function(id) if id=='profiles' then return {Resolve=function(_,kind) return kind end} end; return {new=function() return pool end,Settings={MaxDistance=350}} end
+ require=function(id) if id=='profiles' then return {Resolve=function(_,kind) return kind end} end; return {new=function() return pool end,Settings={MaxDistance=350,MaxActive=256}} end
 },{__index=getfenv()})
 local chunk=assert(loadstring(source)); setfenv(chunk,env); chunk()
 local tower=node('Model'); tower.Parent=towers; tower.Config=node('Folder'); tower.Config.DamageType={Value='Bullet'}
@@ -121,9 +121,52 @@ newHandle.Position=pos(5); info.GameSpeed.Value=0; event:Fire(tower,'Attack',tar
 info.GameSpeed.Value=1; render:Fire(0.01); assert(pool.Low)
 info.GameRunning.Value=false; info.GameRunning.Changed:Fire(); assert(pool.ClearCount==1)
 event:Fire(tower,'Attack',target); assert(pool.Emissions==2)
+
+-- A dual-handle upgrade within the existing Weapon fires both current muzzle origins.
+info.GameRunning.Value=true
+local second=node('BasePart');second.Tower=tower;second.Position=pos(12);replacement.Handle2=second
+local secondBarrel=node('Attachment');secondBarrel.WorldPosition=pos(13);second.Barrel=secondBarrel
+local before=pool.Emissions
+event:Fire(tower,'Attack',target)
+assert(pool.Emissions==before+2 and pool.Origins[before+1]==newHandle.Position and pool.LastFrom==secondBarrel.WorldPosition,'dual Handle/Handle2 did not fire both barrels')
+-- Explicit Handle1 is supported as the first-gun name, with no duplicate from a legacy Handle.
+local first=node('BasePart');first.Tower=tower;first.Position=pos(15);replacement.Handle1=first
+local firstBarrel=node('Attachment');firstBarrel.WorldPosition=pos(16);first.Barrel=firstBarrel
+before=pool.Emissions;event:Fire(tower,'Attack',target)
+assert(pool.Emissions==before+2 and pool.Origins[before+1]==firstBarrel.WorldPosition and pool.LastFrom==secondBarrel.WorldPosition,'Handle1/Handle2 was missed or first gun was duplicated')
+replacement.Handle=nil
+before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+2,'explicit numbered-only handles did not fire')
+-- Four-handle primary weapons keep the same bounds and include every barrel.
+for index=3,4 do local h=node('BasePart');h.Tower=tower;h.Position=pos(index*10);replacement['Handle'..index]=h end
+before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+4)
+-- Removing/replacing handles inside the cached weapon and replacing Barrel is detected immediately.
+replacement.Handle3=nil;replacement.Handle4=nil;replacement.Handle1=nil
+local third=node('BasePart');third.Tower=tower;third.Position=pos(19);replacement.Handle1=third
+local changedBarrel=node('Attachment');changedBarrel.WorldPosition=pos(22);second.Barrel=changedBarrel
+before=pool.Emissions;event:Fire(tower,'Attack',target)
+assert(pool.Emissions==before+2 and pool.Origins[before+1]==third.Position and pool.LastFrom==changedBarrel.WorldPosition)
+-- One distant barrel cannot cull the other, and each Barrel rather than its grip is culled.
+third.Position=pos(500);before=pool.Emissions;event:Fire(tower,'Attack',target)
+assert(pool.Emissions==before+1 and pool.LastFrom==changedBarrel.WorldPosition)
+third.Position=pos(5);changedBarrel.WorldPosition=pos(500)
+before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+1 and pool.LastFrom==third.Position)
+changedBarrel.WorldPosition=pos(22)
+-- Tight tokens/active-part budgets skip a whole volley instead of favoring the first barrel.
+pool.Tokens=1;before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before)
+pool.Tokens=2;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+2)
+pool.Active=table.create(255,true);pool.Tokens=64;before=pool.Emissions
+event:Fire(tower,'Attack',target);assert(pool.Emissions==before)
+pool.Active={}
+-- Invalid attachment types fall back to the part; lowercase weapon and a lone Handle2 are valid.
+replacement.Handle1=nil;changedBarrel.Class='Folder';tower.Weapon=nil;tower.weapon=replacement
+before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+1 and pool.LastFrom==second.Position)
+local invalid=node('Model');replacement.Handle1=invalid
+before=pool.Emissions;event:Fire(tower,'Attack',target);assert(pool.Emissions==before+1)
+towers.ChildRemoved:Fire(tower)
 destroyed:Fire(); assert(pool.Destroyed)
+
 for _,c in event.Callbacks do assert(not c.Connected) end
-print('Bullet client checks passed: Bullet-only, weapon replacement, distance culling, pause, low VFX, match end, listener cleanup')
+print('Bullet client checks passed: single/dual/four barrels, Handle/Handle1 aliases, same-weapon upgrades and Barrel replacement, per-origin culling, whole-volley budgets, fallback/lowercase/missing handles, Bullet-only, pause, low VFX, match end and listener cleanup')
 '''
 with tempfile.NamedTemporaryFile('w',suffix='.luau') as f:
  f.write(code); f.flush()
