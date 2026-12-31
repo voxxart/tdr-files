@@ -45,10 +45,10 @@ local Match = {
 }
 local runtime = {State={},Cleanup={Add=function(_,fn) table.insert(cleanup,fn) end}}
 local Runtime = {Get=function() return runtime end}
-local dependency = {match=Match, runtime=Runtime,enemyPaths={}}
+local dependency = {match=Match, runtime=Runtime,enemyPaths={},enemyEffects={ApplyFreeze=function() error('unexpected freeze') end},freeze={SpeedMultiplier=function() return 1 end}}
 local workspace = {Info={GameSpeed={Value=1}}}
 local environment = setmetatable({
-    game={ServerScriptService={Simulation={MatchService='match'},EnemySystem={EnemyRuntime='runtime',EnemyPaths='enemyPaths'}},
+    game={ServerScriptService={Simulation={MatchService='match'},EnemySystem={EnemyRuntime='runtime',EnemyPaths='enemyPaths',EnemyFreeze='freeze',EnemyEffects='enemyEffects'}},
         ReplicatedStorage={GameModules={CombatProfiles='profiles',EnemyResistance='resistance',WaitForChild=function(self,key) return self[key] end}}},
     workspace=workspace,
     script={Parent={DirectDamage='damage',TowerRuntime='runtime',ProjectilePrediction='prediction'}},

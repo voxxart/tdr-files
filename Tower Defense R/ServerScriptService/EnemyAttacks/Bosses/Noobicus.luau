@@ -7,6 +7,7 @@ local UnitAreaDamage = require(script.Parent.Parent.Behaviors.UnitAreaDamage)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
+local Match = scope.Clock
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -168,7 +169,7 @@ local function updateAbilitySpeed(state)
    state.animationLength=track.Length
    track.TimePosition=math.clamp((Match.Now()-state.abilityStartedAt)*factor,0,track.Length)
   end
-  track:AdjustSpeed(getGameSpeed()*factor)
+  track:AdjustSpeed(if enemy:GetAttribute('Frozen') then 0 else getGameSpeed()*factor)
  end
 end
 local function waitAbilityPoint(state,point)

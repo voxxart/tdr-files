@@ -1,4 +1,5 @@
 local EnemyRuntime=require(game.ServerScriptService.EnemySystem.EnemyRuntime)
+local Freeze=require(game.ServerScriptService.EnemySystem.EnemyFreeze)
 local Paths=require(game.ServerScriptService.EnemySystem.EnemyPaths)
 local Prediction={Enabled=true} -- easy global mortar-prediction toggle
 function Prediction.Solve(target,origin,fallback,projectileSpeed,minimum,now)
@@ -6,7 +7,7 @@ function Prediction.Solve(target,origin,fallback,projectileSpeed,minimum,now)
  local fallbackTime=math.max((fallback-origin).Magnitude/projectileSpeed,minimum)
  if not runtime or runtime.Dead or runtime.Cleaned or not runtime.PathData or (runtime.PathLength or 0)<=0 then return fallback,fallbackTime end
  -- Snapshot the authoritative path state once. Prediction never scans enemies.
- local alpha,speed=runtime.Alpha,runtime.Speed
+ local alpha,speed=runtime.Alpha,runtime.Speed*Freeze.SpeedMultiplier(runtime)
  local delay=math.max(runtime.SpawnDelayRemaining or 0,(runtime.StunUntil or 0)-now,0)
  local offset=Vector3.new((runtime.OffsetX or 0)/100,runtime.Height or 0,(runtime.OffsetZ or 0)/100)
  local function future(seconds)

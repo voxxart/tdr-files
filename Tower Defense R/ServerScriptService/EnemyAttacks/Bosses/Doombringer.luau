@@ -23,6 +23,7 @@ local Lightning = remote(Events,'LightningImpactFX')
 return function(boss)
 local scope = Scope.new(boss)
 local task = scope.Task
+local Match = scope.Clock
 local Info = workspace:WaitForChild('Info')
 local GameSpeedValue = Info:WaitForChild('GameSpeed')
 local Towers = workspace:WaitForChild('Towers')
@@ -295,7 +296,7 @@ local function syncAnimation()
   state.animationLength=track.Length
   track.TimePosition=math.clamp((Match.Now()-state.startedAt)*factor,0,track.Length)
  end
- track:AdjustSpeed(getGameSpeed()*factor)
+ track:AdjustSpeed(if boss:GetAttribute('Frozen') then 0 else getGameSpeed()*factor)
 end
 local function waitUntil(offset)
  local remaining=state.startedAt+offset-Match.Now()

@@ -65,7 +65,7 @@ local function drain()
 		local runtime = Runtime.Get(mob)
 		local stats = mob:FindFirstChild('EnemyStats')
 		local percent = stats and stats:FindFirstChild('DebuffPercent')
-		if runtime and runtime.MatchGeneration == generation and not runtime.Dead and runtime.HealthValue.Value > 0
+		if runtime and runtime.MatchGeneration == generation and not runtime.Dead and not runtime.Frozen and runtime.HealthValue.Value > 0
 			and not mob:GetAttribute('UsedAbility') and percent and percent.Value > 0 then
 			table.insert(candidates, mob)
 		end

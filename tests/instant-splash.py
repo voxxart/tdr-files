@@ -13,7 +13,7 @@ local function node(children)
  return n
 end
 local Match={Capture=function() return 1 end,IsCurrent=function() return true end}
-local game={ServerScriptService={Simulation={MatchService=Match}}}
+local game={ServerScriptService={Simulation={MatchService=Match},EnemySystem={EnemyRuntime={},EnemyEffects={}}}}
 local script={Parent={DirectDamage={Apply=function() error('unexpected direct damage') end}}}
 local require=function(m) return m end
 local task={spawn=function() error('unexpected async task') end}

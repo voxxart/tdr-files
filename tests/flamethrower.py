@@ -38,9 +38,9 @@ local heartbeat=signal();local now=10;local active={};local byModel={}
 local Match={Now=function() return now end,Capture=function() return 1 end,IsCurrent=function() return true end}
 local Runtime={GetActiveList=function() return active end,Get=function(model) return byModel[model] end}
 local script={Parent={DirectDamage='direct'}}
-local game={ReplicatedStorage={GameModules={EnemyResistance='resistance',CombatProfiles='profiles',WaitForChild=function(self,key) return self[key] end}},ServerScriptService={EnemySystem={EnemyRuntime='runtime'},Simulation={SpatialIndex='index',TargetPolicy='policy',MatchService='match'}}}
+local game={ReplicatedStorage={GameModules={EnemyResistance='resistance',CombatProfiles='profiles',WaitForChild=function(self,key) return self[key] end}},ServerScriptService={EnemySystem={EnemyRuntime='runtime',EnemyEffects='enemyEffects'},Simulation={SpatialIndex='index',TargetPolicy='policy',MatchService='match'}}}
 function game:GetService(name) assert(name=='RunService');return {Heartbeat=heartbeat} end
-local loaded={runtime=Runtime,match=Match,profiles={Resolve=function() return 'Fire' end}}
+local loaded={enemyEffects={ApplyFreeze=function() error("unexpected freeze") end},runtime=Runtime,match=Match,profiles={Resolve=function() return 'Fire' end}}
 local env=setmetatable({game=game,workspace=world,script=script,os={clock=function() return now end},task={spawn=function(fn) fn() end}},{__index=getfenv()})
 local function load(key)
  if loaded[key] then return loaded[key] end

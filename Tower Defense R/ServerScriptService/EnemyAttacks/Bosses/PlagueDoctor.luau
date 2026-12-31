@@ -4,6 +4,7 @@ local Match = require(game.ServerScriptService.Simulation.MatchService)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
+local Match = scope.Clock
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")

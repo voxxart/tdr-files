@@ -11,9 +11,10 @@ local function alive(enemy)
 end
 
 local scheduler = Scheduler.new({
-	Now = Match.Now,
+	Now = function(enemy) return Match.ForEnemy(enemy).Now() end,
 	IsCurrent = Match.IsCurrent,
 	Alive = alive,
+	CanAct = function(enemy) local runtime = Runtime.Get(enemy); return runtime and not runtime.Frozen end,
 	Dispatch = task.spawn,
 	Report = function(err) warn('Enemy attack failed:', err) end,
 })

@@ -21,9 +21,10 @@ local native={spawn=function(fn)
  local thread=coroutine.create(fn);local ok,at=coroutine.resume(thread);assert(ok,at)
  if coroutine.status(thread)~='dead' then table.insert(threads,{Thread=thread,At=at}) end
 end}
+Match.ForEnemy=function() return Match end
 local Scope={new=function(enemy)
  local captured=generation
- local scope={Owned={},Cancelled=false,Task={}}
+ local scope={Clock=Match,Owned={},Cancelled=false,Task={}}
  function scope:Active() return not self.Cancelled and enemy.Parent and enemy.EnemyStats.Health.Value>0 and Match.IsCurrent(captured) end
  function scope:Own(object) self.Owned[object]=true;return object end
  function scope:Destroy(object) self.Owned[object]=nil;object:Destroy() end

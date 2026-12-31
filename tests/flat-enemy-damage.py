@@ -12,6 +12,7 @@ local workspace = {Info={Modifiers={['Death Wish']={Value=false}},GameSpeed={Val
 local Amount = {Flat=function(n) return math.max(0,n or 0) end}
 local now=0
 local Match = {Capture=function() return 1 end, Now=function() return now end, Wait=function(_,seconds) now+=seconds;return true end}
+Match.ForEnemy=function() return Match end
 local Targeting = {Find=function() return target end,Valid=function() return true end}
 local Damage = {Apply=function(t,n) t.Config.Health.HealthValue.Value=math.max(0,t.Config.Health.HealthValue.Value-n) end}
 local StunLifetime = {Apply=function() end}

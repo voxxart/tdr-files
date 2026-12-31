@@ -1,5 +1,7 @@
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local DirectDamage = require(script.Parent.DirectDamage)
+local EnemyRuntime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
+local EnemyEffects = require(game.ServerScriptService.EnemySystem.EnemyEffects)
 local Primary = {}
 function Primary.new(context)
 local tower, Towers = context.Tower, context.Towers
@@ -57,6 +59,15 @@ return function(newTower, player, config, targetOverride)
 
 	-- Take a single mob snapshot for functions that iterate all mobs
 	local mobSnapshot = nil
+
+	local freezeStats = config:FindFirstChild('FreezeStats')
+	if freezeStats then
+		local amount = freezeStats:FindFirstChild('FreezeAmount')
+		if amount and (amount:IsA('IntValue') or amount:IsA('NumberValue')) then
+			local runtime = EnemyRuntime.Get(target)
+			if runtime and runtime.MatchGeneration == generation then EnemyEffects.ApplyFreeze(runtime, amount.Value) end
+		end
+	end
 
 	if config:FindFirstChild("Splash") then
 		local instant = config:FindFirstChild("InstantSplash")

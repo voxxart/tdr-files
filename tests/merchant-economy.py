@@ -21,6 +21,7 @@ node('Player','NoCash',players)
 local beat=fixture.Signal();local now,generation,valid=0,1,true;local records={}
 local Match={Capture=function() return generation end,IsCurrent=function(g) return valid and g==generation end,Now=function() return now end,
  Wait=function(g,seconds,active) now+=seconds;return valid and g==generation and active() end}
+Match.ForEnemy=function() return Match end
 local modules={match=Match,runtime={Get=function(enemy) return records[enemy] end},mob={FacePart=function() end}}
 local game={ServerScriptService={Simulation={MatchService='match',ResourceLedger='ledger',WaveLifetime='lifetime'},EnemySystem={EnemyRuntime='runtime'},Main={Mob='mob'}},
  GetService=function(_,name) return if name=='ReplicatedStorage' then rep elseif name=='Players' then players else {Heartbeat=beat} end}

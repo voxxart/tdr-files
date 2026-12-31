@@ -30,6 +30,21 @@ function MatchService.Now()
 	return clock.Time
 end
 
+local EnemyClock = require(script.Parent.EnemyActionClock)
+function MatchService.ForEnemy(enemy)
+	local Runtime = require(game.ServerScriptService.EnemySystem.EnemyRuntime)
+	local runtime = Runtime.Get(enemy)
+	if runtime and runtime.ActionClock then return runtime.ActionClock end
+	local cached = EnemyClock.new({
+		Now = MatchService.Now, Capture = MatchService.Capture, IsCurrent = MatchService.IsCurrent,
+		Runtime = function() return Runtime.Get(enemy) end,
+		Tick = function() RunService.Heartbeat:Wait() end,
+		After = MatchService.After,
+	})
+	if runtime then runtime.ActionClock = cached end
+	return cached
+end
+
 function MatchService.Wait(generation, seconds, canContinue)
 	local deadline = clock.Time + math.max(seconds or 0, 0)
 	while MatchService.IsCurrent(generation) and (not canContinue or canContinue()) and clock.Time < deadline do

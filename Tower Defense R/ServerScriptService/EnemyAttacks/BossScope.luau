@@ -7,8 +7,9 @@ local pendingDeaths = setmetatable({}, {__mode = "k"})
 local Scope = {}
 Scope.__index = Scope
 function Scope.new(enemy)
+	local Match = Match.ForEnemy(enemy)
 	local generation = Match.Capture()
-	local self = setmetatable({Enemy = enemy, Generation = generation, _owned = {}, _sounds = {}, _properties = {}}, Scope)
+	local self = setmetatable({Enemy = enemy, Generation = generation, _owned = {}, _sounds = {}, _properties = {}, Clock = Match}, Scope)
 	self.Jobs = Tasks.new({
 		Active = function()
 			local runtime = Runtime.Get(enemy)
@@ -26,6 +27,23 @@ function Scope.new(enemy)
 		delay = function(seconds, fn, ...) return self.Jobs:Delay(seconds, fn, ...) end,
 		wait = function(seconds) return self.Jobs:Wait(seconds or 0) end,
 	}
+	self._freezeTracks = {}
+	self._freezeChanged = function(frozen)
+		local speed = math.max(0, workspace.Info.GameSpeed.Value)
+		for track, saved in self._freezeTracks do
+			local ok = pcall(function()
+				if frozen then
+					self._freezeTracks[track] = if speed > 0 then track.Speed / speed else 1
+					track:AdjustSpeed(0)
+				else
+					track:AdjustSpeed(saved * speed)
+				end
+			end)
+			if not ok then self._freezeTracks[track] = nil end
+		end
+	end
+	local runtime = Runtime.Get(enemy)
+	if runtime then runtime.OnFreezeChanged = self._freezeChanged end
 	return self
 end
 function Scope:Active() return self.Jobs:Active() end
@@ -41,10 +59,19 @@ function Scope:Set(resource, property, value)
 	resource[property] = value
 end
 function Scope:Own(resource)
+	if typeof(resource) == 'Instance' and resource:IsA('AnimationTrack') then
+		self._freezeTracks[resource] = 1
+		local runtime = Runtime.Get(self.Enemy)
+		if runtime then
+			runtime.OnFreezeChanged = self._freezeChanged
+			if runtime.Frozen then resource:AdjustSpeed(0) end
+		end
+	end
 	self._owned[resource] = true
 	return resource
 end
 function Scope:Destroy(resource)
+	self._freezeTracks[resource] = nil
 	self._owned[resource] = nil
 	resource:Destroy()
 end
@@ -88,6 +115,9 @@ function Scope:KillTower(tower, owner)
 	end)
 end
 function Scope:Cancel()
+	local runtime = Runtime.Get(self.Enemy)
+	if runtime and runtime.OnFreezeChanged == self._freezeChanged then runtime.OnFreezeChanged = nil end
+	table.clear(self._freezeTracks)
 	self.Jobs:Cancel()
 	for sound in pairs(self._sounds) do pcall(function() sound:Stop() end) end
 	table.clear(self._sounds)

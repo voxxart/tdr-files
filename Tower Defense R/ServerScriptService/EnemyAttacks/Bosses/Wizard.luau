@@ -6,6 +6,7 @@ local StunLifetime = require(game.ServerScriptService.TowerSystem.StunLifetime)
 return function(enemy)
 local scope = Scope.new(enemy)
 local task = scope.Task
+local Match = scope.Clock
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 

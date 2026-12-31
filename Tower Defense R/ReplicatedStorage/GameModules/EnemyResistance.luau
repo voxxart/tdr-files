@@ -14,6 +14,10 @@ end
 
 function Resistance.ArmorTier(stats) return tier(stats, 'Lead', 'ArmorValue') end
 function Resistance.StunTier(stats) return tier(stats, 'NoStun', 'StunValue') end
+function Resistance.FreezeTier(stats) return tier(stats, 'NoFreeze', 'FreezeValue') end
+function Resistance.FreezeAmount(stats, amount)
+	return math.max(0, amount) * (effectiveness[Resistance.FreezeTier(stats)] or 1)
+end
 function Resistance.Roman(value) return romans[value] or '' end
 
 function Resistance.LeadDetection(config, override)

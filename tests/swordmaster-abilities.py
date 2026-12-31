@@ -80,6 +80,7 @@ local death={KillTower=function(tower)
  log('Kill',tower)
  tower.Config.Health.HealthValue.Value=0;tower:SetAttribute('Dying',true)
 end}
+Match.ForEnemy=function() return Match end
 local deps={match=Match,death=death,runtime={Get=function(model) return runtime[model] end},mob={GetClosestWaypointPath=function() return {},100,{} end,Summon=function(...) log('Spawn',...) end,FacePart=function(enemy,part,duration) table.insert(face,{Boss=enemy,Part=part,Duration=duration,At=clock.Time}) end}}
 local game={ServerScriptService={Simulation={MatchService='match',TaskScope='tasks'},EnemySystem={EnemyRuntime='runtime'},TowerSystem={StunLifetime='stun'},Main={Mob='mob',TowerDeath='death'}}}
 function game:GetService(name)

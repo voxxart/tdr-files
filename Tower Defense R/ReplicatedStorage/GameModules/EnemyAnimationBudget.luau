@@ -36,6 +36,13 @@ local function seek(track,position)
  return true
 end
 function Budget:Check(r)
+ local frozen=self.Adapter.Frozen and self.Adapter.Frozen(r.Model) or false
+ if r.Frozen~=frozen then
+  r.Frozen=frozen; self:SyncPause(r)
+  for _,track in pairs(self.Adapter.Tracks(r.Model) or {}) do
+   if track.IsPlaying then self.Adapter.Speed(r.Model,track,track.Name) end
+  end
+ end
  local root=r.Model.PrimaryPart or r.Root
  if not root or not root.Parent then return end
  r.Root=root
@@ -126,6 +133,11 @@ end
 function Budget:Pause(model,paused)
  local r=self.ByModel[model]
  if not r then return end
+ r.ManualPaused=paused
+ self:SyncPause(r)
+end
+function Budget:SyncPause(r)
+ local paused=r.ManualPaused or r.Frozen
  if paused and not r.PauseAt then r.PauseAt=self.GameTime
  elseif not paused and r.PauseAt then r.PauseTotal+=self.GameTime-r.PauseAt; r.PauseAt=nil end
 end

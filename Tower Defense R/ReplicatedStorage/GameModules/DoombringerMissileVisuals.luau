@@ -129,7 +129,7 @@ function Visuals:Step(dt)
   if not flight.Source.Parent or not flight.Object.Parent then
    flight.Object:Destroy();remove(self.Flights,index)
   else
-   flight.Time+=math.max(0,dt)
+   flight.Time+=if flight.Source:GetAttribute('Frozen') then 0 else math.max(0,dt)
    local progress=math.min(1,flight.Time/flight.Duration)
    local position,direction=flight.Path:Sample(progress)
    -- Transport the previous right axis along the tangent; no vertical-up singularity.

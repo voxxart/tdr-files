@@ -104,7 +104,7 @@ local function distSq(a,b) local d=a-b;return d:Dot(d) end
 local damageTowerFlat=damageTower
 local Instance={new=function(class) return node(class,class) end}
 ''' + sources['constants'] + sources['honorary'] + r'''
-local state={};doStomp(boss,state)
+local state={Clock={Now=function() return 0 end}};doStomp(boss,state)
 assert(near.EnemyStats.Health.Value==20 and edge.EnemyStats.Health.Value==150 and damage==30)
 assert(cfg.Stunned.Value==4 and state.currentAbility==nil)
 STOMP_UNIT_DAMAGE=5;doStomp(boss,state)

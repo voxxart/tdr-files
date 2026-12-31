@@ -59,6 +59,9 @@ function EnemyRuntime.Create(model, data)
 		BleedMultiplier = 1,
 
 		StunUntil = 0,
+		FreezeAmount = 0,
+		Frozen = false,
+		FreezePausedTotal = 0,
 
 		-- Cached Instances used by compatibility / bulk movement.
 		Stats = data.Stats,
@@ -103,6 +106,7 @@ function EnemyRuntime.Remove(runtimeOrModel)
 	end
 
 	runtime.Cleaned = true
+	runtime.OnFreezeChanged = nil
 
 	for _, connection in ipairs(runtime.Connections) do
 		if connection and connection.Connected then

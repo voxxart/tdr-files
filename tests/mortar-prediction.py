@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 base=root/'Tower Defense R/ServerScriptService/TowerSystem'
-code='local predictionSource=[====['+(base/'ProjectilePrediction.luau').read_text()+']====]\nlocal serviceSource=[====['+(base/'ProjectileService.luau').read_text()+']====]\n'+r'''
+code='local Freeze=(function()\n'+(root/'Tower Defense R/ServerScriptService/EnemySystem/EnemyFreeze.luau').read_text()+'\nend)()\n'+'local predictionSource=[====['+(base/'ProjectilePrediction.luau').read_text()+']====]\nlocal serviceSource=[====['+(base/'ProjectileService.luau').read_text()+']====]\n'+r'''
 local v; local vm={}
 v=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vm) end
 vm.__index=function(a,key) if key=='Magnitude' then return math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z) end end
@@ -19,10 +19,10 @@ local enemy={Alpha=0.45,Speed=20,PathLength=200,PathData={},Height=3,OffsetX=50,
 local runtime={State={},Cleanup={Add=function() end}}
 local scheduled,emitted,impact={},{},{}
 local running,generation=true,1
-local dependencies={enemy={Get=function() return enemy end},paths={SampleCFrame=sample},runtime={Get=function() return runtime end},match={Now=function() return 100 end,
+local dependencies={freeze=Freeze,enemy={Get=function() return enemy end},paths={SampleCFrame=sample},runtime={Get=function() return runtime end},match={Now=function() return 100 end,
  Capture=function() return generation end,IsCurrent=function(g) return running and g==generation end,
  After=function(_,seconds,fn) local item={Seconds=seconds,Callback=fn}; table.insert(scheduled,item); return function() item.Cancelled=true end end}}
-local env=setmetatable({Vector3={new=v},workspace={Info={GameSpeed={Value=2}}},game={ServerScriptService={EnemySystem={EnemyRuntime='enemy',EnemyPaths='paths'},Simulation={MatchService='match'}}},
+local env=setmetatable({Vector3={new=v},workspace={Info={GameSpeed={Value=2}}},game={ServerScriptService={EnemySystem={EnemyFreeze='freeze',EnemyRuntime='enemy',EnemyPaths='paths'},Simulation={MatchService='match'}}},
  script={Parent={TowerRuntime='runtime',ProjectilePrediction='prediction'}},require=function(id) return assert(dependencies[id],id) end},{__index=getfenv()})
 local init=assert(loadstring(predictionSource)); setfenv(init,env); local Prediction=init(); dependencies.prediction=Prediction
 local origin=v(50,3,-20); local fallback=v(-999,0,0)

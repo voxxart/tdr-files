@@ -17,6 +17,7 @@ local BezierPath = require(ReplicatedStorage.Modules:WaitForChild("BezierPath"))
 local EnemyData = require(ReplicatedStorage.GameModules:WaitForChild("EnemyData"))
 local SyncCodec = require(ReplicatedStorage.GameModules:WaitForChild("EnemySyncCodec"))
 local EnemyVisuals = require(ReplicatedStorage.GameModules:WaitForChild("EnemyVisuals"))
+local Ice = require(ReplicatedStorage.GameModules:WaitForChild("EnemyFreezeVisuals"))
 
 local SwordmasterMotion = require(ReplicatedStorage.GameModules:WaitForChild("SwordmasterMotion"))
 local SwordmasterSpins = setmetatable({}, {__mode = "k"})
@@ -172,6 +173,7 @@ local function removeState(state)
 		return
 	end
 
+	Ice.Clear(state)
 	state.Removed = true
 
 	ById[state.Id] = nil
@@ -533,7 +535,10 @@ end
 EnemySync.OnClientEvent:Connect(function(packet) SyncCodec.Decode(packet,applySync) end)
 
 local renderBinding='EnemyRenderer'
-script.Destroying:Connect(function() RunService:UnbindFromRenderStep(renderBinding) end)
+script.Destroying:Connect(function()
+	RunService:UnbindFromRenderStep(renderBinding)
+	for _, state in Active do Ice.Clear(state) end
+end)
 RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,function(dt)
 	if not running() then clearRenderer(); return end
 	EnemyVisuals.BeginFrame()
@@ -555,10 +560,22 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 			if model and model.Parent then queueMob(model) end
 			removeState(state)
 		else
+			local frozen = model:GetAttribute('Frozen') == true
+			if frozen then
+				local elapsed = dt * gameSpeed
+				if state.RotationEndTime > 0 then state.RotationEndTime += elapsed end
+				state.ReturnStartTime += elapsed
+				local spin = SwordmasterSpins[model]
+				if spin then spin.StartedAt += elapsed end
+			elseif state.Frozen then
+				state.FrozenFrame = nil
+			end
+			if frozen and not state.Frozen then state.FrozenFrame = root.CFrame end
+			state.Frozen = frozen
 			local emerging =
 				state.EmergenceProgress < 1
 
-			if emerging then
+			if emerging and not frozen then
 				state.EmergenceProgress =
 					math.min(
 						1,
@@ -569,7 +586,7 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 							/ state.EmergenceDuration
 						)
 					)
-			elseif state.Speed ~= 0
+			elseif not frozen and state.Speed ~= 0
 				and state.PathData.Length > 0
 			then
 				state.Alpha +=
@@ -602,7 +619,7 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 				)
 				+ state.Offset
 
-			if emerging then
+			if emerging and not frozen then
 				local progress =
 					state.EmergenceProgress
 
@@ -678,6 +695,10 @@ RunService:BindToRenderStep(renderBinding,Enum.RenderPriority.Camera.Value+10,fu
 				if angle then baseCFrame *= CFrame.Angles(0, angle, 0) end
 			end
 
+			if state.FrozenFrame then
+				baseCFrame = state.FrozenFrame
+			end
+			Ice.Update(state, baseCFrame, cameraPosition)
 			state.Position = baseCFrame.Position
 			count += 1
 			moveParts[count] = root

@@ -8,6 +8,7 @@ local EnemyFlags = require(script.Parent:WaitForChild("EnemyFlags"))
 
 local Match = require(game.ServerScriptService.Simulation.MatchService)
 local Resistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
+local Freeze = require(script.Parent:WaitForChild("EnemyFreeze"))
 local EnemyEffects = {}
 
 local FLAGS = EnemyData.Flags
@@ -72,6 +73,12 @@ function EnemyEffects.ApplyStun(runtime, duration, now)
 		runtime.StunUntil,
 		now + math.max(duration or 0, 0)
 	)
+end
+
+function EnemyEffects.ApplyFreeze(runtime, amount, now)
+	if not runtime or runtime.Dead or runtime.Cleaned or type(amount) ~= 'number' or amount ~= amount or amount == math.huge then return false end
+	if EnemyFlags.Has(runtime.Flags, FLAGS.Invincible) or runtime.Stats:FindFirstChild('Invincible') then return false end
+	return Freeze.Add(runtime, Resistance.FreezeAmount(runtime.Stats, amount), now or Match.Now())
 end
 
 function EnemyEffects.IsStunned(runtime, now)

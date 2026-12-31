@@ -55,25 +55,25 @@ local function step(dt)
  for enemy,state in Active do
   if not enemy.Parent or not Info.GameRunning.Value then stop(enemy)
   else
-   state.Elapsed+=dt*speed
+   state.Elapsed+=if enemy:GetAttribute('Frozen') then 0 else dt*speed
    if state.Elapsed>Settings.Abilities[state.Name].Duration+0.5 then stop(enemy)
    else
     for _,entry in state.Sounds do
      local effect=entry.Sound
      if effect.Parent then
-      if speed==0 and effect.IsPlaying then effect:Pause();entry.Paused=true
-      elseif speed>0 then
+      if (speed==0 or enemy:GetAttribute('Frozen')) and effect.IsPlaying then effect:Pause();entry.Paused=true
+      elseif speed>0 and not enemy:GetAttribute('Frozen') then
        effect.PlaybackSpeed=speed
        if entry.Paused then entry.Paused=nil;effect:Resume() end
       end
      end
     end
     if state.Pulse then
-     state.Pulse-=dt*speed
+     state.Pulse-=if enemy:GetAttribute('Frozen') then 0 else dt*speed
      if state.Pulse<=0 then enabled(state.Folder,false);state.Pulse=nil end
     end
     if state.Slam then
-     state.SlamTime+=dt*speed
+     state.SlamTime+=if enemy:GetAttribute('Frozen') then 0 else dt*speed
      local progress=math.clamp((state.SlamTime-0.16)/0.4,0,1)
      state.Slam.Position=state.SlamPosition-Vector3.new(0,3*progress*progress,0)
      if progress>=1 then state.Slam:Destroy();state.Slam=nil end

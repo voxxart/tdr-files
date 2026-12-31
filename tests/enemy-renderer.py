@@ -86,6 +86,7 @@ local events=node('Folder'); for _,key in {'ReplicateMob','RotateMob','EnemySync
 events.SwordMaster=node('Folder');events.SwordMaster.Ability={OnClientEvent=signal()}
 local rep={Modules=node('Folder'),GameModules=node('Folder'),WaitForChild=function(_,key) assert(key=='Events'); return events end}
 rep.Modules.BezierPath='bezier'; rep.GameModules.EnemyData='data'; rep.GameModules.EnemySyncCodec='codec'; rep.GameModules.EnemyVisuals='visuals'
+rep.GameModules.EnemyFreezeVisuals='ice'
 rep.GameModules.SwordmasterMotion='swordMotion'
 local swordConfig=assert(loadstring(swordSettings))()
 local motionChunk=assert(loadstring(motionSource));setfenv(motionChunk,setmetatable({script={Parent={SwordmasterSettings='settings'}},require=function() return swordConfig end},{__index=getfenv()}));local swordMotion=motionChunk()
@@ -95,7 +96,7 @@ local render=signal()
 local env=setmetatable({script={Destroying=signal()},workspace=world,game={GetService=function(_,key)
  if key=='Workspace' then return world elseif key=='ReplicatedStorage' then return rep elseif key=='RunService' then return {BindToRenderStep=function(_,_,priority,fn) assert(priority==210); render:Connect(fn) end,UnbindFromRenderStep=function() end} else return {} end
 end},Vector3={new=vec},CFrame={new=frame,lookAt=lookAt,Angles=function(_,y) return frame(vec(0,0,0),vec(math.cos(y),0,-math.sin(y))) end},task={spawn=function(fn) fn() end},Enum={RenderPriority={Camera={Value=200}},BulkMoveMode={FireCFrameChanged=1}},
- require=function(id) if id=='bezier' then return bezier elseif id=='data' then return data elseif id=='swordMotion' then return swordMotion elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
+ require=function(id) if id=='ice' then return {Clear=function() end,Update=function() end} elseif id=='bezier' then return bezier elseif id=='data' then return data elseif id=='swordMotion' then return swordMotion elseif id=='visuals' then return {Attach=function() return true end,Detach=function() end,BeginFrame=function() end} else assert(id=='codec'); return codecModule end end,
  os={clock=function() return wall end}},{__index=getfenv()})
 local function enemy(id,far)
  local m=node('Model','Enemy'..id)
@@ -228,6 +229,14 @@ step(.29);pathFacing()
 step(.15);assert(initial.PrimaryPart.CFrame.LookVector.X<.99,'sword spin failed to rotate clockwise')
 step(.42);pathFacing()
 events.SwordMaster.Ability.OnClientEvent:Fire('End',initial,'SwordSpin',nil,2)
+-- Frozen enemies must hold their current root and attack-facing pose, then resume normally.
+local frozenX=initial.PrimaryPart.CFrame.Position.X
+local frozenLook=initial.PrimaryPart.CFrame.LookVector
+initial.Attributes.Frozen=true
+step(5)
+assert(initial.PrimaryPart.CFrame.Position.X==frozenX and initial.PrimaryPart.CFrame.LookVector.X==frozenLook.X,'frozen renderer advanced movement/orientation')
+initial.Attributes.Frozen=false;step(.1)
+assert(initial.PrimaryPart.CFrame.Position.X>frozenX,'thaw did not resume client movement')
 -- Attribute replication can arrive after ChildAdded, without per-model connections.
 local delayed=enemy(2,false); delayed.Attributes.EnemyHeight=nil
 step(0.1); delayed.Attributes.EnemyHeight=1; step(0.1)

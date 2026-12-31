@@ -19,6 +19,7 @@ local function dealDamage(target, definition, generation)
 end
 
 function Attack.new(enemy, definition)
+	local Match = Match.ForEnemy(enemy)
 	local rng = Random.new()
 	local cleanup = function() end
 	return {

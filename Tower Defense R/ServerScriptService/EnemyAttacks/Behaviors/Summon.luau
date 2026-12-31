@@ -1,8 +1,10 @@
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
+local MatchService = require(game.ServerScriptService.Simulation.MatchService)
 local Mob = require(game.ServerScriptService.Main.Mob)
 
 local Summon = {}
 function Summon.new(enemy, definition)
+	local Match = MatchService.ForEnemy(enemy)
 	local rng = Random.new()
 	return {
 		InitialCooldown = definition.InitialCooldown,
@@ -40,7 +42,7 @@ function Summon.new(enemy, definition)
 			end
 			Mob.Summon(definition.Enemy, definition.Quantity, 0.28,
 				definition.HealthMultiplier, definition.SpeedMultiplier, map,
-				alpha.Value, hitbox.CFrame, path, length, positions, active)
+				alpha.Value, hitbox.CFrame, path, length, positions, active, Match)
 		end,
 	}
 end

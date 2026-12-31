@@ -8,6 +8,7 @@ local CollectionService = game:GetService("CollectionService")
 local TOWERDEATH_MOD = require(game.ServerScriptService.Main.TowerDeath)
 local MOB_MOD = require(game.ServerScriptService.Main.Mob)
 local UnitAreaDamage = require(script.Parent.Behaviors.UnitAreaDamage)
+local Match = require(game.ServerScriptService.Simulation.MatchService)
 
 --// Tag
 local TAG = "Honorary"
@@ -358,13 +359,14 @@ end
 local function initBoss(boss)
 	if State[boss] then return end
 
-	local now = os.clock()
-	local gs = getGameSpeed()
+	local clock = Match.ForEnemy(boss)
+	local now = clock.Now()
 
 	local stats = boss:WaitForChild("EnemyStats")
 
 	local state = {
 		boss = boss,
+		Clock = clock,
 		stats = stats,
 		hitbox = boss:WaitForChild("Hitbox"),
 		hrp = boss:WaitForChild("HumanoidRootPart"),
@@ -379,9 +381,9 @@ local function initBoss(boss)
 		activePopTween = nil,
 		activeFloatTween = nil,
 
-		nextSlam = now + COOLDOWNS.Slam/gs,
-		nextStomp = now + COOLDOWNS.Stomp/gs,
-		nextSummon = now + COOLDOWNS.Summon/gs,
+		nextSlam = now + COOLDOWNS.Slam,
+		nextStomp = now + COOLDOWNS.Stomp,
+		nextSummon = now + COOLDOWNS.Summon,
 	}
 
 	State[boss] = state
@@ -397,11 +399,11 @@ end
 
 function bossLoop(boss, state)
 	while alive(boss) do
-		local now = os.clock()
+		local now = state.Clock.Now()
 		
 		checkRewardThresholds(boss, state)
 
-		if not state.currentAbility then
+		if boss:GetAttribute("Frozen") ~= true and not state.currentAbility then
 			if now >= state.nextSlam and findNearestTower(boss, 15) then
 				doSlam(boss, state)
 			elseif now >= state.nextStomp then
@@ -423,7 +425,7 @@ end
 
 function doSlam(boss, state)
 	local gs = getGameSpeed()
-	state.nextSlam = os.clock() + (COOLDOWNS.Slam / gs)
+	state.nextSlam = state.Clock.Now() + COOLDOWNS.Slam
 
 	state.currentAbility = "Slam"
 
@@ -442,7 +444,7 @@ function doSlam(boss, state)
 	AnimateEnemyEvent:FireAllClients(boss, "Slash", target)
 
 	-- windup
-	task.wait(0.9 / gs)
+	if not state.Clock.Wait(Match.Capture(), 0.9, function() return alive(boss) end) then return end
 
 	-- impact happens HERE
 	if isValidTower(target, state) then
@@ -477,7 +479,7 @@ end
 
 function doStomp(boss, state)
 	local gs = getGameSpeed()
-	state.nextStomp = os.clock() + COOLDOWNS.Stomp/gs
+	state.nextStomp = state.Clock.Now() + COOLDOWNS.Stomp
 
 	state.currentAbility = "Stomp"
 
@@ -513,7 +515,7 @@ end
 
 function doSummon(boss, state)
 	local gs = getGameSpeed()
-	state.nextSummon = os.clock() + COOLDOWNS.Summon/gs
+	state.nextSummon = state.Clock.Now() + COOLDOWNS.Summon
 
 	state.currentAbility = "Summon"
 	AnimateEnemyEvent:FireAllClients(boss, "Summon", nil)
@@ -522,7 +524,7 @@ function doSummon(boss, state)
 	local atkSound = hrp and hrp:FindFirstChild("Summon")
 	if atkSound and atkSound:IsA("Sound") then atkSound:Play() end
 
-	task.wait(1.5/gs)
+	if not state.Clock.Wait(Match.Capture(), 1.5, function() return alive(boss) end) then return end
 
 	state.currentAbility = nil
 end

@@ -18,6 +18,7 @@ assert(Ability:IsA('RemoteEvent'), 'SwordMaster.Ability must be a RemoteEvent')
 return function(boss)
 	local scope = Scope.new(boss)
 	local task = scope.Task
+local Match = scope.Clock
 	local generation = Match.Capture()
 	local info = workspace:WaitForChild('Info')
 	local towers = workspace:WaitForChild('Towers')
@@ -172,7 +173,7 @@ return function(boss)
 			state.AnimationLength=track.Length
 			track.TimePosition=math.clamp((Match.Now()-state.StartedAt)*factor,0,track.Length)
 		end
-		track:AdjustSpeed(math.max(0,info.GameSpeed.Value)*factor)
+		track:AdjustSpeed(if boss:GetAttribute('Frozen') then 0 else math.max(0,info.GameSpeed.Value)*factor)
 	end
 	local function ground(tower)
 		local part=tower.PrimaryPart
@@ -279,7 +280,7 @@ return function(boss)
 		for _, entry in Settings.Summons do
 			if not scope:Active() then return end
 			Mob.Summon(entry.Name,entry.Count,0.15,entry.HealthMultiplier,entry.SpeedMultiplier,map,
-				alpha and alpha.Value or 0,frame,path,length,positions,function() return scope:Active() end)
+				alpha and alpha.Value or 0,frame,path,length,positions,function() return scope:Active() end,Match)
 		end
 	end
 	handlers.SwordSpin=function(cfg)

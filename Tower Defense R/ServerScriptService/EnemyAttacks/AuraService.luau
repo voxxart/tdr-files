@@ -30,7 +30,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local caster
 		for _, candidate in Collection:GetTagged(definition.Tag) do
 			local runtime = Runtime.Get(candidate)
-			if runtime and runtime.MatchGeneration == current and not runtime.Dead and not runtime.Cleaned
+			if runtime and runtime.MatchGeneration == current and not runtime.Dead and not runtime.Cleaned and not runtime.Frozen
 				and candidate:IsDescendantOf(workspace) and runtime.HealthValue.Value > definition.Threshold then
 				caster = candidate; break
 			end

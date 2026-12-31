@@ -6,6 +6,7 @@ local Mob = require(game.ServerScriptService.Main.Mob)
 local Towers = workspace:WaitForChild('Towers')
 local Enforcer = {}
 function Enforcer.new(enemy)
+	local Match = Match.ForEnemy(enemy)
 	local rng = Random.new()
 	local cleanup = function() end
 	return {

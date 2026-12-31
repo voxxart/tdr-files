@@ -2325,7 +2325,7 @@ local function updateTrackSpeed(object, track, animName)
 	end
 
 	local speed = math.max(gameSpeed, 0)
-	if enemyAnimationBudget and enemyAnimationBudget:IsPaused(object) then speed = 0 end
+	if object:GetAttribute("Frozen") == true or enemyAnimationBudget and enemyAnimationBudget:IsPaused(object) then speed = 0 end
 
 	if animName == "Walk" or animName == "Walk2" then
 		speed *= SpeedOverrides[object.Name] or 1
@@ -3083,6 +3083,7 @@ enemyAnimationBudget = BudgetModule.new({
 	IsEnemy = function(object) return object.Parent == MobsFolder end,
 	Camera = function() return workspace.CurrentCamera end,
 	Tracks = function(object) local state=AnimationStates[object]; return state and state.Tracks end,
+	Frozen = function(object) return object:GetAttribute("Frozen") == true end,
 	Rate = function(object,name) return (name=="Walk" or name=="Walk2") and (SpeedOverrides[object.Name] or 1) or 1 end,
 	Speed = updateTrackSpeed, Play = playAnimation, Fallback = enemyFallback,
 	ChecksPerFrame = animationSettings.AnimationVisibilityChecksPerFrame or 1024,

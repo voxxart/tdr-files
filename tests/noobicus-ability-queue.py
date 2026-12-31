@@ -35,6 +35,7 @@ local function node(children)
  function n:FindFirstChild(name) return self.Children[name] end
  function n:FindFirstChildOfClass(name) return self.Children[name] end
  function n:SetAttribute(name,value) self.Attributes[name]=value end
+ function n:GetAttribute(name) return self.Attributes[name] end
  return n
 end
 local loaded,stopped=0,0

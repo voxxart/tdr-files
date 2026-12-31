@@ -189,7 +189,7 @@ local function step(dt)
 		if not boss.Parent or not running or (health and health.Value<=0) then
 			stop(boss);Explosions:Clear(boss);clearCash(boss)
 		else
-			state.Time+=elapsed
+			state.Time+=if boss:GetAttribute("Frozen") then 0 else elapsed
 			local cfg=Settings.Abilities[state.Name]
 			if state.Time>cfg.Duration+.5 then stop(boss)
 			else
@@ -213,8 +213,8 @@ local function step(dt)
 				end
 				for effect,entry in state.Sounds do
 					if effect.Parent then
-						if gameSpeed==0 and effect.IsPlaying then effect:Pause();entry.Paused=true
-						elseif gameSpeed>0 then
+						if (gameSpeed==0 or boss:GetAttribute("Frozen")) and effect.IsPlaying then effect:Pause();entry.Paused=true
+						elseif gameSpeed>0 and not boss:GetAttribute("Frozen") then
 							effect.PlaybackSpeed=gameSpeed
 							if entry.Paused then effect:Resume();entry.Paused=nil end
 						end
@@ -224,7 +224,7 @@ local function step(dt)
 		end
 	end
 	for index=#Flights,1,-1 do
-		local flight=Flights[index];flight.Time+=elapsed
+		local flight=Flights[index];flight.Time+=if flight.Boss:GetAttribute("Frozen") then 0 else elapsed
 		local remove=not flight.Boss.Parent or not running or not flight.Object.Parent
 		local time=flight.Time
 		local position=flight.From:Lerp(flight.To,math.clamp(time/flight.Duration,0,1))

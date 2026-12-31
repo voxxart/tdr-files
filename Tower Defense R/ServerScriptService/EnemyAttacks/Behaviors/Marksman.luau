@@ -8,6 +8,7 @@ local Towers = workspace:WaitForChild('Towers')
 local Marksman = {}
 
 function Marksman.new(enemy)
+	local Match = Match.ForEnemy(enemy)
 	local rng = Random.new()
 	local cleanup = function() end
 	return {

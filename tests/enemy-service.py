@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
-paths={'resistance':'ReplicatedStorage/GameModules/EnemyResistance.luau','reward':'ServerScriptService/EnemySystem/DeathReward.luau','service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
+paths={'freeze':'ServerScriptService/EnemySystem/EnemyFreeze.luau','resistance':'ReplicatedStorage/GameModules/EnemyResistance.luau','reward':'ServerScriptService/EnemySystem/DeathReward.luau','service':'ServerScriptService/EnemySystem/EnemyService.luau','runtime':'ServerScriptService/EnemySystem/EnemyRuntime.luau','effects':'ServerScriptService/EnemySystem/EnemyEffects.luau','bridge':'ServerScriptService/EnemySystem/LegacyEffects.luau','damage':'ServerScriptService/EnemySystem/EnemyDamage.luau','flags':'ServerScriptService/EnemySystem/EnemyFlags.luau','codec':'ReplicatedStorage/GameModules/EnemySyncCodec.luau','factory':'ServerScriptService/EnemySystem/EnemyProxyFactory.luau','targeting':'ServerScriptService/TowerSystem/Targeting.luau','index':'ServerScriptService/Simulation/SpatialIndex.luau','policy':'ServerScriptService/Simulation/TargetPolicy.luau'}
 code='local sources={}\n'+'\n'.join('sources.'+k+'=[====['+(root/'Tower Defense R'/v).read_text()+']====]' for k,v in paths.items())+r'''
 local function signal()
  local s={Entries={}}
@@ -75,7 +75,7 @@ local Match={Capture=function() return generation end,IsCurrent=function(g) retu
  Wait=function(g) return info.GameRunning.Value and g==generation end,After=function() end}
 local data={Settings={LightweightEnemies={Synthetic=true},SpawnBudgetPerFrame=10000,ServerPositionHz=10,ClientSyncHz=5,AlphaMirrorHz=5,SyncPacketBytes=900,BurnTick=1,BleedTick=1},Enemies={},Flags={Hidden=1,Flying=2,Invincible=4,NoCash=8,Aggro=16,Lead=32,NoStun=64,InstaKill=128,FinalBoss=256}}
 local deps={hidden={RecordKill=function() end},metrics={Hit=function() end,Add=function() end},currency={TryDrop=function() return false end},data=data,match=Match,death={},paths={GetRandomPath=function() return path end,SampleCFrame=function(_,alpha) return frame(vec(alpha*100,0,0)) end}}
-local parent=node('Folder'); for key,value in {DeathReward='reward',EnemyRuntime='runtime',EnemyPaths='paths',EnemyFlags='flags',EnemyEffects='effects',EnemyDamage='damage',LegacyEffects='bridge',EnemyProxyFactory='factory'} do parent[key]=value end
+local parent=node('Folder'); for key,value in {EnemyFreeze='freeze',DeathReward='reward',EnemyRuntime='runtime',EnemyPaths='paths',EnemyFlags='flags',EnemyEffects='effects',EnemyDamage='damage',LegacyEffects='bridge',EnemyProxyFactory='factory'} do parent[key]=value end
 local main=node('Folder'); main.TowerDeath='death'
 local game={ReplicatedStorage=rep,ServerScriptService={EventCurrencySystem={Service='currency'},Simulation={HiddenWaveService='hidden',QuestMetrics='metrics',MatchService='match',SpatialIndex='index',TargetPolicy='policy'},EnemySystem={EnemyRuntime='runtime'},Main=main}}
 function game:GetService(name)
@@ -164,6 +164,23 @@ Effects.Update(probe,now+10,service.Damage);assert(probe.BleedLeadDetection==nil
 probe.HealthValue.Value-=80;before=probe.Health;step(.001)
 assert(probe.Health==before-80,'legacy direct health writes must not apply armor twice')
 lead:Destroy();armor:Destroy()
+-- Freeze runs inside the same server simulation, preserving raw speed and all existing effects.
+local Freeze=load('freeze')
+probe.MaxHealth=10000;probe.MaxHealthValue.Value=10000;probe.Health=10000;probe.HealthValue.Value=10000
+probe.BurnUntil=0;probe.BleedUntil=0;probe.StunUntil=0
+assert(service.ApplyFreeze(probe.Model,250))
+assert(probe.FreezeAmount==250 and Freeze.SpeedMultiplier(probe)==.95 and probe.SpeedValue.Value==10)
+local at=probe.Alpha;step(.1)
+assert(math.abs(probe.Alpha-at-.019)<1e-9,'5% buildup must slow authoritative movement by 5% at double speed')
+service.ApplyFreeze(probe,4750);assert(probe.Frozen and probe.Model:GetAttribute('Frozen'))
+at=probe.Alpha;step(1);assert(probe.Alpha==at and probe.SpeedValue.Value==10)
+speed(0);local built=probe.FreezeAmount;step(100);assert(probe.FreezeAmount==built and probe.Frozen)
+speed(1);step(3);assert(probe.FreezeAmount==5000)
+step(1);assert(probe.FreezeAmount==4750 and probe.Frozen,'full freeze thaws at 5% of threshold per game second after five idle seconds')
+-- Finish thaw through explicit state updates, without moving the rest of the synthetic horde.
+Freeze.Update(probe,now+19)
+assert(probe.FreezeAmount==0 and not probe.Frozen and probe.SpeedValue.Value==10)
+assert(#probe.Connections==0,'freeze must not add per-enemy update listeners')
 -- Killing a runtime twice updates counts only once.
 local before=info.EnemyInGame.Value; service.Damage(first,100000); service.Destroy(first,'Killed')
 assert(info.EnemyInGame.Value==before-1 and runtime.GetById(first.Id)==nil and kills.Value==1)

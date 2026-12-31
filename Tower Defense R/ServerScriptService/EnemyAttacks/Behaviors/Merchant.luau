@@ -5,6 +5,7 @@ local Economy = require(script.Parent.Parent.MerchantEconomy)
 local Targeting = require(script.Parent.Parent.Targeting.NearestTower)
 local Merchant = {}
 function Merchant.new(enemy)
+	local Match = Match.ForEnemy(enemy)
 	local rng = Random.new()
 	local cleanup = function() end
 	return {

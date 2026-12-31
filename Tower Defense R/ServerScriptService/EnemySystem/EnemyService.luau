@@ -22,6 +22,7 @@ local EnemyRuntime = require(script.Parent:WaitForChild("EnemyRuntime"))
 local EnemyPaths = require(script.Parent:WaitForChild("EnemyPaths"))
 local EnemyFlags = require(script.Parent:WaitForChild("EnemyFlags"))
 local EnemyEffects = require(script.Parent:WaitForChild("EnemyEffects"))
+local Freeze = require(script.Parent:WaitForChild("EnemyFreeze"))
 local Resistance = require(ReplicatedStorage.GameModules:WaitForChild("EnemyResistance"))
 local EnemyDamage = require(script.Parent:WaitForChild("EnemyDamage"))
 local LegacyEffects = require(script.Parent.LegacyEffects)
@@ -157,7 +158,7 @@ local function effectiveSpeed(runtime, now)
 		return 0
 	end
 
-	return runtime.Speed
+	return runtime.Speed * Freeze.SpeedMultiplier(runtime)
 end
 
 local function runtimeCFrame(runtime)
@@ -483,6 +484,15 @@ function EnemyService.ApplyStun(runtimeOrModel, duration)
 	if runtime then
 		EnemyEffects.ApplyStun(runtime, duration)
 	end
+end
+
+function EnemyService.ApplyFreeze(runtimeOrModel, amount)
+	local runtime = runtimeOrModel
+	if typeof(runtimeOrModel) == 'Instance' then runtime = EnemyRuntime.Get(runtimeOrModel) end
+	if runtime and Match.IsCurrent(runtime.MatchGeneration) then
+		return EnemyEffects.ApplyFreeze(runtime, amount)
+	end
+	return false
 end
 
 function EnemyService.Explode(runtimeOrModel, radius)
@@ -872,8 +882,10 @@ function EnemyService.Summon(
 	path,
 	pathLength,
 	positions,
-	canContinue
+	canContinue,
+	actionClock
 )
+	local clock = actionClock or Match
 	local generation = Match.Capture()
 	if not Match.IsCurrent(generation) or (canContinue and not canContinue()) then return end
 
@@ -999,7 +1011,7 @@ function EnemyService.Summon(
 
 	for index = 1, quantity do
 		if index > 1 and perUnitDelay > 0 then
-			if not Match.Wait(generation, perUnitDelay) then return end
+			if not clock.Wait(generation, perUnitDelay, canContinue) then return end
 		end
 
 		if not Match.IsCurrent(generation) or (canContinue and not canContinue()) then
@@ -1027,6 +1039,7 @@ function EnemyService.Summon(
 			)
 
 		if not claimSpawn(generation, canContinue) then return end
+		if actionClock and not actionClock.Wait(generation, 0, canContinue) then return end
 		registerEnemy(
 			ProxyFactory.Clone(template),
 			map,
@@ -1232,6 +1245,7 @@ function EnemyService.Start()
 				runtime.Speed = speedValue.Value
 			end
 
+			Freeze.Update(runtime, now)
 			LegacyEffects.Poll(runtime, now)
 			if gameSpeed > 0 and (runtime.BurnUntil > 0 or runtime.BleedUntil > 0) then
 				EnemyEffects.Update(runtime, now, applyEffectDamage)
@@ -1241,7 +1255,7 @@ function EnemyService.Start()
 				continue
 			end
 
-			if runtime.SpawnDelayRemaining > 0 then
+			if runtime.SpawnDelayRemaining > 0 and not runtime.Frozen then
 				runtime.SpawnDelayRemaining =
 					math.max(
 						0,
