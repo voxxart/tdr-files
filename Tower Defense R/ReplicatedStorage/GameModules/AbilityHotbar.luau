@@ -278,6 +278,9 @@ function Hotbar:Activate(name,upgrade)
   self.Roster:Reserve(model,self.Options.EstimateCooldown and self.Options.EstimateCooldown(model) or cd and cd.Value or 0)
  end
  self.Options.Activate(name,model,not upgrade)
+ local sounds=self.Upgrade.Parent and self.Upgrade.Parent:FindFirstChild('Sounds')
+ local click=sounds and sounds:FindFirstChild('Click')
+ if click and click:IsA('Sound') then click:Play() end
  self.Dirty=true;self:Paint()
  return true
 end

@@ -23,8 +23,9 @@ local UDim2={fromOffset=function(x,y) return dim(0,x,0,y) end}
 local world=node('Workspace','Workspace');local towers=node('Folder','Towers',world);local visual=node('Folder','Visual',world)
 local player=node('Player','Owner');value(player,'Cash',100000)
 local character=node('Model','Character',world);character.PrimaryPart=node('Part','HumanoidRootPart',character);player.Character=character
-local panel=node('Frame','AbilityHotbar');panel.Position=dim(.9,0,.3,0)
-local upgrade=node('Frame','UpgradeUI');local towerStats=node('Frame','TowerStats',upgrade);local upgradeAbilities=node('Frame','Abilities',towerStats)
+local screen=node('ScreenGui','GameGui');local sounds=node('Folder','Sounds',screen);local click=node('Sound','Click',sounds)
+local panel=node('Frame','AbilityHotbar',screen);panel.Position=dim(.9,0,.3,0)
+local upgrade=node('Frame','UpgradeUI',screen);local towerStats=node('Frame','TowerStats',upgrade);local upgradeAbilities=node('Frame','Abilities',towerStats)
 local helicopter=node('Frame','HelicopterAbilities',panel)
 local function button(parent,name)
  local b=node('ImageButton',name,parent)
@@ -90,12 +91,14 @@ controller:SetSelection(nil)
 input.InputBegan:Fire({KeyCode='G'},false);input.TextBoxFocused:Fire()
 assert(not panel.CTA:GetAttribute('AbilityHotbarHeld'))
 input.InputEnded:Fire({KeyCode='G'});assert(#requests==beforeHold,'typing retained a deferred ability request')
+assert((click.PlayCalls or 0)==0,'holding/cancelling an ability played Click')
 
 panel.CTA.InputBegan:Fire({UserInputType=1});assert(controller.Highlight.Adornee==commanders[1])
 panel.CTA.InputEnded:Fire({UserInputType=1});assert(not controller.Highlight.Adornee)
 panel.CTA.InputBegan:Fire({UserInputType=2});input.InputEnded:Fire({UserInputType=2,KeyCode='Unknown'});assert(not controller.Highlight.Adornee,'release outside the button leaked its preview')
 panel.CTA.Activated:Fire();assert(#requests==1 and requests[1].Model==commanders[1] and requests[1].Hotbar)
 assert(panel.CTA.Amount.Text=='5' and not panel.CTA.Cooldown.Visible,'using one tower consumed the whole group')
+assert(click.PlayCalls==1,'hotbar activation did not play Click exactly once')
 -- Before server replication arrives, another click still selects the next tower.
 panel.CTA.Activated:Fire();assert(#requests==2 and requests[2].Model==commanders[2] and panel.CTA.Amount.Text=='4')
 for i,t in commanders do t:SetAttribute('AbilityCooldownRemaining',if i==1 then 9 else i+10);t.Config.CanBuff.Value='No' end
@@ -108,9 +111,11 @@ assert(upgradeAbilities.CTA.Keybind.Text=='G' and upgradeAbilities.CTA.Cooldown.
 local before=#requests
 input.InputBegan:Fire({KeyCode='G'},false);input.InputEnded:Fire({KeyCode='G'})
 assert(#requests==before,'upgrade key used another ready tower')
+assert(click.PlayCalls==#requests,'cooldown-blocked input played Click')
 commanders[2]:SetAttribute('AbilityCooldownRemaining',0);commanders[2].Config.CanBuff.Value='Yes';tick()
 input.InputBegan:Fire({KeyCode='G'},false);input.InputEnded:Fire({KeyCode='G'})
 assert(#requests==before+1 and requests[#requests].Model==commanders[2] and not requests[#requests].Hotbar)
+assert(click.PlayCalls==#requests,'upgrade ability hotkey did not play Click exactly once')
 assert(reaper.Keybind.Text=='untouched' and not controller.Buttons.SkeletonHoard)
 controller:SetSelection(nil);tick()
 -- Input focus, processed keys, UI priority and in-flight holds cannot leak casts.
@@ -140,6 +145,10 @@ local laterRage=tower('LaterSergeant',10)
 local outlaw=tower('Outlaw',12,'Gunslinger')
 value(laterRage.Config,'SergeantRage',true);tick()
 assert(controller.Roster:Key('Gunslinger')=='V' and controller.Roster:Key('SergeantRage')=='B')
+assert(click.PlayCalls==#requests,'invalid or cancelled input played Click')
+click.Parent=nil;local beforeMissing=#requests
+assert(controller:Activate('SergeantRage',false) and #requests==beforeMissing+1,'missing optional Click prevented ability use')
+click.Parent=sounds
 local bindings=controller.Bindings[commanders[1]];local highlight=controller.Highlight
 controller:Destroy();assert(not panel.Visible and not highlight.Parent and not next(controller.Bindings))
 for _,c in bindings.Connections do assert(not c.Connected) end
