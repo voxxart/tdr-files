@@ -2355,6 +2355,21 @@ local function updateTrackSpeed(object, track, animName)
 	applyTrackSpeed(track, speed)
 end
 
+-- Opt-in Studio diagnostic for one selected enemy; disabled during normal play.
+local function reportFrostAnimationState(object, state, attributeName)
+	if object:GetAttribute("DebugFrostAnimations") ~= true then return end
+	local now = os.clock()
+	if attributeName ~= "Frozen" and now - (state.LastFrostDebugAt or -math.huge) < 1 then return end
+	state.LastFrostDebugAt = now
+	local playing = {}
+	for _, track in ipairs(state.Animator:GetPlayingAnimationTracks()) do
+		table.insert(playing, string.format("%s=%.6g", track.Name, track.Speed))
+	end
+	warn(string.format("[FrostAnimations122] %s Frozen=%s FreezeRatio=%s timescale=%s registered=%s tracks: %s",
+		object:GetFullName(), tostring(object:GetAttribute("Frozen") == true), tostring(object:GetAttribute("FreezeRatio")),
+		tostring(gameSpeed), tostring(enemyAnimationBudget ~= nil and enemyAnimationBudget.ByModel[object] ~= nil), table.concat(playing, ", ")))
+end
+
 local function disconnectConnection(connection)
 	if connection and connection.Connected then
 		connection:Disconnect()
@@ -2408,7 +2423,7 @@ local function cleanupAnimationState(object, preserveEnemyBudget)
 
 	disconnectConnection(state.DestroyingConnection)
 	disconnectConnection(state.AncestryConnection)
-	disconnectConnection(state.LevelAttributeConnection)
+	disconnectConnection(state.AttributeConnection)
 	disconnectConnection(state.LevelValueConnection)
 
 	clearLoadedTracks(state)
@@ -2532,7 +2547,7 @@ local function createAnimationState(object)
 
 		DestroyingConnection = nil,
 		AncestryConnection = nil,
-		LevelAttributeConnection = nil,
+		AttributeConnection = nil,
 		LevelValueConnection = nil,
 
 		Destroyed = false,
@@ -2551,11 +2566,27 @@ local function createAnimationState(object)
 		end
 	end)
 
-	state.LevelAttributeConnection =
-		object:GetAttributeChangedSignal("TowerLevel"):Connect(function()
+	state.AttributeConnection =
+		object.AttributeChanged:Connect(function(attributeName)
 			if state.Destroyed or not object.Parent then
 				return
 			end
+
+			if attributeName == "Frozen" or attributeName == "FreezeRatio" then
+				if object.Parent ~= workspace:FindFirstChild("Mobs") then return end
+				-- Use the same cached-track updater as a timescale change, immediately
+				-- on replication, independently of visibility checks/registration.
+				-- Sync the budget first so thaw cannot retain its old frozen pause.
+				if enemyAnimationBudget then enemyAnimationBudget:RefreshFrost(object) end
+				for _, track in pairs(state.Tracks) do
+					if track.IsPlaying and (attributeName == "Frozen" or track.Name == "Walk" or track.Name == "Walk2") then
+						updateTrackSpeed(object, track, track.Name)
+					end
+				end
+				reportFrostAnimationState(object, state, attributeName)
+				return
+			end
+			if attributeName ~= "TowerLevel" then return end
 
 			local newLevel = getAnimationLevel(object)
 

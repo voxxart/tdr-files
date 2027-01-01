@@ -38,7 +38,11 @@ local function seek(track,position)
  track.TimePosition=math.max(0,position)
  return true
 end
-function Budget:Check(r)
+-- Attribute replication can arrive between visibility-budget visits. Refresh
+-- only the frost clocks/state here; this never culls, plays, or restarts tracks.
+function Budget:RefreshFrost(model)
+ local r=self.ByModel[model]
+ if not r then return end
  local frozen=self.Adapter.Frozen and self.Adapter.Frozen(r.Model) or false
  local frozenChanged=r.Frozen~=frozen
  if frozenChanged then r.Frozen=frozen; self:SyncPause(r) end
@@ -52,6 +56,11 @@ function Budget:Check(r)
  factor=math.clamp(factor,0,1)
  local walkChanged=r.WalkFactor~=factor
  r.WalkFactor=factor
+ return frozenChanged,walkChanged
+end
+function Budget:Check(r)
+ local frozenChanged,walkChanged=self:RefreshFrost(r.Model)
+ local factor=r.WalkFactor
  -- Repair delayed Play/replication speed writes even after the state transition.
  -- The adapter skips redundant writes, so stable paused tracks stay untouched.
  if frozenChanged or walkChanged or r.PauseAt~=nil or factor<1 then
