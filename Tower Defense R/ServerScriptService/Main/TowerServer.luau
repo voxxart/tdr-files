@@ -30,6 +30,8 @@ local TowerAppearance = require(TowerSystemFolder:WaitForChild("TowerAppearance"
 local SupportService = require(TowerSystemFolder:WaitForChild("SupportService"))
 local TowerRuntime = require(TowerSystemFolder:WaitForChild("TowerRuntime"))
 local Match = require(game.ServerScriptService.Simulation.MatchService)
+local PlayerAbilities = require(ReplicatedStorage.GameModules:WaitForChild("TowerAbilities"))
+local AbilityCooldowns = require(TowerSystemFolder:WaitForChild("AbilityCooldowns"))
 local Targeting = require(TowerSystemFolder:WaitForChild("Targeting"))
 local SecondaryAttack = require(TowerSystemFolder:WaitForChild("SecondaryAttack"))
 local BurstAttack = require(TowerSystemFolder:WaitForChild("BurstAttack"))
@@ -108,6 +110,9 @@ local function getAbilityCooldownMultiplier()
 	end
 	return 1
 end
+
+local abilityCooldowns = AbilityCooldowns.new({Abilities=PlayerAbilities, Match=Match, Multiplier=getAbilityCooldownMultiplier})
+TowersWorkspace.ChildRemoved:Connect(function(model) abilityCooldowns:Cancel(model) end)
 
 local function getAbilityNerfFactor()
 	if DeathWishModifier.Value == true and DeathWishInfo:FindFirstChild("AbilityNerf") then
@@ -2214,6 +2219,7 @@ function tower.Spawn(
 
 	local oldMode = nil
 	local oldTotalDamage = 0
+	local oldTotalCash = 0
 	local oldTotalSpent = 0
 	local aviatorPreviousAngle = nil
 
@@ -2243,6 +2249,9 @@ function tower.Spawn(
 			oldTotalDamage =
 				totalDamage.Value
 		end
+
+		local earned = pc:FindFirstChild("TotalCash")
+		if earned then oldTotalCash = earned.Value end
 
 		local totalSpent =
 			pc:FindFirstChild(
@@ -2314,6 +2323,11 @@ function tower.Spawn(
 		"TotalDamage",
 		oldTotalDamage
 	)
+
+	if cfg:FindFirstChild("Cash") then
+		local totalCash=cfg:FindFirstChild("TotalCash") or makeValue("NumberValue", "TotalCash", 0)
+		totalCash.Value=oldTotalCash
+	end
 
 	makeValue(
 		"IntValue",
@@ -5105,7 +5119,7 @@ local function canUseTowerAbility(player, model)
 	local config = model:FindFirstChild("Config")
 	local owner = config and config:FindFirstChild("Owner")
 	if not owner or owner.Value ~= player.Name then return false end
-	if isCorruptedTower(model) then return false end
+	if isCorruptedTower(model) or config:FindFirstChild("DISABLED",true) then return false end
 	if corruptionStunned(config) then
 		local now=os_clock()
 		if now-(AbilityStunErrors[player] or -math_huge)>=0.5 then
@@ -5122,6 +5136,8 @@ end
 
 CommanderBuff.OnServerEvent:Connect(function(player, towerModel)
 	if not canUseTowerAbility(player, towerModel) then return end
+	local reservation, cooldown = abilityCooldowns:Begin(towerModel,"CTA")
+	if not reservation then return end
 	SupportService.Register('CommanderAbility', towerModel, function(scope)
 		local task_wait = scope.Task.wait
 		local config = towerModel:FindFirstChild('Config')
@@ -5133,6 +5149,7 @@ CommanderBuff.OnServerEvent:Connect(function(player, towerModel)
 			if object then saved[object] = object.Value end
 		end
 		scope:OnCancel(function()
+			abilityCooldowns:Cancel(towerModel,reservation)
 			for object, value in pairs(saved) do if object.Parent then object.Value = value end end
 			local head = towerModel:FindFirstChild('Head')
 			local scream = head and head:FindFirstChild('Scream')
@@ -5166,7 +5183,7 @@ CommanderBuff.OnServerEvent:Connect(function(player, towerModel)
 		config.ABILITYACTIVE.Value = false
 		config.Buffs.FirerateBuff.Value          = 1.225
 		config.Buffs.FirerateBuffPercentage.Value = 22.5
-		local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
+		local cd = math.max(0, reservation.Deadline - Match.Now())
 		if cd > 0 then task_wait(cd) end
 		config.CanBuff.Value = "Yes"
 	end, true)
@@ -5174,6 +5191,8 @@ end)
 
 events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 	if not canUseTowerAbility(player, towerModel) then return end
+	local reservation, cooldown = abilityCooldowns:Begin(towerModel,"SergeantRage")
+	if not reservation then return end
 	SupportService.Register('SergeantAbility', towerModel, function(scope)
 		local task_wait = scope.Task.wait
 		local config = towerModel:FindFirstChild('Config')
@@ -5185,6 +5204,7 @@ events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 			if object then saved[object] = object.Value end
 		end
 		scope:OnCancel(function()
+			abilityCooldowns:Cancel(towerModel,reservation)
 			for object, value in pairs(saved) do if object.Parent then object.Value = value end end
 			local head = towerModel:FindFirstChild('Head')
 			local scream = head and head:FindFirstChild('Scream')
@@ -5214,7 +5234,7 @@ events.SergeantBuff.OnServerEvent:Connect(function(player, towerModel)
 		if hrp and hrp:FindFirstChild("Scream") then hrp.Scream.Enabled = false end
 		config.ABILITYACTIVE.Value = false
 		config.DamageBuffs.DamageBuff.Value = 1
-		local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) * getAbilityCooldownMultiplier()
+		local cd = math.max(0, reservation.Deadline - Match.Now())
 		if cd > 0 then task_wait(cd) end
 		config.CanBuff.Value = "Yes"
 	end, true)
@@ -5264,16 +5284,20 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 		return
 	end
 
+	local reservation, cooldown = abilityCooldowns:Begin(towerModel,"Cavalry")
+	if not reservation or not map then
+		if reservation then abilityCooldowns:Cancel(towerModel,reservation) end
+		return
+	end
+
 	-- ========================================================
 	-- ACTIVATE
 	-- ========================================================
 
 	player.Cash.Value -= abilityCost.Value
-	QuestMetrics.Spend(player,abilityCost.Value)
 
 	canBuff.Value = "No"
 	abilityActive.Value = true
-	QuestMetrics.Add(player,"Abilities",1)
 
 	towerModel.HumanoidRootPart.Radio:Play()
 
@@ -5299,49 +5323,26 @@ events.TankSpawn.OnServerEvent:Connect(function(player, towerModel)
 			err
 		)
 
+		player.Cash.Value += abilityCost.Value
+		abilityCooldowns:Cancel(towerModel,reservation)
 		-- Don't leave the ability permanently active if spawning failed.
 		abilityActive.Value = false
 		canBuff.Value = "Yes"
 		return
 	end
 
-	-- ========================================================
-	-- ABILITY DURATION
-	-- ========================================================
-
-	local buffLength = config:FindFirstChild("BuffLegnth")
-
-	if buffLength then
-		local duration =
-			buffLength.Value / getGameSpeed()
-
-		if duration > 0 then
-			task.wait(duration)
-		end
+	QuestMetrics.Add(player,"Abilities",1)
+	QuestMetrics.Spend(player,abilityCost.Value)
+	local function present() return towerModel.Parent==TowersWorkspace and config.Parent~=nil end
+	local duration=math.max(0,config.BuffLegnth.Value)
+	if not Match.Wait(reservation.Generation,duration,present) then
+		abilityCooldowns:Cancel(towerModel,reservation)
+		if config.Parent then config.ABILITYACTIVE.Value=false;config.CanBuff.Value="Yes" end
+		return
 	end
-
-	abilityActive.Value = false
-
-	-- ========================================================
-	-- COOLDOWN
-	-- ========================================================
-
-	local buffCooldown = config:FindFirstChild("BuffCooldown")
-
-	if buffCooldown and buffLength then
-
-		local cd =
-			(buffCooldown.Value - buffLength.Value)
-			/ getGameSpeed()
-			* getAbilityCooldownMultiplier()
-
-		if cd > 0 then
-			task.wait(cd)
-		end
-
-	end
-
-	canBuff.Value = "Yes"
+	config.ABILITYACTIVE.Value=false
+	if Match.Wait(reservation.Generation,math.max(0,reservation.Deadline-Match.Now()),present) then config.CanBuff.Value="Yes" end
+	abilityCooldowns:Cancel(towerModel,reservation)
 end)
 
 -- ============================================================
@@ -5714,6 +5715,8 @@ local function placeBounty(player, towerModel, mousePosition)
 	if not (health and Mhealth and bountyValue) then return {Success=false} end
 	local targetHit = target:FindFirstChild("Hitbox")
 	if not targetHit or (targetHit.Position-root.Position).Magnitude > range.Value+0.01 then return {Success=false} end
+	local reservation, cooldown = abilityCooldowns:Begin(towerModel,"Gunslinger")
+	if not reservation then return {Success=false} end
 	if ActiveBounties[towerModel] then
 		if ActiveBounties[towerModel].billboard then ActiveBounties[towerModel].billboard:Destroy() end
 		if ActiveBounties[towerModel].connection then ActiveBounties[towerModel].connection:Disconnect() end
@@ -5769,19 +5772,19 @@ local function placeBounty(player, towerModel, mousePosition)
 	config.CanBuff.Value   = "No"
 	config.ABILITYACTIVE.Value = true
 	QuestMetrics.Add(player,"Abilities",1)
-	local generation = Match.Capture()
+	local generation = reservation.Generation
 	local duration = math.max(0, config.BuffLegnth.Value)
-	local cooldown = math.max(duration, config.BuffCooldown.Value * getAbilityCooldownMultiplier())
 	task_spawn(function()
-		if not Match.Wait(generation, duration) then return end
-		if not config.Parent or not towerModel.Parent then return end
+		if not Match.Wait(generation, duration) then abilityCooldowns:Cancel(towerModel,reservation);return end
+		if not config.Parent or not towerModel.Parent then abilityCooldowns:Cancel(towerModel,reservation);return end
 		if headTower and headTower:FindFirstChild("Enraged") and headTower.Enraged:FindFirstChild("Glint") then
 			headTower.Enraged.Glint.Enabled = false
 		end
 		config.Damage.Value = originalDamage
 		config.ABILITYACTIVE.Value = false
-		if not Match.Wait(generation, math.max(0, cooldown-duration)) then return end
+		if not Match.Wait(generation, math.max(0, reservation.Deadline-Match.Now())) then abilityCooldowns:Cancel(towerModel,reservation);return end
 		if config.Parent and towerModel.Parent then config.CanBuff.Value = "Yes" end
+		abilityCooldowns:Cancel(towerModel,reservation)
 	end)
 	return {Success=true, Cooldown=cooldown}
 end
@@ -5881,15 +5884,23 @@ if heliFolder then
 	local function handleHeliMode(mode)
 		return function(player, towerModel)
 			if not canUseTowerAbility(player, towerModel) then return end
-			local config = towerModel and towerModel:FindFirstChild("Config")
-			if not config then return end
-			config.CanBuff.Value = "No"; config.ABILITYACTIVE.Value = true
+			local config = towerModel:FindFirstChild("Config")
+			if not config or not config:FindFirstChild("FlyingMode") or not config:FindFirstChild("ABILITYACTIVE") or not config:FindFirstChild("BuffLegnth") then return end
+			local reservation,cooldown=abilityCooldowns:Begin(towerModel,mode)
+			if not reservation then return end
+			config.CanBuff.Value="No";config.ABILITYACTIVE.Value=true
 			QuestMetrics.Add(player,"Abilities",1)
-			config.FlyingMode.Value = mode
-			task_wait(config.BuffLegnth.Value / getGameSpeed())
-			local cd = (config.BuffCooldown.Value - config.BuffLegnth.Value) / getGameSpeed() * getAbilityCooldownMultiplier()
-			if cd > 0 then task_wait(cd) end
-			config.CanBuff.Value = "Yes"
+			config.FlyingMode.Value=mode
+			local function present() return towerModel.Parent==TowersWorkspace and config.Parent~=nil end
+			local duration=math.max(0,config.BuffLegnth.Value)
+			if not Match.Wait(reservation.Generation,duration,present) then
+				abilityCooldowns:Cancel(towerModel,reservation)
+				if config.Parent then config.ABILITYACTIVE.Value=false;config.CanBuff.Value="Yes" end
+				return
+			end
+			config.ABILITYACTIVE.Value=false
+			if Match.Wait(reservation.Generation,math.max(0,reservation.Deadline-Match.Now()),present) then config.CanBuff.Value="Yes" end
+			abilityCooldowns:Cancel(towerModel,reservation)
 		end
 	end
 	local Follow  = heliFolder:FindFirstChild("Follow")
@@ -5907,6 +5918,11 @@ local scheduler = CombatScheduler.new({
 	Tower = tower, Towers = Towers, IsCorrupted = isCorruptedTower,
 	Projectiles = ProjectileService, Phaser = PhaserController,
 })
-RunService.Heartbeat:Connect(function(dt) scheduler:Step(dt) end)
+local abilityCooldownElapsed=0
+RunService.Heartbeat:Connect(function(dt)
+	abilityCooldownElapsed+=dt
+	if abilityCooldownElapsed>=0.1 then abilityCooldownElapsed=0;abilityCooldowns:Step() end
+	scheduler:Step(dt)
+end)
 
 return tower

@@ -60,7 +60,7 @@ function Service.Register(role, model, start, once)
 	if not model or not model.Parent then return end
 	local roles = registered[model]
 	if not roles then roles = {}; registered[model] = roles end
-	if roles[role] then return end
+	if roles[role] and not roles[role].Cancelled then return end
 	local scope = setmetatable({Model=model, Generation=Match.Capture(), Owned={}, Updates={}, Cancelled=false}, Scope)
 	scope.Jobs = Tasks.new({
 		Active = function() return scope:Active() end,

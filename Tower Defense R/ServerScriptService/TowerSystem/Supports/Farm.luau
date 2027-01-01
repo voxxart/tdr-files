@@ -43,6 +43,11 @@ function Module.Start(scope, context, newTower, player)
 		local cashValueObj = config:FindFirstChild("Cash")
 		if not cashValueObj then return end
 
+		local totalCash=config:FindFirstChild("TotalCash")
+		if not totalCash then
+			totalCash=Instance.new("NumberValue");totalCash.Name="TotalCash";totalCash.Value=0;totalCash.Parent=config
+		end
+
 		local alive = true
 		local ancestryConn
 		ancestryConn = scope:Connect(newTower.AncestryChanged, function(_, parent)
@@ -65,6 +70,7 @@ function Module.Start(scope, context, newTower, player)
 			billboard.Cash.Text = "$" ..  Comma(tostring(math.round(payout * workspace.Info.Modifiers.GenerousFarms.FarmModifierBuff.Value)))
 			local earned=math.round(payout * workspace.Info.Modifiers.GenerousFarms.FarmModifierBuff.Value)
 			cash.Value += earned
+			totalCash.Value += earned
 			require(game.ServerScriptService.Simulation.QuestMetrics).Economy(player,earned)
 
 			local cashSound = attachment:FindFirstChild("CashSound")

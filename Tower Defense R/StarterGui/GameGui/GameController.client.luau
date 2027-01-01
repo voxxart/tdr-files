@@ -163,8 +163,8 @@ local function placementRequestIsCurrent(requestSerial)
 end
 
 
--- Global table to track cooldowns (one per map)
-local GlobalCooldowns = {} -- key: ability name, value: seconds remaining
+local abilityHotbar
+local beginBountyAbility
 
 function Comma(Amount)
 	while true do
@@ -1878,6 +1878,7 @@ local function refreshAdvancedStats(tower)
 	advancedStatsUI:ShowLevel(getTowerDefinition(getCanonicalTowerName(tower)), getTowerLevel(tower), tower)
 end
 local function toggleTowerInfo()
+	if abilityHotbar then abilityHotbar:SetSelection(selectedTower) end
 	for _,connection in abilityStateConnections do connection:Disconnect() end
 	table.clear(abilityStateConnections)
 	if selectedTower then refreshAdvancedStats(selectedTower) else advancedStatsUI:Clear() end
@@ -2287,6 +2288,14 @@ local function toggleTowerInfo()
 			upgradeGui.SoulBar.Visible = false
 		end
 
+		local economy = config:FindFirstChild("Cash") ~= nil
+		local totalCashFrame = upgradeGui.ExtraButtons.ExtraStats:FindFirstChild("TotalCash")
+		upgradeGui.ExtraButtons.ExtraStats.TotalDamage.Visible = not economy
+		if totalCashFrame then
+			totalCashFrame.Visible = economy
+			local totalCash = config:FindFirstChild("TotalCash")
+			totalCashFrame.Count.Text = "$" .. Comma(totalCash and totalCash.Value or 0)
+		end
 		upgradeGui.ExtraButtons.ExtraStats.TotalDamage.Count.Text = "" .. Comma(config.TotalDamage.Value)
 		upgradeGui.ExtraButtons.ExtraStats.TotalSpent.Count.Text = "$" .. Comma(config.TotalSpent.Value)
 
@@ -2327,10 +2336,14 @@ local function toggleTowerInfo()
 		local currentStats = getStatsForLevel(towerName, currentLevel)
 		local nextStats = nextUpgrade and getStatsForLevel(towerName, nextLevel) or nil
 
-		damageConnection = config.TotalDamage.Changed:Connect(function()
-			upgradeGui.ExtraButtons.ExtraStats.TotalDamage.Count.Text =
-				"" .. Comma(config.TotalDamage.Value)
-		end)
+		local totalValue = if economy then config:FindFirstChild("TotalCash") else config.TotalDamage
+		if totalValue then
+			damageConnection = totalValue.Changed:Connect(function()
+				if thisSelection ~= currentSelectionId then return end
+				local frame = if economy then totalCashFrame else upgradeGui.ExtraButtons.ExtraStats.TotalDamage
+				if frame then frame.Count.Text = (if economy then "$" else "") .. Comma(totalValue.Value) end
+			end)
+		end
 
 		damageStatConnection = config.Damage.Changed:Connect(function()
 			if thisSelection ~= currentSelectionId then return end
@@ -2927,61 +2940,6 @@ updateSkipCard()
 
 
 
-local CTAButton = upgradeGui.TowerStats.Abilities.CTA
-
-CTAButton.Activated:Connect(function()
-	if not selectedTower then return end
-	local config = selectedTower.Config
-	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	local abilityName = "CTA"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	-- Initialize if not exists
-	if not GlobalCooldowns[abilityName] then
-		GlobalCooldowns[abilityName] = 0
-	end
-
-	-- If global cooldown active, ignore activation
-	if GlobalCooldowns[abilityName] > 0 then
-		-- Optional: feedback to player
-		print("CTA is on global cooldown! Wait " .. GlobalCooldowns[abilityName] .. "s")
-		return
-	end
-
-	-- Start global cooldown
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	local buff = CTAButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(GlobalCooldowns[abilityName])
-	buff.Cooldown.Parent = buff
-	buff.Visible = true
-
-	-- Fire server event
-	local BuffTower = ReplicatedStorage.Events:WaitForChild("CommanderBuff")
-	BuffTower:FireServer(selectedTower)
-
-	-- Countdown loop
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName],0))
-		end
-
-		buff.Cooldown.Visible = false
-		buff.Active = true
-	end)
-end)
-
 -- ============================================================
 -- REAPER SUMMONS + HOLD INDICATOR
 -- Tap: 1 unit with a 1-second cooldown on this Reaper only.
@@ -3237,120 +3195,6 @@ task.spawn(function()
 	end
 end)
 
-local SerGeantRageButton = upgradeGui.TowerStats.Abilities.SergeantRage
-
-SerGeantRageButton.Activated:Connect(function()
-	if not selectedTower then return end
-	local config = selectedTower.Config
-	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	local abilityName = "Bloodlust"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	-- Initialize if not exists
-	if not GlobalCooldowns[abilityName] then
-		GlobalCooldowns[abilityName] = 0
-	end
-
-	-- If global cooldown active, ignore activation
-	if GlobalCooldowns[abilityName] > 0 then
-		-- Optional: feedback to player
-		print("CTA is on global cooldown! Wait " .. GlobalCooldowns[abilityName] .. "s")
-		return
-	end
-
-	-- Start global cooldown
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	local buff = SerGeantRageButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(GlobalCooldowns[abilityName])
-	buff.Cooldown.Parent = buff
-	buff.Visible = true
-
-	-- Fire server event
-	local BuffTower = ReplicatedStorage.Events:WaitForChild("SergeantBuff")
-	BuffTower:FireServer(selectedTower)
-
-	-- Countdown loop
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName],0))
-		end
-
-		buff.Cooldown.Visible = false
-		buff.Active = true
-	end)
-end)
-
-local TankButton = upgradeGui.TowerStats.Abilities.Cavalry
-
-TankButton.Activated:Connect(function()
-	if not selectedTower then return end
-	local config = selectedTower.Config
-	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	if plr.Cash.Value < config.AbilityCost.Value then
-		return
-	end
-
-	local abilityName = "Cavalry"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	-- Initialize if not exists
-	if not GlobalCooldowns[abilityName] then
-		GlobalCooldowns[abilityName] = 0
-	end
-
-	-- If global cooldown active, ignore activation
-	if GlobalCooldowns[abilityName] > 0 then
-		-- Optional: feedback to player
-		print("CTA is on global cooldown! Wait " .. GlobalCooldowns[abilityName] .. "s")
-		return
-	end
-
-	-- Start global cooldown
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	local buff = TankButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(GlobalCooldowns[abilityName])
-	buff.Cooldown.Parent = buff
-	buff.Visible = true
-
-	-- Fire server event
-	local BuffTower = ReplicatedStorage.Events:WaitForChild("TankSpawn")
-	BuffTower:FireServer(selectedTower)
-
-	-- Countdown loop
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName],0))
-		end
-
-		buff.Cooldown.Visible = false
-		buff.Active = true
-	end)
-end)
-
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
@@ -3367,12 +3211,11 @@ local clickConn = nil
 ------------------------------------------------
 -- MAIN
 ------------------------------------------------
-GunslingerButton.Activated:Connect(function()
-	if selecting or bountyPlacementActive or not selectedTower or GameWrapUp then return end
-	local lockedTower = selectedTower
+beginBountyAbility = function(lockedTower, fromHotbar)
+	if selecting or bountyPlacementActive or not lockedTower or GameWrapUp then return end
 	local config = lockedTower.Config
 	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" or (GlobalCooldowns.Gunslinger or 0) > 0 then return end
+	if config.CanBuff.Value ~= "Yes" or (lockedTower:GetAttribute("AbilityCooldownRemaining") or 0)>0 then return end
 	RemovePlaceholderTower() -- Also invalidates in-flight preview requests.
 	bountyPlacementActive = true
 	selecting = true
@@ -3380,7 +3223,6 @@ GunslingerButton.Activated:Connect(function()
 	local targetPosition
 	local lastTouchAim = 0
 	local maxRange = config.Range and config.Range.Value or 60
-	local buff = GunslingerButton
 	gui.Messages.AimOutlaw.Visible = true
 	aimModel = ReplicatedStorage.Particle.AssignBounty:Clone()
 	aimModel.Parent = workspace.Visual
@@ -3394,7 +3236,7 @@ GunslingerButton.Activated:Connect(function()
 	end
 	cancelBountyPlacement = function(force) if force or not placing then cleanup() end end
 	followConn = RunService.RenderStepped:Connect(function()
-		if not lockedTower.Parent or GameWrapUp or selectedTower ~= lockedTower or towerAbilityStunned(config) then
+		if not lockedTower.Parent or GameWrapUp or (not fromHotbar and selectedTower ~= lockedTower) or (fromHotbar and selectedTower~=nil) or towerAbilityStunned(config) then
 			if not placing then cleanup() end
 			return
 		end
@@ -3430,120 +3272,34 @@ GunslingerButton.Activated:Connect(function()
 			return -- Invalid targets do not consume a cooldown; keep aiming.
 		end
 		cleanup()
-		GlobalCooldowns.Gunslinger=result.Cooldown
-		buff.Cooldown.Visible=true;buff.Active=false
-		buff.Cooldown.Count.Text=tostring(math.ceil(result.Cooldown))
-		task.spawn(function()
-			local last=os.clock()
-			while GlobalCooldowns.Gunslinger>0 and not GameWrapUp do
-				task.wait(0.1)
-				local now=os.clock()
-				GlobalCooldowns.Gunslinger=math.max(0,GlobalCooldowns.Gunslinger-(now-last)*math.max(0,info.GameSpeed.Value))
-				last=now
-				buff.Cooldown.Count.Text=tostring(math.ceil(GlobalCooldowns.Gunslinger))
-			end
-			GlobalCooldowns.Gunslinger=0
-			buff.Cooldown.Visible=false;buff.Active=true
-		end)
+
 	end)
-end)
+end
 script.Destroying:Connect(function() if cancelBountyPlacement then cancelBountyPlacement(true) end end)
 
-local FollowButton = upgradeGui.TowerStats.Abilities.Follow
-FollowButton.Activated:Connect(function()
-	if not selectedTower then return end
-	local config = selectedTower.Config
-	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	local abilityName = "Follow"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	if not GlobalCooldowns[abilityName] then
-		GlobalCooldowns[abilityName] = 0
-	end
-
-	if GlobalCooldowns[abilityName] > 0 then
-		print("Follow is on global cooldown! Wait " .. GlobalCooldowns[abilityName] .. "s")
-		return
-	end
-
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	local buff = FollowButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(GlobalCooldowns[abilityName])
-	buff.Cooldown.Parent = buff
-	buff.Visible = true
-
-	local BuffTower = ReplicatedStorage.Events.Helicopter:WaitForChild("Follow")
-	BuffTower:FireServer(selectedTower)
-
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName],0))
-		end
-		buff.Cooldown.Visible = false
-		buff.Active = true
-	end)
-end)
-
--- PURSUIT Ability
-local PursuitButton = upgradeGui.TowerStats.Abilities.Pursuit
-PursuitButton.Activated:Connect(function()
-	if not selectedTower then return end
-	local config = selectedTower.Config
-	if rejectStunnedAbility(config) then return end
-	if config.CanBuff.Value ~= "Yes" then return end
-
-	local abilityName = "Pursuit"
-	local cooldownTime
-	if info.Modifiers["Death Wish"].Value == true then
-		cooldownTime = math.round(config.BuffCooldown.Value * info.Modifiers.DeathWishInfo.AbilityBuffer.Value)
-	else
-		cooldownTime = config.BuffCooldown.Value
-	end
-
-	if not GlobalCooldowns[abilityName] then
-		GlobalCooldowns[abilityName] = 0
-	end
-
-	if GlobalCooldowns[abilityName] > 0 then
-		print("Pursuit is on global cooldown! Wait " .. GlobalCooldowns[abilityName] .. "s")
-		return
-	end
-
-	GlobalCooldowns[abilityName] = cooldownTime
-
-	local buff = PursuitButton
-	buff.Cooldown.Visible = true
-	buff.Active = false
-	buff.Cooldown.Count.Text = tostring(GlobalCooldowns[abilityName])
-	buff.Cooldown.Parent = buff
-	buff.Visible = true
-
-	local BuffTower = ReplicatedStorage.Events.Helicopter:WaitForChild("Pursuit")
-	BuffTower:FireServer(selectedTower)
-
-	task.spawn(function()
-		while GlobalCooldowns[abilityName] > 0 do
-			task.wait(1 / workspace.Info.GameSpeed.Value)
-			GlobalCooldowns[abilityName] -= 1
-			buff.Cooldown.Count.Text = tostring(math.max(GlobalCooldowns[abilityName],0))
-		end
-		buff.Cooldown.Visible = false
-		buff.Active = true
-	end)
-end)
-
+-- Both UI surfaces call the same activation path. Cooldowns come from the server.
+abilityHotbar = require(ReplicatedStorage.GameModules:WaitForChild("AbilityHotbar")).new(
+	gui:FindFirstChild("AbilityHotbar"), upgradeGui, {
+		Player=plr, Towers=workspace:WaitForChild("Towers"), Visual=workspace:FindFirstChild("Visual"),
+		Blocked=function() return GameWrapUp or towerToSpawn~=nil or bountyPlacementActive end,
+		RejectStunned=rejectStunnedAbility, Error=displayAbilityError,
+		EstimateCooldown=function(model)
+			local config=model.Config
+			local multiplier=if info.Modifiers["Death Wish"].Value then info.Modifiers.DeathWishInfo.AbilityBuffer.Value else 1
+			return math.max(config:FindFirstChild("BuffLegnth") and config.BuffLegnth.Value or 0,config.BuffCooldown.Value*multiplier)
+		end,
+		Activate=function(name,model,fromHotbar)
+			if name=="Gunslinger" then beginBountyAbility(model,fromHotbar);return end
+			local remote
+			if name=="CTA" then remote=events.CommanderBuff
+			elseif name=="SergeantRage" then remote=events.SergeantBuff
+			elseif name=="Cavalry" then remote=events.TankSpawn
+			else local helicopter=events:FindFirstChild("Helicopter");remote=helicopter and helicopter:FindFirstChild(name) end
+			if remote then remote:FireServer(model) end
+		end,
+	})
+abilityHotbar:SetSelection(selectedTower)
+script.Destroying:Connect(function() abilityHotbar:Destroy() end)
 
 --FINISH COMMANDER LOGIC--
 
