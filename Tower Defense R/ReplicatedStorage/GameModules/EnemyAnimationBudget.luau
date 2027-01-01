@@ -124,6 +124,8 @@ function Budget:Request(model,name)
 end
 function Budget:Played(model,track,name)
  local r=self.ByModel[model]
+ -- Retry/direct playback can finish after a cache rebuild without a new Request.
+ if not r and self.Adapter.IsEnemy(model) then r=self:Observe(model) end
  if not r then return end
  if not r.Visible then
   track:Stop(0)
@@ -139,6 +141,13 @@ function Budget:Played(model,track,name)
   if not track.Looped and position>=track.Length then track:Stop(0); self.Adapter.Fallback(model)
   else seek(track,position) end
  end
+end
+function Budget:InvalidateTracks(model)
+ local r=self.ByModel[model]
+ if not r then return end
+ -- Keep model clocks/pause state and pending requests, but drop old track handles.
+ table.clear(r.Virtual)
+ if r.Seek then r.Seek.Track=nil end
 end
 function Budget:Stop(model,name)
  local r=self.ByModel[model]

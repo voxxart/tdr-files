@@ -2393,8 +2393,11 @@ local function clearLoadedTracks(state)
 	table.clear(state.TrackIds)
 end
 
-local function cleanupAnimationState(object)
-	if enemyAnimationBudget then enemyAnimationBudget:Remove(object) end
+local function cleanupAnimationState(object, preserveEnemyBudget)
+	if enemyAnimationBudget then
+		if preserveEnemyBudget then enemyAnimationBudget:InvalidateTracks(object)
+		else enemyAnimationBudget:Remove(object) end
+	end
 	local state = AnimationStates[object]
 	if not state then
 		return
@@ -2594,7 +2597,9 @@ local function getAnimationState(object)
 			and state.Animator.Parent == state.Controller then
 			return state
 		end
-		cleanupAnimationState(object)
+		-- The model is still alive. Rebuilding its controller/folder cache must
+		-- retain the registration created by Request immediately before this call.
+		cleanupAnimationState(object, true)
 	end
 
 	return createAnimationState(object)
