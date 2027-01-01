@@ -2320,13 +2320,24 @@ local function frostWalkFactor(object)
 	return if type(ratio) == "number" and ratio == ratio then 1 - math.clamp(ratio, 0, 1) else 1
 end
 
+local function applyTrackSpeed(track, speed)
+	local current = track.Speed
+	-- AnimationTrack stores speed with engine precision. Allow that rounding,
+	-- but enforce an exact zero for pause and preserve tiny partial-frost rates.
+	if type(current) ~= "number" or current ~= current
+		or (speed == 0 and current ~= 0)
+		or math.abs(current - speed) > math.max(1e-9, math.abs(speed) * 1e-6) then
+		track:AdjustSpeed(speed)
+	end
+end
+
 local function updateTrackSpeed(object, track, animName)
 	if not track then
 		return
 	end
 
 	if FrozenUnitAttackTracks[track] then
-		track:AdjustSpeed(0)
+		applyTrackSpeed(track, 0)
 		return
 	end
 
@@ -2341,7 +2352,7 @@ local function updateTrackSpeed(object, track, animName)
 		speed *= track.Length / 2
 	end
 
-	track:AdjustSpeed(speed)
+	applyTrackSpeed(track, speed)
 end
 
 local function disconnectConnection(connection)

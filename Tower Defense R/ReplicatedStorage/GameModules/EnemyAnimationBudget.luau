@@ -52,9 +52,11 @@ function Budget:Check(r)
  factor=math.clamp(factor,0,1)
  local walkChanged=r.WalkFactor~=factor
  r.WalkFactor=factor
- if frozenChanged or walkChanged then
+ -- Repair delayed Play/replication speed writes even after the state transition.
+ -- The adapter skips redundant writes, so stable paused tracks stay untouched.
+ if frozenChanged or walkChanged or r.PauseAt~=nil or factor<1 then
   for _,track in pairs(self.Adapter.Tracks(r.Model) or {}) do
-   if track.IsPlaying and (frozenChanged or track.Name=='Walk' or track.Name=='Walk2') then
+   if track.IsPlaying and (frozenChanged or r.PauseAt~=nil or track.Name=='Walk' or track.Name=='Walk2') then
     self.Adapter.Speed(r.Model,track,track.Name)
    end
   end

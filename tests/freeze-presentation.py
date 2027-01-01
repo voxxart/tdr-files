@@ -158,7 +158,7 @@ local enemyAnimationBudget
 ''' + track_speed + r'''
 local camera={ViewportSize={X=1920,Y=1080},FieldOfView=70,CFrame={PointToObjectSpace=function(_,p) return p end}}
 local walk={Name='Walk',Length=2,Looped=true,TimePosition=.7,IsPlaying=true,Speed=1,PlayCalls=0,StopCalls=0}
-function walk:AdjustSpeed(v) self.Speed=v end
+function walk:AdjustSpeed(v) self.Speed=v;self.AdjustCalls=(self.AdjustCalls or 0)+1 end
 function walk:Play() self.IsPlaying=true;self.PlayCalls+=1 end
 function walk:Stop() self.IsPlaying=false;self.StopCalls+=1 end
 local enemy={Name='Enemy',Parent=true,PrimaryPart={Parent=true,Position={X=0,Y=0,Z=-100}},Attributes={},Tracks={Walk=walk}}
@@ -172,6 +172,22 @@ enemyAnimationBudget=Budget.new(adapter)
 enemyAnimationBudget:Observe(enemy)
 enemy.Attributes.Frozen=true;enemyAnimationBudget:Step(.1,1)
 assert(walk.Speed==0 and walk.TimePosition==.7 and walk.IsPlaying and walk.PlayCalls==0 and walk.StopCalls==0)
+-- A delayed Play/speed update can arrive after the Frozen transition was already handled.
+for _,timescale in {1,1.5,2} do
+ gameSpeed=timescale
+ enemyAnimationBudget:Step(0,timescale)
+ local pose=walk.TimePosition;local plays=walk.PlayCalls
+ walk.Speed=timescale
+ enemyAnimationBudget:Step(1/60,timescale)
+ assert(walk.Speed==0 and walk.TimePosition==pose and walk.PlayCalls==plays,'late speed overwrite escaped frozen reconciliation at '..timescale)
+ local late=table.clone(walk);late.Name='Attack';late.IsPlaying=false;late.Speed=timescale
+ enemy.Tracks.Late=late
+ enemyAnimationBudget:Step(0,timescale)
+ late.IsPlaying=true;late.Speed=timescale
+ enemyAnimationBudget:Step(1/60,timescale)
+ assert(late.Speed==0,'track starting after freeze was never paused at '..timescale)
+ enemy.Tracks.Late=nil
+end
 gameSpeed=2;updateTrackSpeed(enemy,walk,'Walk');assert(walk.Speed==0,'timescale must not resume a frozen track')
 enemyAnimationBudget:Step(10,2);assert(walk.TimePosition==.7)
 -- Visibility virtualization must exclude all frozen time, then recover the original pose.
@@ -188,6 +204,21 @@ enemy.Tracks.Walk2=walk2;enemy.Tracks.Attack=attack
 enemy.Attributes.FreezeRatio=.9;enemyAnimationBudget:Step(0,2)
 assert(math.abs(walk.Speed-.2)<1e-8 and math.abs(walk2.Speed-.2)<1e-8 and attack.Speed==2)
 assert(walk.TimePosition==.7,'frost rate updates restarted the walk')
+-- Drift is repaired during partial frost too; ordinary attacks keep their own rate.
+gameSpeed=1.5;enemyAnimationBudget:Step(0,1.5)
+walk.Speed=1.5;walk2.Speed=1.5;attack.Speed=1.5
+local oldPose=walk.TimePosition
+enemyAnimationBudget:Step(1/60,1.5)
+assert(math.abs(walk.Speed-.15)<1e-8 and math.abs(walk2.Speed-.15)<1e-8 and attack.Speed==1.5)
+assert(walk.TimePosition==oldPose)
+-- Float32 speed storage must not cause redundant AdjustSpeed calls every frame.
+walk.Speed=.15000000596046448
+local calls=walk.AdjustCalls
+enemyAnimationBudget:Step(0,1.5);assert(walk.AdjustCalls==calls,'valid engine float speed was repeatedly rewritten')
+gameSpeed=2;enemyAnimationBudget:Step(0,2)
+-- Restore a direct sample before the offscreen phase assertions below.
+updateTrackSpeed(enemy,walk,'Walk');updateTrackSpeed(enemy,walk2,'Walk2');updateTrackSpeed(enemy,attack,'Attack')
+
 enemy.PrimaryPart.Position.X=1000;enemyAnimationBudget:Step(0,2)
 enemyAnimationBudget:Step(1,2)
 enemy.Attributes.FreezeRatio=.5;enemyAnimationBudget:Step(0,2)
