@@ -37,7 +37,7 @@ for _,name in {'CTA','Cavalry','Gunslinger','SergeantRage','Follow','Pursuit'} d
  button(if name=='Follow' or name=='Pursuit' then helicopter else panel,name);button(upgradeAbilities,name)
 end
 local reaper=button(upgradeAbilities,'SkeletonHoard');reaper.Keybind.Text='untouched'
-local heartbeat=signal();local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal()}
+local heartbeat=signal();local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),TextBoxFocused=signal()}
 local focused=false;function input:GetFocusedTextBox() return if focused then {} else nil end
 local tweens={}
 local tween={Create=function(_,object,_,goals)
@@ -74,6 +74,23 @@ for i=1,6 do commanders[i]=tower('Commander'..i,i,'CTA') end
 tower('OtherCommander',0,'CTA','SomeoneElse');tick()
 assert(panel.CTA.Amount.Text=='6' and panel.CTA.Keybind.Text=='G' and #controller.Roster.Order==2)
 local originalCTA=panel.CTA
+-- Publish held appearance without depending on mouse hover or altering casts.
+local beforeHold=#requests
+input.InputBegan:Fire({KeyCode='G'},false)
+assert(panel.CTA:GetAttribute('AbilityHotbarHeld')==true)
+input.InputEnded:Fire({UserInputType=1,KeyCode='Unknown'})
+panel.CTA.MouseLeave:Fire()
+assert(panel.CTA:GetAttribute('AbilityHotbarHeld')==true,'pointer input cleared a keyboard-held appearance')
+input.WindowFocusReleased:Fire()
+assert(not panel.CTA:GetAttribute('AbilityHotbarHeld') and #requests==beforeHold)
+input.InputBegan:Fire({KeyCode='G'},false);controller:SetSelection(commanders[1])
+assert(not panel.CTA:GetAttribute('AbilityHotbarHeld'),'upgrade selection retained the hotbar hold')
+input.InputEnded:Fire({KeyCode='G'});assert(#requests==beforeHold)
+controller:SetSelection(nil)
+input.InputBegan:Fire({KeyCode='G'},false);input.TextBoxFocused:Fire()
+assert(not panel.CTA:GetAttribute('AbilityHotbarHeld'))
+input.InputEnded:Fire({KeyCode='G'});assert(#requests==beforeHold,'typing retained a deferred ability request')
+
 panel.CTA.InputBegan:Fire({UserInputType=1});assert(controller.Highlight.Adornee==commanders[1])
 panel.CTA.InputEnded:Fire({UserInputType=1});assert(not controller.Highlight.Adornee)
 panel.CTA.InputBegan:Fire({UserInputType=2});input.InputEnded:Fire({UserInputType=2,KeyCode='Unknown'});assert(not controller.Highlight.Adornee,'release outside the button leaked its preview')

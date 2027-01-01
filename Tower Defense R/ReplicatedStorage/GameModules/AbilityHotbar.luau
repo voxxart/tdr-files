@@ -67,6 +67,7 @@ function Hotbar.new(panel,upgrade,options)
    if input.KeyCode==Enum.KeyCode[key] then
     if not self.KeysDown[input.KeyCode] then
      self.KeysDown[input.KeyCode]={Name=name,Serial=self.SelectionSerial,Upgrade=self.Selected~=nil}
+     self:SyncHeldAppearance()
      if not self.Selected then self:Preview(name) end
     end
     return
@@ -76,11 +77,13 @@ function Hotbar.new(panel,upgrade,options)
  bind(self.Connections,Input.InputEnded,function(input)
   if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then self:ClearPreview() end
   local press=self.KeysDown[input.KeyCode];self.KeysDown[input.KeyCode]=nil
+  self:SyncHeldAppearance()
   if not press then return end
   self:ClearPreview()
   if press.Serial==self.SelectionSerial and not Input:GetFocusedTextBox() then self:Activate(press.Name,press.Upgrade) end
  end)
- bind(self.Connections,Input.WindowFocusReleased,function() table.clear(self.KeysDown);self:ClearPreview() end)
+ bind(self.Connections,Input.WindowFocusReleased,function() self:ClearKeyHolds();self:ClearPreview() end)
+ bind(self.Connections,Input.TextBoxFocused,function() self:ClearKeyHolds();self:ClearPreview() end)
  bind(self.Connections,Run.Heartbeat,function(dt)
   self.Elapsed+=dt
   if self.Elapsed<0.1 then return end
@@ -92,6 +95,20 @@ function Hotbar.new(panel,upgrade,options)
  end)
  self:Paint()
  return self
+end
+-- The button's existing interaction script combines this local key state with
+-- its real mouse hover. Only transitions are published; there is no hover loop.
+function Hotbar:SyncHeldAppearance()
+ for name,button in self.Buttons do
+  local held=false
+  for _,press in self.KeysDown do
+   if press.Name==name and not press.Upgrade and press.Serial==self.SelectionSerial and self.Roster.Groups[name] then held=true;break end
+  end
+  if button:GetAttribute('AbilityHotbarHeld')~=held then button:SetAttribute('AbilityHotbarHeld',held) end
+ end
+end
+function Hotbar:ClearKeyHolds()
+ table.clear(self.KeysDown);self:SyncHeldAppearance()
 end
 function Hotbar:Blocked()
  return self.Destroyed or self.Options.Blocked()
@@ -147,7 +164,7 @@ function Hotbar:Untrack(model)
 end
 function Hotbar:SetSelection(model)
  if self.Selected~=model then
-  self.Selected=model;self.SelectionSerial+=1;table.clear(self.KeysDown);self:ClearPreview()
+  self.Selected=model;self.SelectionSerial+=1;self:ClearKeyHolds();self:ClearPreview()
  end
  self.Dirty=true
  self:Paint()
@@ -210,6 +227,8 @@ function Hotbar:Paint()
   set(self.Helicopter,'LayoutOrder',math.min(table.find(self.Roster.Order,'Follow') or 100,table.find(self.Roster.Order,'Pursuit') or 100))
  end
  self:Show(#self.Roster.Order>0 and not self.Selected and not blocked)
+ for key,press in self.KeysDown do if not self.Roster.Groups[press.Name] then self.KeysDown[key]=nil end end
+ if blocked then self:ClearKeyHolds() else self:SyncHeldAppearance() end
  if blocked or self.Selected then self:ClearPreview() end
 end
 function Hotbar:Nearest(name)
@@ -266,6 +285,7 @@ function Hotbar:Destroy()
  if self.Destroyed then return end
  rememberedOrder[self.Options.Player.Name]=table.clone(self.Roster.Order)
  self.Destroyed=true
+ self:ClearKeyHolds()
  disconnect(self.Connections)
  local models={};for model in self.Bindings do table.insert(models,model) end
  for _,model in models do self:Untrack(model) end
