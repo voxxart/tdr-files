@@ -136,6 +136,50 @@ lateRoot.Parent=lateChar;tick()
 assert(ui(late) and ui(late).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='Sunset','late root permanently lost its saved flair')
 profiles[late].EquippedFlairs='HiddenWave';late:SetAttribute('DataLoaded',true)
 assert(ui(late).TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='HiddenWave','profile-ready refresh did not update stale visuals')
+-- CharacterAdded can arrive with a fully loaded profile before the character
+-- enters the DataModel. Styling must not depend on spawn parenting order.
+local early=player('MatchmakingSpawn')
+profiles[early]={Level=71,EquippedFlairs='HiddenWave',OwnedTagFlairs={'HiddenWave'}}
+local earlyChar=node('Model',early.Name)
+node('Part','HumanoidRootPart',earlyChar);node('Part','Head',earlyChar)
+early.Character=earlyChar;players.PlayerAdded:Fire(early)
+local earlyTag=assert(ui(early),'early character did not receive its tag')
+earlyChar.Parent=game
+assert(earlyTag.TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='HiddenWave','pre-parented CharacterAdded permanently lost its equipped style')
+assert(earlyTag.TitlesGui.DisplayName.HiddenWave.Enabled and earlyTag.TitlesGui.Rank.Text=='< ??? >')
+assert(collection.Tagged[earlyTag.TitlesGui.DisplayName] and collection.Tagged[earlyTag.TitlesGui.Rank])
+assert(earlyTag.Particles.HiddenWave.Enabled and earlyTag.TitlesGui.Enabled,'pre-parented character did not finish effect/visibility setup')
+-- The ordinary CharacterAdded path (not only existing-character bootstrap)
+-- must style both regular and animated flairs before spawn parenting, with
+-- either an already-loaded or delayed profile.
+for _,flair in {'Sunset','HiddenWave'} do
+ for _,ready in {true,false} do
+  local joining=player('Early'..flair..tostring(ready));players.PlayerAdded:Fire(joining)
+  local c=node('Model',joining.Name)
+  node('Part','HumanoidRootPart',c);node('Part','Head',c)
+  joining.Character=c
+  local profile={Level=19,EquippedFlairs={flair},OwnedTagFlairs={flair}}
+  if ready then profiles[joining]=profile end
+  spawn(function() joining.CharacterAdded:Fire(c) end)
+  if not ready then
+   assert(not ui(joining));tick();profiles[joining]=profile;tick()
+  end
+  local tag=assert(ui(joining))
+  assert(tag.TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')==flair,'CharacterAdded before parenting lost '..flair)
+  assert(tag.TitlesGui.DisplayName[flair].Enabled and tag.TitlesGui.Level.Text=='Level 19')
+  c.Parent=game
+  assert(ui(joining)==tag and tag.TitlesGui.Enabled)
+  assert((collection.Tagged[tag.TitlesGui.DisplayName]==true)==(flair=='HiddenWave'))
+ end
+end
+-- A delayed callback from an obsolete character cannot replace the active
+-- character marker and prevent the next valid spawn from being styled.
+local oldEarly=early.Character;early.CharacterRemoving:Fire(oldEarly)
+local currentEarly=character(early);early.CharacterAdded:Fire(currentEarly)
+local currentTag=assert(ui(early));early.CharacterAdded:Fire(oldEarly)
+assert(ui(early)==currentTag and currentTag.Parent,'stale CharacterAdded replaced the active tag')
+remote.OnServerEvent:Fire(early,'Default')
+assert(currentTag.TitlesGui.DisplayName:GetAttribute('LobbyNametagKey')=='Default','stale CharacterAdded poisoned current style updates')
 local waiting=player('Leaving');character(waiting);players.PlayerAdded:Fire(waiting)
 players.PlayerRemoving:Fire(waiting);waiting.Parent=nil;tick();assert(#queue==0)
 local latest=ui(p);players.PlayerRemoving:Fire(p)
@@ -143,7 +187,7 @@ assert(not latest.Parent and p.CharacterAdded:Count()==0)
 local remaining=ui(q)
 script.Destroying:Fire()
 assert(not remaining.Parent and players.PlayerAdded:Count()==0 and q.CharacterAdded:Count()==0)
-print('Game nametags: loaded/late/legacy profiles, shared effect definitions, ghost opacity/ranks/particles, owned-flair changes, no reward saves, respawn cancellation and cleanup passed')
+print('Game nametags: pre-parented CharacterAdded and existing-character bootstrap, ready/delayed/legacy profiles, regular/effect styles, ghosts, owned-flair changes, no reward saves, stale respawn cancellation and cleanup passed')
 '''
 with tempfile.NamedTemporaryFile(mode='w', suffix='.luau') as f:
     f.write(code)

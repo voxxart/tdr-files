@@ -499,11 +499,16 @@ end
 local function getUI(plr)
 	local ui = PlayerUI[plr]
 
-	if not ui then
+	local char = plr.Character
+	-- CharacterAdded may run before the character is parented to Workspace.
+	-- Validate this tag against its current character, not the DataModel, so
+	-- the equipped style is applied before that character becomes visible.
+	if not ui or not char or ui.character ~= char or not ui.gui
+		or not ui.gui:IsDescendantOf(char) then
 		return
 	end
 
-	if not ui.rank or not ui.rank:IsDescendantOf(game) then
+	if not ui.rank or not ui.rank:IsDescendantOf(ui.gui) then
 		return
 	end
 
@@ -1241,6 +1246,7 @@ local playerConnections = {}
 local playerCharacters = {}
 
 local function createNametag(plr, char)
+	if plr.Parent ~= Players or plr.Character ~= char then return end
 	if playerCharacters[plr] == char then return end
 	playerCharacters[plr] = char
 	local function current()
@@ -1271,7 +1277,7 @@ local function createNametag(plr, char)
 	local enabled=titlesGui.Enabled
 	titlesGui.Enabled=false
 	newGui.Parent = hrp
-	PlayerUI[plr] = {gui = newGui, root = newGui, rank = rank, level = level, dn = dn, crownLoopId = 0}
+	PlayerUI[plr] = {character = char, gui = newGui, root = newGui, rank = rank, level = level, dn = dn, crownLoopId = 0}
 	resetHardcoreVisuals(rank, dn)
 	resetRankGradients(rank)
 	resetRankVFX(rank)
